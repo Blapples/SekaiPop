@@ -559,6 +559,7 @@ hyprland_drop() {
     mv -f "$tmp" "$hypr_file" || { rm -f "$tmp"; return 1; }
 }
 hyprland_apply() {
+    [ "$(uname -s)" = "Darwin" ] && return 0
     have hyprctl || [ -d "$cfg/hypr" ] || { echo "Hyprland is not installed"; return 3; }
     # The borders' own colours; the accent and the muted tone if a caller sent none.
     act="${col_hlactive:-$col_accent}"; ina="${col_hlinactive:-$col_muted}"
@@ -578,11 +579,13 @@ hyprland_apply() {
     return 0
 }
 hyprland_revert() {
+    [ "$(uname -s)" = "Darwin" ] && return 0
     hyprland_drop
     have hyprctl && hyprctl reload >/dev/null 2>&1
     return 0
 }
 hyprland_status() {
+    [ "$(uname -s)" = "Darwin" ] && { echo off; return 0; }
     if grep -qF -e "$HMARK" "$hypr_file" 2>/dev/null; then echo on
     elif have hyprctl || [ -d "$cfg/hypr" ]; then echo off
     else echo missing; fi

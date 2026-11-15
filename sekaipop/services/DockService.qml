@@ -141,9 +141,10 @@ Singleton {
     // The first windows list AND monitors list have come back. Until then `covers` has
     // nothing to go on (it says "nothing is in the way"), so Smart hide waits for this at
     // startup instead of showing the dock over the windows.
+    readonly property bool isMac: Qt.platform.os === "osx"
     property bool clientsSeen: false
     property bool monitorsSeen: false
-    readonly property bool ready: root.clientsSeen && root.monitorsSeen
+    readonly property bool ready: root.isMac || (root.clientsSeen && root.monitorsSeen)
 
     onWantedChanged: {
         if (root.wanted)
@@ -162,6 +163,14 @@ Singleton {
     }
 
     function refresh() {
+        if (root.isMac) {
+            if (getMonitors.running) {
+                root.again = true
+                return
+            }
+            getMonitors.running = true
+            return
+        }
         if (getClients.running || getMonitors.running) {
             root.again = true
             return
@@ -173,7 +182,7 @@ Singleton {
     property bool again: false
 
     function afterFetch() {
-        if (root.again && !getClients.running && !getMonitors.running) {
+        if (root.again && (root.isMac || !getClients.running) && !getMonitors.running) {
             root.again = false
             root.refresh()
         }
