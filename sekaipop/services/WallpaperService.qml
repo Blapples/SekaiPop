@@ -484,13 +484,17 @@ Singleton {
     // has started, MpvpaperWallpaper.qml calls restackWidgets(): `restacking` is true for a
     // moment, every widget window moves to the Bottom layer and back, and moving
     // back puts it on top of the Background layer again, over the video.
-    property bool restacking: false
-    // The visualizer moves back down to Background a moment BEFORE the other widgets do, so it
-    // is mapped first and ends up UNDER them (it only maps while music plays, so after a reload
-    // it was otherwise the newest surface and sat over the clock, cards and so on).
-    property bool restackingLow: false
+    // On macOS, desktop widgets must stay on the Bottom layer (kCGBackstopMenuLevelKey)
+    // rather than Background (kCGDesktopWindowLevelKey), because in Cocoa a click on the
+    // full-screen wallpaper window brings it to the top of its layer, permanently
+    // occluding any widgets sitting on the same level.
+    readonly property bool isMac: Qt.platform.os === "osx"
+    property bool restacking: isMac
+    property bool restackingLow: isMac
 
     function restackWidgets() {
+        if (root.isMac)
+            return;
         root.restacking = true;
         root.restackingLow = true;
         restackLowOff.restart();
