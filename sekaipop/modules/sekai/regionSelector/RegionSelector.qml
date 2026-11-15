@@ -72,7 +72,10 @@ Scope {
 
         Component.onCompleted: {
             HyprlandData.active = true
-            grabber.exec(["sh", RegionService.script, "capture", win.screen.name, win.pic])
+            const outTarget = Qt.platform.os === "osx"
+                ? (Quickshell.screens.indexOf(win.screen) + 1).toString()
+                : (win.screen ? win.screen.name : "")
+            grabber.exec(["sh", RegionService.script, "capture", outTarget, win.pic])
         }
         Component.onDestruction: HyprlandData.active = false
 

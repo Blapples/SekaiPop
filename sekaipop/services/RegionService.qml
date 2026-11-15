@@ -229,7 +229,11 @@ Singleton {
             } else {
                 // No ImageMagick (or the crop failed): grab the region live. The
                 // selector has already gone, so it is not in the picture.
-                fallback.exec(["sh", "-c", "grim -g \"$1\" \"$2\"", "sh", j.geom, j.out])
+                if (Qt.platform.os === "osx") {
+                    fallback.exec(["sh", "-c", "/usr/sbin/screencapture -x \"$1\"", "sh", j.out])
+                } else {
+                    fallback.exec(["sh", "-c", "grim -g \"$1\" \"$2\"", "sh", j.geom, j.out])
+                }
             }
         }
     }
@@ -241,8 +245,9 @@ Singleton {
             if (j !== null && code === 0) {
                 root.afterCrop(j)
             } else {
+                const toolName = Qt.platform.os === "osx" ? "screencapture" : "grim"
                 Quickshell.execDetached(["notify-send", "-a", "sekaipop", "-i", "material:error", "Screen region",
-                    "Couldn't grab the region (is grim installed?)"])
+                    "Couldn't grab the region (is " + toolName + " installed?)"])
                 root.finishJob(false)
             }
         }

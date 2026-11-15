@@ -194,6 +194,10 @@ Item {
             RegionService.show("copy", "")
             return
         }
+        if (Qt.platform.os === "osx") {
+            Quickshell.execDetached(["sh", "-c", "/usr/sbin/screencapture -i -c && notify-send -a sekaipop -i material:photo_camera \"Screenshot saved\" \"Clipboard\""])
+            return
+        }
         const script = [
             "dir=\"$HOME/Pictures/Screenshots\"",
             "mkdir -p \"$dir\"",
