@@ -262,12 +262,30 @@ fi
 step "2. Setup (fonts, user folders, services, groups)"
 
 if [ "$FONTS" = 1 ]; then
-    if have fc-list && fc-list 2>/dev/null | grep -qi "Google Sans Flex"; then
-        info "Google Sans Flex already installed"
+    if [ "$(uname -s)" = "Darwin" ]; then
+        FONT_DIR="$HOME/Library/Fonts"
+        if [ -f "$FONT_DIR/GoogleSansFlex-VariableFont_GRAD,ROND,opsz,slnt,wdth,wght.ttf" ] || (have fc-list && fc-list 2>/dev/null | grep -qi "Google Sans Flex"); then
+            info "Google Sans Flex already installed"
+        else
+            info "installing Google Sans Flex into $FONT_DIR"
+            run_sh 'set -e; d=$(mktemp -d); git clone --depth 1 --recurse-submodules https://github.com/end-4/google-sans-flex "$d/gsf"; cp "$d/gsf/"*.ttf "$HOME/Library/Fonts/"; rm -rf "$d"' \
+                || fail "Google Sans Flex install failed"
+        fi
+        if [ -f "$FONT_DIR/MaterialSymbolsRounded.ttf" ] || (have fc-list && fc-list 2>/dev/null | grep -qi "Material Symbols Rounded"); then
+            info "Material Symbols Rounded already installed"
+        else
+            info "installing Material Symbols Rounded into $FONT_DIR"
+            run_sh 'curl -fsSL "https://raw.githubusercontent.com/google/material-design-icons/master/variablefont/MaterialSymbolsRounded%5BFILL%2CGRAD%2Copsz%2Cwght%5D.ttf" -o "$HOME/Library/Fonts/MaterialSymbolsRounded.ttf"' \
+                || fail "Material Symbols Rounded install failed"
+        fi
     else
-        info "installing Google Sans Flex (the same source end-4's installer uses)"
-        run_sh 'set -e; d=$(mktemp -d); git clone --depth 1 --recurse-submodules https://github.com/end-4/google-sans-flex "$d/gsf"; mkdir -p "$HOME/.local/share/fonts/sekaipop-google-sans-flex"; cp -r "$d/gsf/." "$HOME/.local/share/fonts/sekaipop-google-sans-flex/"; rm -rf "$HOME/.local/share/fonts/sekaipop-google-sans-flex/.git"; fc-cache -f; rm -rf "$d"' \
-            || fail "Google Sans Flex install failed (put the .ttf files in ~/.local/share/fonts by hand and run fc-cache -f)"
+        if have fc-list && fc-list 2>/dev/null | grep -qi "Google Sans Flex"; then
+            info "Google Sans Flex already installed"
+        else
+            info "installing Google Sans Flex (the same source end-4's installer uses)"
+            run_sh 'set -e; d=$(mktemp -d); git clone --depth 1 --recurse-submodules https://github.com/end-4/google-sans-flex "$d/gsf"; mkdir -p "$HOME/.local/share/fonts/sekaipop-google-sans-flex"; cp -r "$d/gsf/." "$HOME/.local/share/fonts/sekaipop-google-sans-flex/"; rm -rf "$HOME/.local/share/fonts/sekaipop-google-sans-flex/.git"; fc-cache -f; rm -rf "$d"' \
+                || fail "Google Sans Flex install failed (put the .ttf files in ~/.local/share/fonts by hand and run fc-cache -f)"
+        fi
     fi
 fi
 
