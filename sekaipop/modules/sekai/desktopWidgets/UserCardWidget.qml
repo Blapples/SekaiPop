@@ -275,7 +275,7 @@ PanelWindow {
         return n !== "" ? n : "sh"
     }
 
-    readonly property string deskName: Quickshell.env("XDG_CURRENT_DESKTOP") || "Wayland"
+    readonly property string deskName: Qt.platform.os === "osx" ? "Aqua" : (Quickshell.env("XDG_CURRENT_DESKTOP") || "Wayland")
 
     Process {
         running: true
@@ -292,7 +292,9 @@ PanelWindow {
     Process {
         id: uptimeProc
         running: true
-        command: ["cat", "/proc/uptime"]
+        command: Qt.platform.os === "osx"
+            ? ["sh", "-c", "boot=$(sysctl -n kern.boottime | awk -F'[ = ,]+' '{print $3}'); echo $(( $(date +%s) - boot ))"]
+            : ["cat", "/proc/uptime"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const s = parseFloat(text.split(" ")[0])
