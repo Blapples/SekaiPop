@@ -128,7 +128,7 @@ Item {
     Timer {
         interval: 70
         repeat: true
-        running: root.shown && root.text !== ""
+        running: Qt.platform.os !== "osx" && root.shown && root.text !== ""
         onTriggered: {
             if (!cursorProbe.running)
                 cursorProbe.running = true
