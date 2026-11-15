@@ -375,9 +375,11 @@ QtObject {
     }
 
     // Free since Nov 2025 on Google Fonts (SIL Open Font License) —
-    // grab it there and drop the .ttf in ~/.local/share/fonts.
+    // grab it there and drop the .ttf in ~/.local/share/fonts (Linux)
+    // or ~/Library/Fonts (macOS).
     readonly property string fontFamily: "Google Sans Flex"
     readonly property int fontSize: 16
+    readonly property string fontMono: Qt.platform.os === "osx" ? "Menlo" : "monospace"
 
     // Icons: the Solar Icon Set (assets/icons, SVG), drawn by MaterialIcon.qml
     // with the old Material Symbols names (functions/IconMap.js turns them into
