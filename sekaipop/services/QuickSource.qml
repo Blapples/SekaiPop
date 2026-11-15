@@ -1102,6 +1102,8 @@ Scope {
     function runTileAction(id) {
         if (id === "screenSnip" && SettingsService.flag("region.own")) {
             RegionService.showLater("copy")
+        } else if (id === "screenSnip" && Qt.platform.os === "osx") {
+            Quickshell.execDetached(["sh", "-c", "sleep 0.8; /usr/sbin/screencapture -i -c && notify-send -a sekaipop -i material:photo_camera \"Screenshot saved\" \"Clipboard\""])
         } else if (id === "screenSnip") {
             Quickshell.execDetached(["sh", "-c", [
                 "sleep 1",

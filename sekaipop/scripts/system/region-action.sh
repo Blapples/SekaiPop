@@ -89,6 +89,12 @@ case "$mode" in
         out="$1"; png="$2"
         [ -n "$out" ] && [ -n "$png" ] || exit 2
         mkdir -p "$(dirname "$png")" || exit 1
+        if [ "$(uname -s)" = "Darwin" ]; then
+            case "$out" in
+                [0-9]*) /usr/sbin/screencapture -x -D "$out" "$png" && exit 0 ;;
+            esac
+            exec /usr/sbin/screencapture -x "$png"
+        fi
         have grim || { echo "grim is not installed" >&2; exit 127; }
         exec grim -o "$out" "$png"
         ;;
@@ -105,12 +111,20 @@ case "$mode" in
             exec magick "$png" -crop "${pw}x${ph}+${px}+${py}" +repage "$out"
         elif have convert; then
             exec convert "$png" -crop "${pw}x${ph}+${px}+${py}" +repage "$out"
+        elif have ffmpeg; then
+            exec ffmpeg -y -v error -i "$png" -vf "crop=${pw}:${ph}:${px}:${py}" "$out"
         fi
         echo "imagemagick is not installed" >&2
         exit 127
         ;;
     copy)
         png="$1"
+        if [ "$(uname -s)" = "Darwin" ]; then
+            osascript -e 'set the clipboard to (read (POSIX file "'"$png"'") as «class PNG »)' 2>/dev/null
+            notify -i material:content_copy "Copied to the clipboard" "Region screenshot"
+            rm -f "$png"
+            exit 0
+        fi
         have wl-copy || { notify -i material:photo_camera "Screenshot" "wl-clipboard is not installed"; exit 127; }
         wl-copy --type image/png < "$png" && notify -i material:content_copy "Copied to the clipboard" "Region screenshot"
         rm -f "$png"
@@ -120,7 +134,11 @@ case "$mode" in
         mkdir -p "$dir" || exit 1
         f="$dir/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png"
         cp "$png" "$f" || exit 1
-        have wl-copy && wl-copy --type image/png < "$f"
+        if [ "$(uname -s)" = "Darwin" ]; then
+            osascript -e 'set the clipboard to (read (POSIX file "'"$f"'") as «class PNG »)' 2>/dev/null
+        elif have wl-copy; then
+            wl-copy --type image/png < "$f"
+        fi
         notify -i material:photo_camera "Screenshot saved" "$f"
         rm -f "$png"
         ;;
@@ -169,7 +187,7 @@ case "$mode" in
         act="$1"; png="$2"
         case "$act" in copy|save|swappy) ;; *) exit 2 ;; esac
         [ -f "$png" ] || exit 2
-        tmp="$(dirname "$png")/reuse-$(date +%s%N)-$(basename "$png")"
+        tmp="$(dirname "$png")/reuse-$(date +%s)-$$-$(basename "$png")"
         cp "$png" "$tmp" || exit 1
         exec sh "$0" "$act" "$tmp"
         ;;
@@ -207,6 +225,7 @@ case "$mode" in
         #   - when hyprland.lua already loads sekaipop_overrides, it is also
         #     written there (marker lines, like the other sekaipop options), so a
         #     reload brings it back by itself.
+        [ "$(uname -s)" = "Darwin" ] && exit 0
         have hyprctl || exit 0
         cfgdir="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
         ovr="$cfgdir/sekaipop_overrides.lua"
