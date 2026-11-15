@@ -128,7 +128,6 @@ case "$mode" in
         png="$1"
         if [ "$(uname -s)" = "Darwin" ]; then
             osascript -e 'set the clipboard to (read (POSIX file "'"$png"'") as «class PNG »)' 2>/dev/null
-            notify -i material:content_copy "Copied to the clipboard" "Region screenshot"
             rm -f "$png"
             exit 0
         fi
