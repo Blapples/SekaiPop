@@ -90,10 +90,15 @@ case "$mode" in
         [ -n "$out" ] && [ -n "$png" ] || exit 2
         mkdir -p "$(dirname "$png")" || exit 1
         if [ "$(uname -s)" = "Darwin" ]; then
-            case "$out" in
-                [0-9]*) /usr/sbin/screencapture -x -D "$out" "$png" && exit 0 ;;
-            esac
-            exec /usr/sbin/screencapture -x "$png"
+            if [ -n "$out" ] && [ "$out" -ge 1 ] 2>/dev/null; then
+                /usr/sbin/screencapture -x -D "$out" "$png" 2>/dev/null && exit 0
+            fi
+            if /usr/sbin/screencapture -x "$png" 2>/dev/null; then
+                exit 0
+            fi
+            echo "screencapture failed: Screen Recording permission required" >&2
+            notify -i material:error "Screen Recording" "Grant Screen Recording to Quickshell in System Settings > Privacy & Security."
+            exit 1
         fi
         have grim || { echo "grim is not installed" >&2; exit 127; }
         exec grim -o "$out" "$png"
@@ -111,10 +116,12 @@ case "$mode" in
             exec magick "$png" -crop "${pw}x${ph}+${px}+${py}" +repage "$out"
         elif have convert; then
             exec convert "$png" -crop "${pw}x${ph}+${px}+${py}" +repage "$out"
+        elif [ "$(uname -s)" = "Darwin" ] && have sips; then
+            exec sips --cropToHeightWidth "$ph" "$pw" --cropOffset "$py" "$px" "$png" --out "$out" >/dev/null
         elif have ffmpeg; then
             exec ffmpeg -y -v error -i "$png" -vf "crop=${pw}:${ph}:${px}:${py}" "$out"
         fi
-        echo "imagemagick is not installed" >&2
+        echo "no image cropping tool found: install imagemagick (or ffmpeg)" >&2
         exit 127
         ;;
     copy)

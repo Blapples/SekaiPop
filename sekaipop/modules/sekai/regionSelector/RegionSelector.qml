@@ -98,6 +98,9 @@ Scope {
             onExited: code => {
                 win.shotReady = (code === 0)
                 win.shotTaken = true
+                if (code !== 0 && Qt.platform.os === "osx") {
+                    RegionService.hide()
+                }
             }
         }
 
