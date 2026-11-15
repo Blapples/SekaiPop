@@ -1346,7 +1346,9 @@ ShellRoot {
     // adding an entry to EditMode.widgetList (and its widgetOn / addWidget /
     // removeWidget).
     //   qs -c sekaipop ipc call desktopedit toggle   (or: open / close)
-    DesktopMenu {}
+    DesktopMenu {
+        picker: wallpaperEntry
+    }
     EditTray {}
     // A widget pulled up off the shelf follows the pointer in a window of its own.
     EditDragGhost {}
