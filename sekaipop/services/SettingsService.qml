@@ -274,6 +274,12 @@ Singleton {
         "appearance.iconTheme": "",
         "appearance.cursorTheme": "",
         "appearance.cursorSize": 24,
+        "appearance.nativeTextRendering": Qt.platform.os === "osx",
+        "aqua.smoothing": 2,
+        "aqua.yabaiLayout": "bsp",
+        "aqua.windowGap": 16,
+        "aqua.padding": 32,
+        "aqua.focusFollowsMouse": "disabled",
         // The font GTK / Qt / KDE apps use (AppFontService.qml), picked in Settings > Desktop >
         // App fonts and put back at start. "" / 0: not picked here, the system's stays.
         "appFonts.ui": "",

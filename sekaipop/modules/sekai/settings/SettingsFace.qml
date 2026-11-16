@@ -79,7 +79,13 @@ Item {
         { id: "general", icon: "tune", label: "General", title: "General", sub: "How the shell behaves" },
         { id: "bar", icon: "toast", label: "Bar", title: "Bar", sub: "Where it sits and what it carries" },
         { id: "desktop", icon: "desktop_windows", label: "Desktop", title: "Desktop", sub: "Wallpaper, widgets and effects" },
-        { id: "hyprland", icon: "grid_view", label: "Hyprland", title: "Hyprland", sub: "Windows, workspaces and input" },
+        {
+            id: Qt.platform.os === "osx" ? "aqua" : "hyprland",
+            icon: Qt.platform.os === "osx" ? "desktop_mac" : "grid_view",
+            label: Qt.platform.os === "osx" ? "Aqua" : "Hyprland",
+            title: Qt.platform.os === "osx" ? "Aqua" : "Hyprland",
+            sub: Qt.platform.os === "osx" ? "macOS desktop, yabai and font rendering" : "Windows, workspaces and input"
+        },
         { id: "about", icon: "info", label: "About", longLabel: "About / Update", title: "About / Update", sub: "Version, updates and credits" }
     ]
 
@@ -687,7 +693,7 @@ Item {
                     : slot.index === 1 ? generalPage
                     : slot.index === 2 ? barPage
                     : slot.index === 3 ? desktopPage
-                    : slot.index === 4 ? hyprlandPage : aboutPage
+                    : slot.index === 4 ? (Qt.platform.os === "osx" ? aquaPage : hyprlandPage) : aboutPage
             }
         }
     }
@@ -832,6 +838,15 @@ Item {
     Component {
         id: desktopPage
         SettingsPageDesktop {
+            host: face
+            width: pageArea.width
+            height: pageArea.height
+        }
+    }
+
+    Component {
+        id: aquaPage
+        SettingsPageAqua {
             host: face
             width: pageArea.width
             height: pageArea.height
