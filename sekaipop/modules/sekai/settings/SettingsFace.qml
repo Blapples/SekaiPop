@@ -84,7 +84,7 @@ Item {
             icon: Qt.platform.os === "osx" ? "desktop_mac" : "grid_view",
             label: Qt.platform.os === "osx" ? "Aqua" : "Hyprland",
             title: Qt.platform.os === "osx" ? "Aqua" : "Hyprland",
-            sub: Qt.platform.os === "osx" ? "macOS desktop, yabai and font rendering" : "Windows, workspaces and input"
+            sub: Qt.platform.os === "osx" ? "macOS desktop, yabai and more" : "Windows, workspaces and input"
         },
         { id: "about", icon: "info", label: "About", longLabel: "About / Update", title: "About / Update", sub: "Version, updates and credits" }
     ]
