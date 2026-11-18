@@ -62,6 +62,14 @@ SettingsPage {
         }
 
         SettingToggle {
+            icon: "headset"
+            label: "Audio output notifications"
+            detail: "Announce when headphones, speakers, or Bluetooth audio devices connect"
+            checked: SettingsService.flag("audio.outputNotify")
+            onToggled: SettingsService.toggle("audio.outputNotify")
+        }
+
+        SettingToggle {
             icon: "vibration"
             label: "Buzz on arrival"
             detail: SettingsService.get("notify.style") === "phone" ? "" : "Phone alert only"
