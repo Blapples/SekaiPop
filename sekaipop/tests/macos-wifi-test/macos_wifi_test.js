@@ -9,12 +9,12 @@ const read = f => fs.readFileSync(path.join(root, f), "utf8")
 // 1. Verify QuickSource.qml wires macOS Wi-Fi
 const qs = read("services/QuickSource.qml")
 assert.ok(/readonly property string wifiScript: Directories\.script\("macos\/wifi\.swift"\)/.test(qs), "QuickSource declares wifiScript")
-assert.ok(/command: root\.isMac\s*\?\s*\[root\.wifiScript, "power"/.test(qs), "wifiAction uses wifiScript on macOS")
-assert.ok(/readonly property string wifiListScript: root\.isMac\s*\?\s*\("'" \+ root\.wifiScript \+ "' scan 2>\/dev\/null"\)/.test(qs), "wifiListScript uses wifiScript scan on macOS")
-assert.ok(/readonly property string wifiRescanScript: root\.isMac\s*\?\s*\("'" \+ root\.wifiScript \+ "' scan --force 2>\/dev\/null"\)/.test(qs), "wifiRescanScript uses wifiScript scan --force on macOS")
-assert.ok(/command: root\.isMac\s*\?\s*\(root\.wifiConnectPassword !== ""\s*\?\s*\[root\.wifiScript, "connect"/.test(qs), "wifiConnectAction uses wifiScript connect on macOS")
-assert.ok(/command: root\.isMac\s*\?\s*\[root\.wifiScript, "disconnect"\]/.test(qs), "wifiDisconnectAction uses wifiScript disconnect on macOS")
-assert.ok(/ws=\$\('" \+ root\.wifiScript \+ "' status 2>\/dev\/null\)/.test(qs), "QuickSource poll script queries wifiScript status on macOS")
+assert.ok(/command: root\.isMac\s*\?\s*\["\/usr\/bin\/swift", root\.wifiScript, "power"/.test(qs), "wifiAction uses wifiScript on macOS")
+assert.ok(/readonly property string wifiListScript: root\.isMac\s*\?\s*\("\/usr\/bin\/swift '" \+ root\.wifiScript \+ "' scan 2>\/dev\/null"\)/.test(qs), "wifiListScript uses wifiScript scan on macOS")
+assert.ok(/readonly property string wifiRescanScript: root\.isMac\s*\?\s*\("\/usr\/bin\/swift '" \+ root\.wifiScript \+ "' scan --force 2>\/dev\/null"\)/.test(qs), "wifiRescanScript uses wifiScript scan --force on macOS")
+assert.ok(/command: root\.isMac\s*\?\s*\(root\.wifiConnectPassword !== ""\s*\?\s*\["\/usr\/bin\/swift", root\.wifiScript, "connect"/.test(qs), "wifiConnectAction uses wifiScript connect on macOS")
+assert.ok(/command: root\.isMac\s*\?\s*\["\/usr\/bin\/swift", root\.wifiScript, "disconnect"\]/.test(qs), "wifiDisconnectAction uses wifiScript disconnect on macOS")
+assert.ok(/ws=\$\(\/usr\/bin\/swift '" \+ root\.wifiScript \+ "' status 2>\/dev\/null\)/.test(qs), "QuickSource poll script queries wifiScript status on macOS")
 
 // 2. Verify open-settings-app.sh handles Darwin
 const oss = read("scripts/system/open-settings-app.sh")

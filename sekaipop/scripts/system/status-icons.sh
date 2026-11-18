@@ -20,7 +20,7 @@
 
 if [ "$(uname -s)" = "Darwin" ]; then
     wifi_helper="$(cd "$(dirname "$0")/../macos" && pwd)/wifi.swift"
-    ws=$("$wifi_helper" status 2>/dev/null)
+    ws=$(/usr/bin/swift "$wifi_helper" status 2>/dev/null)
     w=$(printf '%s\n' "$ws" | sed -n 's/^wifi=//p')
     s=$(printf '%s\n' "$ws" | sed -n 's/^ssid=//p')
     wifidev=$(printf '%s\n' "$ws" | sed -n 's/^interface=//p')
