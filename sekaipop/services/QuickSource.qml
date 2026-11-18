@@ -1,6 +1,7 @@
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.UPower
+import Quickshell.Services.Pipewire
 import QtQuick
 import qs.services
 import "../modules/common/functions/QuickTiles.js" as QT
@@ -45,6 +46,64 @@ Scope {
     id: root
 
     property bool active: false
+
+    readonly property bool isMac: Qt.platform.os === "osx"
+    readonly property string brightnessScript: Directories.script("macos/brightness.py")
+
+    readonly property var sinkAudio: Pipewire.defaultAudioSink?.audio ?? null
+    readonly property var sourceAudio: Pipewire.defaultAudioSource?.audio ?? null
+
+    Connections {
+        target: root.isMac ? root.sinkAudio : null
+        function onVolumeChanged() {
+            if (root.isMac && root.sinkAudio)
+                root.speakerVolume = Math.round(root.sinkAudio.volume * 100)
+        }
+        function onMutedChanged() {
+            if (root.isMac && root.sinkAudio)
+                root.speakerOn = !root.sinkAudio.muted
+        }
+    }
+
+    Connections {
+        target: root.isMac ? root.sourceAudio : null
+        function onVolumeChanged() {
+            if (root.isMac && root.sourceAudio)
+                root.microphoneVolume = Math.round(root.sourceAudio.volume * 100)
+        }
+        function onMutedChanged() {
+            if (root.isMac && root.sourceAudio)
+                root.microphoneOn = !root.sourceAudio.muted
+        }
+    }
+
+    Connections {
+        target: root.isMac ? Pipewire : null
+        function onDefaultAudioSinkChanged() {
+            if (root.isMac) {
+                root.syncMacAudio()
+                root.syncMacAudioDevices()
+            }
+        }
+        function onDefaultAudioSourceChanged() {
+            if (root.isMac) {
+                root.syncMacAudio()
+                root.syncMacAudioDevices()
+            }
+        }
+    }
+
+    function syncMacAudio() {
+        if (!root.isMac) return
+        if (root.sinkAudio) {
+            root.speakerVolume = Math.round(root.sinkAudio.volume * 100)
+            root.speakerOn = !root.sinkAudio.muted
+        }
+        if (root.sourceAudio) {
+            root.microphoneVolume = Math.round(root.sourceAudio.volume * 100)
+            root.microphoneOn = !root.sourceAudio.muted
+        }
+    }
 
     // ===== what the panel shows =====
     readonly property string userName: Quickshell.env("USER") || "user"
@@ -171,8 +230,12 @@ Scope {
     onActiveChanged: {
         if (active) {
             refresh()
-            if (!ddcDetected)
+            if (root.isMac) {
+                root.syncMacAudio()
+                root.syncMacAudioDevices()
+            } else if (!ddcDetected) {
                 ddcDetectProc.running = true
+            }
         } else {
             // Forget the last sample so reopening the panel doesn't spread
             // one giant delta over however long it was closed.
@@ -234,7 +297,24 @@ Scope {
     // to "Not connected" and back. Passing `--rescan no` just reads
     // NetworkManager's last-known scan instead of forcing a new one, so
     // the connected SSID stays put between polls.
-    readonly property string script: [
+    readonly property string script: root.isMac ? [
+        "w=$(networksetup -getairportpower en0 2>/dev/null | grep -q ': On' && echo enabled || echo disabled)",
+        "s=$(networksetup -getairportnetwork en0 2>/dev/null | sed -n 's/^Current Wi-Fi Network: //p')",
+        "e=$(route get default 2>/dev/null | grep -q 'interface: en' && echo connected || echo '')",
+        "b=$(which blueutil >/dev/null && blueutil -p 2>/dev/null | grep -q '1' && echo yes || echo no)",
+        "d=$(which blueutil >/dev/null && blueutil --connected 2>/dev/null | head -n1 | sed -n 's/.*name: \"\\([^\"]*\\)\".*/\\1/p')",
+        "sm=0",
+        "mm=0",
+        "sv=0",
+        "mv=0",
+        "nl=$(which nightlight >/dev/null && nightlight status 2>/dev/null | grep -q 'on' && echo 4000 || echo 6000)",
+        "gg=$(which nightlight >/dev/null && nightlight temp 2>/dev/null || echo 100)",
+        "gm=1",
+        "gmm=0",
+        "ee=0",
+        "af=",
+        "printf 'wifi=%s\\nssid=%s\\neth=%s\\nbt=%s\\nbtdev=%s\\nsinkmuted=%s\\nsrcmuted=%s\\nsinkvol=%s\\nsrcvol=%s\\nnl=%s\\ngg=%s\\ngm=%s\\ngmm=%s\\nee=%s\\naf=%s\\n' \"$w\" \"$s\" \"$e\" \"$b\" \"$d\" \"$sm\" \"$mm\" \"$sv\" \"$mv\" \"$nl\" \"$gg\" \"$gm\" \"$gmm\" \"$ee\" \"$af\""
+    ].join("\n") : [
         "w=$(timeout 2 nmcli -t radio wifi 2>/dev/null)",
         "s=$(timeout 2 nmcli -t -e no -f ACTIVE,SSID device wifi list --rescan no 2>/dev/null | sed -n 's/^yes://p' | head -n1)",
         "e=$(timeout 2 nmcli -t -e no -f TYPE,STATE,CONNECTION dev 2>/dev/null | sed -n 's/^ethernet:connected://p' | head -n1)",
@@ -278,8 +358,10 @@ Scope {
         ethernetName = kv.eth || ""
         bluetoothOn = (kv.bt || "").trim() === "yes"
         bluetoothDevice = kv.btdev || ""
-        speakerOn = kv.sinkmuted === "0"
-        microphoneOn = kv.srcmuted === "0"
+        if (!root.isMac) {
+            speakerOn = kv.sinkmuted === "0"
+            microphoneOn = kv.srcmuted === "0"
+        }
 
         // hyprsunset prints its current temperature; anything that isn't
         // a number (not running, hyprctl missing) reads as OFF.
@@ -306,12 +388,14 @@ Scope {
         // if the sink/source is boosted past 100%) — missing wpctl, or a
         // line that didn't parse, leaves the last-known value alone
         // rather than snapping to 0.
-        const sv = parseFloat(kv.sinkvol)
-        if (!isNaN(sv))
-            speakerVolume = Math.round(sv * 100)
-        const mv = parseFloat(kv.srcvol)
-        if (!isNaN(mv))
-            microphoneVolume = Math.round(mv * 100)
+        if (!root.isMac) {
+            const sv = parseFloat(kv.sinkvol)
+            if (!isNaN(sv))
+                speakerVolume = Math.round(sv * 100)
+            const mv = parseFloat(kv.srcvol)
+            if (!isNaN(mv))
+                microphoneVolume = Math.round(mv * 100)
+        }
     }
 
     // ===== internet speed =====
@@ -324,7 +408,7 @@ Scope {
     Timer {
         interval: 1000
         repeat: true
-        running: root.active
+        running: !root.isMac && root.active
         triggeredOnStart: true
         onTriggered: {
             netDev.reload()
@@ -369,6 +453,7 @@ Scope {
 
     Process {
         id: ddcDetectProc
+        running: !root.isMac
         command: ["ddcutil", "detect", "--brief"]
         stdout: SplitParser {
             splitMarker: "\n\n"
@@ -396,6 +481,10 @@ Scope {
     // Picks brightnessctl or ddcutil for `targetScreen`, based on
     // whether that screen's name showed up as a DDC display above.
     function resolveBrightnessBackend() {
+        if (root.isMac) {
+            root.brightnessDdc = false
+            return
+        }
         if (!root.targetScreen)
             return
         const match = root.ddcMonitors.find(m => m.name === root.targetScreen.name)
@@ -414,6 +503,14 @@ Scope {
     property int brightnessPollGen: 0
 
     function refreshBrightness() {
+        if (root.isMac) {
+            if (brightnessPoll.running)
+                return
+            root.brightnessPollGen = root.actionGen
+            brightnessPoll.command = ["python3", root.brightnessScript, "get-raw"]
+            brightnessPoll.running = true
+            return
+        }
         if (!root.ddcDetected || !root.targetScreen || brightnessPoll.running)
             return
         root.brightnessPollGen = root.actionGen
@@ -473,9 +570,11 @@ Scope {
 
     Process {
         id: gammaAction
-        command: ["sh", "-c",
-            "pidof hyprsunset >/dev/null || { setsid hyprsunset >/dev/null 2>&1 & sleep 0.6; }; hyprctl hyprsunset gamma "
-            + Math.round(root.gamma)]
+        command: root.isMac
+            ? ["sh", "-c", "which nightlight >/dev/null && nightlight temp " + Math.round(root.gamma) + " || true"]
+            : ["sh", "-c",
+                "pidof hyprsunset >/dev/null || { setsid hyprsunset >/dev/null 2>&1 & sleep 0.6; }; hyprctl hyprsunset gamma "
+                + Math.round(root.gamma)]
         onExited: root.refreshSoon()
     }
 
@@ -502,6 +601,9 @@ Scope {
     Process {
         id: brightnessAction
         command: {
+            if (root.isMac) {
+                return ["python3", root.brightnessScript, "set", String(Math.round(root.brightness))]
+            }
             if (root.brightnessDdc) {
                 const raw = Math.max(1, Math.round((root.brightness / 100) * root.brightnessRawMax))
                 return ["ddcutil", "-b", root.brightnessBus, "setvcp", "10", String(raw)]
@@ -522,7 +624,7 @@ Scope {
     // whenever audio plays.
     Process {
         command: ["setpriv", "--pdeathsig", "TERM", "pactl", "subscribe"]
-        running: root.active
+        running: !root.isMac && root.active
         stdout: SplitParser {
             onRead: line => {
                 if (/'change' on (sink|source) #/.test(line))
@@ -556,12 +658,22 @@ Scope {
     function toggleSpeaker() {
         actionGen++
         speakerOn = !speakerOn
+        if (root.isMac) {
+            if (root.sinkAudio)
+                root.sinkAudio.muted = !root.speakerOn
+            return
+        }
         speakerAction.running = true
     }
 
     function toggleMicrophone() {
         actionGen++
         microphoneOn = !microphoneOn
+        if (root.isMac) {
+            if (root.sourceAudio)
+                root.sourceAudio.muted = !root.microphoneOn
+            return
+        }
         microphoneAction.running = true
     }
 
@@ -575,12 +687,22 @@ Scope {
     function setSpeakerVolume(percent) {
         actionGen++
         root.speakerVolume = Math.max(0, Math.min(100, Math.round(percent)))
+        if (root.isMac) {
+            if (root.sinkAudio)
+                root.sinkAudio.volume = Math.min(1.0, root.speakerVolume / 100)
+            return
+        }
         settleSpeakerVolume.restart()
     }
 
     function setMicrophoneVolume(percent) {
         actionGen++
         root.microphoneVolume = Math.max(0, Math.min(100, Math.round(percent)))
+        if (root.isMac) {
+            if (root.sourceAudio)
+                root.sourceAudio.volume = Math.min(1.0, root.microphoneVolume / 100)
+            return
+        }
         settleMicrophoneVolume.restart()
     }
 
@@ -734,9 +856,13 @@ Scope {
 
     Process {
         id: nightLightAction
-        command: ["sh", "-c", root.nightLightOn
-            ? "pidof hyprsunset >/dev/null || { setsid hyprsunset >/dev/null 2>&1 & sleep 0.6; }; hyprctl hyprsunset temperature " + root.nightLightTemperature
-            : "hyprctl hyprsunset temperature " + root.nightLightMaxKelvin]
+        command: root.isMac
+            ? ["sh", "-c", root.nightLightOn
+                ? "which nightlight >/dev/null && { nightlight on; nightlight temp 50; } || true"
+                : "which nightlight >/dev/null && nightlight off || true"]
+            : ["sh", "-c", root.nightLightOn
+                ? "pidof hyprsunset >/dev/null || { setsid hyprsunset >/dev/null 2>&1 & sleep 0.6; }; hyprctl hyprsunset temperature " + root.nightLightTemperature
+                : "hyprctl hyprsunset temperature " + root.nightLightMaxKelvin]
         onExited: root.refreshSoon()
     }
 
@@ -1562,9 +1688,40 @@ Scope {
         "pactl -f json list source-outputs 2>/dev/null"
     ].join("\n")
 
+    function syncMacAudioDevices() {
+        if (!root.isMac) return
+        const nodes = Pipewire.nodes.values || []
+        const sinks = []
+        const sources = []
+        for (let i = 0; i < nodes.length; i++) {
+            const n = nodes[i]
+            if (!n || n.isStream)
+                continue
+            const entry = {
+                id: n.name,
+                name: n.description || n.nickname || n.name,
+                active: n.isSink ? (n === Pipewire.defaultAudioSink) : (n === Pipewire.defaultAudioSource)
+            }
+            if (n.isSink)
+                sinks.push(entry)
+            else
+                sources.push(entry)
+        }
+        sinks.sort((a, b) => (b.active - a.active))
+        sources.sort((a, b) => (b.active - a.active))
+        speakerDevices = sinks
+        microphoneDevices = sources
+    }
+
     function scanAudioDevices(manual) {
         if (manual)
             audioDevicesManualScanning = true
+        if (root.isMac) {
+            root.syncMacAudioDevices()
+            root.audioDevicesScanning = false
+            root.audioDevicesManualScanning = false
+            return
+        }
         if (audioSnapshotAction.running)
             return
         audioDevicesScanning = true
@@ -1574,6 +1731,15 @@ Scope {
     function setDefaultSink(id) {
         actionGen++
         audioDeviceSelectingId = id
+        if (root.isMac) {
+            const node = (Pipewire.nodes.values || []).find(n => n.isSink && n.name === id)
+            if (node)
+                Pipewire.preferredDefaultAudioSink = node
+            audioDeviceSelectingId = ""
+            syncMacAudioDevices()
+            syncMacAudio()
+            return
+        }
         audioSetSinkId = id
         setDefaultSinkAction.running = true
     }
@@ -1581,6 +1747,15 @@ Scope {
     function setDefaultSource(id) {
         actionGen++
         audioDeviceSelectingId = id
+        if (root.isMac) {
+            const node = (Pipewire.nodes.values || []).find(n => !n.isSink && n.name === id)
+            if (node)
+                Pipewire.preferredDefaultAudioSource = node
+            audioDeviceSelectingId = ""
+            syncMacAudioDevices()
+            syncMacAudio()
+            return
+        }
         audioSetSourceId = id
         setDefaultSourceAction.running = true
     }
