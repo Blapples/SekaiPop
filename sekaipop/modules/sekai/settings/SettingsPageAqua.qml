@@ -170,4 +170,35 @@ SettingsPage {
             onActivated: Quickshell.execDetached(["yabai", "-m", "config", "external_bar", "all:40:0"])
         }
     }
+
+    SectionCard {
+        title: "Menu bar & tray"
+
+        Text {
+            width: page.fullWidth
+            text: "SekaiPop discovers macOS accessory and background apps, displaying their native icons in the bar tray capsule. You can toggle native menu bar auto-hiding or open macOS Control Center settings."
+            color: Theme.pInkSub
+            font.family: Theme.fontFamily
+            font.pixelSize: 15
+            wrapMode: Text.WordWrap
+        }
+
+        SettingToggle {
+            icon: "visibility"
+            label: "Auto-hide menu bar"
+            checked: SettingsService.get("aqua.menuBarAutoHide")
+            onToggled: {
+                const next = !SettingsService.get("aqua.menuBarAutoHide")
+                SettingsService.set("aqua.menuBarAutoHide", next)
+                Quickshell.execDetached(["/usr/bin/swift", Directories.script("macos/menubar.swift"), "autohide", "set", next ? "true" : "false"])
+            }
+        }
+
+        SettingAction {
+            icon: "tune"
+            label: "Control Center settings"
+            detail: "Open macOS Control Center & Menu Bar preferences"
+            onActivated: Quickshell.execDetached(["/usr/bin/swift", Directories.script("macos/menubar.swift"), "settings"])
+        }
+    }
 }

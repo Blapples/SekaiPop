@@ -153,6 +153,31 @@ PanelWindow {
     exclusiveZone: win.autoHide ? 0 : win.stripSize - win.transparentTrim
     color: "transparent"
 
+    // ===== macOS Menu Bar Peek =====
+    property bool menuBarPeeking: false
+
+    Connections {
+        target: win.traySource
+        function onMenuBarPeekRequested() {
+            win.menuBarPeeking = true
+            peekTimer.restart()
+        }
+    }
+
+    Timer {
+        id: peekTimer
+        interval: 6000
+        onTriggered: win.menuBarPeeking = false
+    }
+
+    WlrLayershell.layer: (Qt.platform.os === "osx" && win.barPosition === "top" && win.menuBarPeeking)
+        ? WlrLayer.Bottom
+        : WlrLayer.Top
+    margins.top: (Qt.platform.os === "osx" && win.barPosition === "top" && win.menuBarPeeking) ? 36 : 0
+    Behavior on margins.top {
+        NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+    }
+
     // Game Mode (GameModeService.qml): the bar is a fixed strip of date / clock /
     // weather that only shows. Nothing on it can be clicked or hovered, so every
     // click goes through to the game (the same 1 px as while editing).

@@ -282,6 +282,7 @@ Singleton {
         "aqua.windowGap": 16,
         "aqua.padding": 32,
         "aqua.focusFollowsMouse": "disabled",
+        "aqua.menuBarAutoHide": false,
         // The font GTK / Qt / KDE apps use (AppFontService.qml), picked in Settings > Desktop >
         // App fonts and put back at start. "" / 0: not picked here, the system's stays.
         "appFonts.ui": "",
