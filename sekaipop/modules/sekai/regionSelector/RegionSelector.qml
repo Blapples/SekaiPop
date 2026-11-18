@@ -42,6 +42,7 @@ Scope {
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
         exclusionMode: ExclusionMode.Ignore
         color: "transparent"
+        visible: Qt.platform.os !== "osx" || win.shotReady
         anchors { top: true; bottom: true; left: true; right: true }
 
         readonly property string pic: RegionService.tmpDir + "/shot-" + (screen ? screen.name : "x") + ".png"
@@ -71,11 +72,10 @@ Scope {
         readonly property real minSize: 4
 
         Component.onCompleted: {
+            if ("animate" in win)
+                win.animate = false
             HyprlandData.active = true
-            const outTarget = Qt.platform.os === "osx"
-                ? (Quickshell.screens.indexOf(win.screen) + 1).toString()
-                : (win.screen ? win.screen.name : "")
-            grabber.exec(["sh", RegionService.script, "capture", outTarget, win.pic])
+            captureTimer.restart()
         }
         Component.onDestruction: HyprlandData.active = false
 
@@ -91,6 +91,18 @@ Scope {
             target: win.contentItem
             property: "opacity"
             value: win.shotTaken ? 1 : 0
+        }
+
+        Timer {
+            id: captureTimer
+            interval: Qt.platform.os === "osx" ? 180 : 0
+            repeat: false
+            onTriggered: {
+                const outTarget = Qt.platform.os === "osx"
+                    ? (Quickshell.screens.indexOf(win.screen) + 1).toString()
+                    : (win.screen ? win.screen.name : "")
+                grabber.exec(["sh", RegionService.script, "capture", outTarget, win.pic])
+            }
         }
 
         Process {
@@ -178,6 +190,7 @@ Scope {
         // picture at full brightness).
         Item {
             anchors.fill: parent
+            visible: win.shotReady
             readonly property real hx: win.hasSel ? win.selX : (win.hoverRect ? win.hoverRect.x : 0)
             readonly property real hy: win.hasSel ? win.selY : (win.hoverRect ? win.hoverRect.y : 0)
             readonly property real hw: win.hasSel ? win.selW : (win.hoverRect ? win.hoverRect.w : 0)
@@ -192,7 +205,7 @@ Scope {
 
         // Hovered window outline (only while nothing is selected yet).
         Rectangle {
-            visible: !win.hasSel && win.hoverRect !== null && !win.dragging
+            visible: win.shotReady && !win.hasSel && win.hoverRect !== null && !win.dragging
             x: win.hoverRect ? win.hoverRect.x : 0
             y: win.hoverRect ? win.hoverRect.y : 0
             width: win.hoverRect ? win.hoverRect.w : 0
@@ -257,6 +270,7 @@ Scope {
         MouseArea {
             id: mouse
             anchors.fill: parent
+            enabled: win.shotReady
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: {
@@ -368,7 +382,8 @@ Scope {
         // ===== keys =====
         Item {
             anchors.fill: parent
-            focus: true
+            enabled: win.shotReady
+            focus: win.shotReady
             Keys.onEscapePressed: RegionService.hide()
             Keys.onReturnPressed: win.run(win.lit)
             Keys.onEnterPressed: win.run(win.lit)
@@ -531,7 +546,7 @@ Scope {
 
         // A tiny hint until a region is picked.
         Rectangle {
-            visible: !win.hasSel && !win.dragging
+            visible: win.shotReady && !win.hasSel && !win.dragging
             anchors.horizontalCenter: parent.horizontalCenter
             y: 28
             radius: 10

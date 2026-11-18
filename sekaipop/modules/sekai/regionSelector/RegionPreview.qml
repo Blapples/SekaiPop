@@ -94,6 +94,11 @@ Variants {
     PanelWindow {
         id: win
 
+        Component.onCompleted: {
+            if ("animate" in win)
+                win.animate = false
+        }
+
         required property var modelData
         screen: modelData
 
