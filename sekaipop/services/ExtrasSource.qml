@@ -517,9 +517,13 @@ Scope {
         picker.running = true
     }
 
+    readonly property string colorPickerScript: Directories.script("macos/colorpicker.swift")
+
     Process {
         id: picker
-        command: ["sh", "-c", "sleep 0.4; exec hyprpicker --format=hex"]
+        command: Qt.platform.os === "osx"
+            ? ["/usr/bin/swift", root.colorPickerScript]
+            : ["sh", "-c", "sleep 0.4; exec hyprpicker --format=hex"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const hex = text.trim()
