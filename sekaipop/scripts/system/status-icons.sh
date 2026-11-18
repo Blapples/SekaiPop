@@ -25,8 +25,10 @@ if [ "$(uname -s)" = "Darwin" ]; then
     s=$(printf '%s\n' "$ws" | sed -n 's/^ssid=//p')
     wifidev=$(printf '%s\n' "$ws" | sed -n 's/^interface=//p')
     e=$(route get default 2>/dev/null | grep -E 'interface: (en|bridge)' | grep -qv "interface: ${wifidev:-en0}" && echo connected || echo '')
-    b=$(command -v blueutil >/dev/null 2>&1 && blueutil -p 2>/dev/null | grep -q '1' && echo yes || echo no)
-    d=$(command -v blueutil >/dev/null 2>&1 && blueutil --connected 2>/dev/null | head -n1 | sed -n 's/.*name: "\([^"]*\)".*/\1/p' || echo '')
+    bt_helper="$(cd "$(dirname "$0")/../macos" && pwd)/bluetooth.py"
+    bts=$(/usr/bin/python3 "$bt_helper" status 2>/dev/null)
+    b=$(printf '%s\n' "$bts" | sed -n 's/^bt=//p')
+    d=$(printf '%s\n' "$bts" | sed -n 's/^btdev=//p')
     printf 'wifi=%s\nssid=%s\neth=%s\nbt=%s\nbtdev=%s\n' "$w" "$s" "$e" "$b" "$d"
     exit 0
 fi

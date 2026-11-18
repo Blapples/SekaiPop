@@ -50,6 +50,7 @@ Scope {
     readonly property bool isMac: Qt.platform.os === "osx"
     readonly property string brightnessScript: Directories.script("macos/brightness.py")
     readonly property string wifiScript: Directories.script("macos/wifi.swift")
+    readonly property string bluetoothScript: Directories.script("macos/bluetooth.py")
 
     readonly property var sinkAudio: Pipewire.defaultAudioSink?.audio ?? null
     readonly property var sourceAudio: Pipewire.defaultAudioSource?.audio ?? null
@@ -304,8 +305,9 @@ Scope {
         "s=$(printf '%s\\n' \"$ws\" | sed -n 's/^ssid=//p')",
         "wifidev=$(printf '%s\\n' \"$ws\" | sed -n 's/^interface=//p')",
         "e=$(route get default 2>/dev/null | grep -E 'interface: (en|bridge)' | grep -qv \"interface: ${wifidev:-en0}\" && echo connected || echo '')",
-        "b=$(which blueutil >/dev/null && blueutil -p 2>/dev/null | grep -q '1' && echo yes || echo no)",
-        "d=$(which blueutil >/dev/null && blueutil --connected 2>/dev/null | head -n1 | sed -n 's/.*name: \"\\([^\"]*\\)\".*/\\1/p')",
+        "bts=$(/usr/bin/python3 '" + root.bluetoothScript + "' status 2>/dev/null)",
+        "b=$(printf '%s\\n' \"$bts\" | sed -n 's/^bt=//p')",
+        "d=$(printf '%s\\n' \"$bts\" | sed -n 's/^btdev=//p')",
         "sm=0",
         "mm=0",
         "sv=0",
@@ -1353,7 +1355,9 @@ Scope {
 
     Process {
         id: bluetoothAction
-        command: ["bluetoothctl", "power", root.bluetoothOn ? "on" : "off"]
+        command: root.isMac
+            ? ["/usr/bin/python3", root.bluetoothScript, "power", root.bluetoothOn ? "on" : "off"]
+            : ["bluetoothctl", "power", root.bluetoothOn ? "on" : "off"]
         onExited: root.refreshSoon()
     }
 
@@ -1545,22 +1549,24 @@ Scope {
     // one). Each line is `mac|connected|battery|name`. No discovery here — pairing a new
     // device needs bluetoothctl's own agent for the PIN/confirm prompt,
     // which doesn't fit this dialog; "Refresh" just re-runs this.
-    readonly property string bluetoothListScript: [
-        "p=$(timeout 3 bluetoothctl devices Paired 2>/dev/null)",
-        "c=$(timeout 3 bluetoothctl devices Connected 2>/dev/null)",
-        "printf '%s\\n' \"$p\" | while IFS= read -r line; do",
-        "  [ -z \"$line\" ] && continue",
-        "  mac=$(printf '%s' \"$line\" | awk '{print $2}')",
-        "  name=$(printf '%s' \"$line\" | cut -d' ' -f3-)",
-        "  conn=0",
-        "  printf '%s\\n' \"$c\" | grep -q \"$mac\" && conn=1",
-        "  batt=",
-        "  if [ \"$conn\" = 1 ]; then",
-        "    batt=$(timeout 2 bluetoothctl info \"$mac\" </dev/null 2>/dev/null | sed -n 's/.*Battery Percentage:.*(\\([0-9]*\\)).*/\\1/p' | head -n1)",
-        "  fi",
-        "  printf '%s|%s|%s|%s\\n' \"$mac\" \"$conn\" \"$batt\" \"$name\"",
-        "done"
-    ].join("\n")
+    readonly property string bluetoothListScript: root.isMac
+        ? ("/usr/bin/python3 '" + root.bluetoothScript + "' list 2>/dev/null")
+        : [
+            "p=$(timeout 3 bluetoothctl devices Paired 2>/dev/null)",
+            "c=$(timeout 3 bluetoothctl devices Connected 2>/dev/null)",
+            "printf '%s\\n' \"$p\" | while IFS= read -r line; do",
+            "  [ -z \"$line\" ] && continue",
+            "  mac=$(printf '%s' \"$line\" | awk '{print $2}')",
+            "  name=$(printf '%s' \"$line\" | cut -d' ' -f3-)",
+            "  conn=0",
+            "  printf '%s\\n' \"$c\" | grep -q \"$mac\" && conn=1",
+            "  batt=",
+            "  if [ \"$conn\" = 1 ]; then",
+            "    batt=$(timeout 2 bluetoothctl info \"$mac\" </dev/null 2>/dev/null | sed -n 's/.*Battery Percentage:.*(\\([0-9]*\\)).*/\\1/p' | head -n1)",
+            "  fi",
+            "  printf '%s|%s|%s|%s\\n' \"$mac\" \"$conn\" \"$batt\" \"$name\"",
+            "done"
+        ].join("\n")
 
     // The popups' "Advanced" button: the full Wi-Fi / Bluetooth settings app
     // (nm-connection-editor / blueman, or the first of a few alternatives, see the script).
@@ -1648,7 +1654,9 @@ Scope {
 
     Process {
         id: bluetoothConnectAction
-        command: ["bluetoothctl", "connect", root.bluetoothConnectAddress]
+        command: root.isMac
+            ? ["/usr/bin/python3", root.bluetoothScript, "connect", root.bluetoothConnectAddress]
+            : ["bluetoothctl", "connect", root.bluetoothConnectAddress]
         stderr: StdioCollector {
             onStreamFinished: {
                 if (text.trim() !== "")
@@ -1664,7 +1672,15 @@ Scope {
 
     Process {
         id: bluetoothDisconnectAction
-        command: ["bluetoothctl", "disconnect", root.bluetoothConnectAddress]
+        command: root.isMac
+            ? ["/usr/bin/python3", root.bluetoothScript, "disconnect", root.bluetoothConnectAddress]
+            : ["bluetoothctl", "disconnect", root.bluetoothConnectAddress]
+        stderr: StdioCollector {
+            onStreamFinished: {
+                if (text.trim() !== "")
+                    root.bluetoothConnectError = text.trim()
+            }
+        }
         onExited: {
             root.bluetoothConnectingAddress = ""
             root.refreshSoon()

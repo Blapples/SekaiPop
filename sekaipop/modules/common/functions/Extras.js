@@ -243,7 +243,7 @@ var ACTIONS = [
     { id: "wifi",      title: "Wi-Fi on / off",       sub: "Toggle the Wi-Fi radio",            glyph: "wifi",               keys: "wifi wi-fi wireless network internet",
       argv: ["sh", "-c", "if command -v nmcli >/dev/null 2>&1; then if nmcli radio wifi | grep -q enabled; then nmcli radio wifi off; else nmcli radio wifi on; fi; elif [ \"$(uname -s)\" = 'Darwin' ]; then dev=$(networksetup -listallhardwareports | awk '/Wi-Fi|AirPort/{getline; print $2}'); [ -n \"$dev\" ] && { if networksetup -getairportpower \"$dev\" | grep -q ': On'; then networksetup -setairportpower \"$dev\" off; else networksetup -setairportpower \"$dev\" on; fi; }; fi"] },
     { id: "bluetooth", title: "Bluetooth on / off",   sub: "Toggle the Bluetooth adapter",      glyph: "bluetooth",          keys: "bluetooth bt",
-      argv: ["sh", "-c", "if bluetoothctl show | grep -q 'Powered: yes'; then bluetoothctl power off; else bluetoothctl power on; fi"] },
+      argv: ["sh", "-c", "if command -v bluetoothctl >/dev/null 2>&1; then if bluetoothctl show | grep -q 'Powered: yes'; then bluetoothctl power off; else bluetoothctl power on; fi; elif [ \"$(uname -s)\" = 'Darwin' ]; then for b in blueutil /opt/homebrew/bin/blueutil /usr/local/bin/blueutil; do if [ -x \"$b\" ] || command -v \"$b\" >/dev/null 2>&1; then \"$b\" -p toggle; break; fi; done; fi"] },
     { id: "clipwipe",  title: "Clear clipboard history", sub: "Delete everything cliphist saved", glyph: "delete_sweep",      keys: "clipboard clear wipe history cliphist", argv: ["cliphist", "wipe"], confirm: true }
 ];
 
