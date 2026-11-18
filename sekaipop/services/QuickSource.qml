@@ -49,6 +49,7 @@ Scope {
 
     readonly property bool isMac: Qt.platform.os === "osx"
     readonly property string brightnessScript: Directories.script("macos/brightness.py")
+    readonly property string wifiScript: Directories.script("macos/wifi.swift")
 
     readonly property var sinkAudio: Pipewire.defaultAudioSink?.audio ?? null
     readonly property var sourceAudio: Pipewire.defaultAudioSource?.audio ?? null
@@ -298,9 +299,11 @@ Scope {
     // NetworkManager's last-known scan instead of forcing a new one, so
     // the connected SSID stays put between polls.
     readonly property string script: root.isMac ? [
-        "w=$(networksetup -getairportpower en0 2>/dev/null | grep -q ': On' && echo enabled || echo disabled)",
-        "s=$(networksetup -getairportnetwork en0 2>/dev/null | sed -n 's/^Current Wi-Fi Network: //p')",
-        "e=$(route get default 2>/dev/null | grep -q 'interface: en' && echo connected || echo '')",
+        "ws=$('" + root.wifiScript + "' status 2>/dev/null)",
+        "w=$(printf '%s\\n' \"$ws\" | sed -n 's/^wifi=//p')",
+        "s=$(printf '%s\\n' \"$ws\" | sed -n 's/^ssid=//p')",
+        "wifidev=$(printf '%s\\n' \"$ws\" | sed -n 's/^interface=//p')",
+        "e=$(route get default 2>/dev/null | grep -E 'interface: (en|bridge)' | grep -qv \"interface: ${wifidev:-en0}\" && echo connected || echo '')",
         "b=$(which blueutil >/dev/null && blueutil -p 2>/dev/null | grep -q '1' && echo yes || echo no)",
         "d=$(which blueutil >/dev/null && blueutil --connected 2>/dev/null | head -n1 | sed -n 's/.*name: \"\\([^\"]*\\)\".*/\\1/p')",
         "sm=0",
@@ -1342,7 +1345,9 @@ Scope {
 
     Process {
         id: wifiAction
-        command: ["nmcli", "radio", "wifi", root.wifiOn ? "on" : "off"]
+        command: root.isMac
+            ? [root.wifiScript, "power", root.wifiOn ? "on" : "off"]
+            : ["nmcli", "radio", "wifi", root.wifiOn ? "on" : "off"]
         onExited: root.refreshSoon()
     }
 
@@ -1387,17 +1392,20 @@ Scope {
     // instead of 1: signal/security/in-use never contain a colon, so
     // they're safe to peel off the right with awk, whatever's left
     // (however many colons it has) is the SSID.
-    readonly property string wifiListScript: [
-        "nmcli -t -e no -f SSID,SIGNAL,SECURITY,IN-USE device wifi list --rescan no 2>/dev/null | awk -F: '",
-        "  { n = NF; inuse = $n; sec = $(n - 1); sig = $(n - 2)",
-        "    ssid = $1; for (i = 2; i <= n - 3; i++) ssid = ssid \":\" $i",
-        "    if (ssid == \"\") next",
-        "    gsub(/\\|/, \"?\", ssid)",
-        "    print sig \"|\" sec \"|\" inuse \"|\" ssid }'"
-    ].join("\n")
+    readonly property string wifiListScript: root.isMac
+        ? ("'" + root.wifiScript + "' scan 2>/dev/null")
+        : [
+            "nmcli -t -e no -f SSID,SIGNAL,SECURITY,IN-USE device wifi list --rescan no 2>/dev/null | awk -F: '",
+            "  { n = NF; inuse = $n; sec = $(n - 1); sig = $(n - 2)",
+            "    ssid = $1; for (i = 2; i <= n - 3; i++) ssid = ssid \":\" $i",
+            "    if (ssid == \"\") next",
+            "    gsub(/\\|/, \"?\", ssid)",
+            "    print sig \"|\" sec \"|\" inuse \"|\" ssid }'"
+        ].join("\n")
 
-    readonly property string wifiRescanScript:
-        "timeout 5 nmcli device wifi rescan >/dev/null 2>&1\nsleep 2\n" + wifiListScript
+    readonly property string wifiRescanScript: root.isMac
+        ? ("'" + root.wifiScript + "' scan --force 2>/dev/null")
+        : ("timeout 5 nmcli device wifi rescan >/dev/null 2>&1\nsleep 2\n" + wifiListScript)
 
     function scanWifi(forceRescan, manual) {
         if (manual)
@@ -1486,9 +1494,13 @@ Scope {
 
     Process {
         id: wifiConnectAction
-        command: root.wifiConnectPassword !== ""
-            ? ["nmcli", "device", "wifi", "connect", root.wifiConnectSsid, "password", root.wifiConnectPassword]
-            : ["nmcli", "device", "wifi", "connect", root.wifiConnectSsid]
+        command: root.isMac
+            ? (root.wifiConnectPassword !== ""
+                ? [root.wifiScript, "connect", root.wifiConnectSsid, root.wifiConnectPassword]
+                : [root.wifiScript, "connect", root.wifiConnectSsid])
+            : (root.wifiConnectPassword !== ""
+                ? ["nmcli", "device", "wifi", "connect", root.wifiConnectSsid, "password", root.wifiConnectPassword]
+                : ["nmcli", "device", "wifi", "connect", root.wifiConnectSsid])
         stderr: StdioCollector {
             onStreamFinished: {
                 if (text.trim() !== "")
@@ -1508,7 +1520,9 @@ Scope {
         // Assumes the connection profile is named after its SSID, which
         // is nmcli's own default for anything you connected through it
         // or a GUI — a hand-renamed profile won't disconnect from here.
-        command: ["nmcli", "connection", "down", "id", root.wifiConnectSsid]
+        command: root.isMac
+            ? [root.wifiScript, "disconnect"]
+            : ["nmcli", "connection", "down", "id", root.wifiConnectSsid]
         onExited: {
             root.refreshSoon()
             root.scanWifi(false)

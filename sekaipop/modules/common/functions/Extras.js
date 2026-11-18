@@ -241,7 +241,7 @@ var ACTIONS = [
     { id: "theme",     title: "Dark / light mode",    sub: "Flip the system colour scheme",     glyph: "contrast",           keys: "dark light theme mode appearance", 
       argv: ["sh", "-c", "case \"$(gsettings get org.gnome.desktop.interface color-scheme)\" in *dark*) gsettings set org.gnome.desktop.interface color-scheme prefer-light;; *) gsettings set org.gnome.desktop.interface color-scheme prefer-dark;; esac"] },
     { id: "wifi",      title: "Wi-Fi on / off",       sub: "Toggle the Wi-Fi radio",            glyph: "wifi",               keys: "wifi wi-fi wireless network internet",
-      argv: ["sh", "-c", "if nmcli radio wifi | grep -q enabled; then nmcli radio wifi off; else nmcli radio wifi on; fi"] },
+      argv: ["sh", "-c", "if command -v nmcli >/dev/null 2>&1; then if nmcli radio wifi | grep -q enabled; then nmcli radio wifi off; else nmcli radio wifi on; fi; elif [ \"$(uname -s)\" = 'Darwin' ]; then dev=$(networksetup -listallhardwareports | awk '/Wi-Fi|AirPort/{getline; print $2}'); [ -n \"$dev\" ] && { if networksetup -getairportpower \"$dev\" | grep -q ': On'; then networksetup -setairportpower \"$dev\" off; else networksetup -setairportpower \"$dev\" on; fi; }; fi"] },
     { id: "bluetooth", title: "Bluetooth on / off",   sub: "Toggle the Bluetooth adapter",      glyph: "bluetooth",          keys: "bluetooth bt",
       argv: ["sh", "-c", "if bluetoothctl show | grep -q 'Powered: yes'; then bluetoothctl power off; else bluetoothctl power on; fi"] },
     { id: "clipwipe",  title: "Clear clipboard history", sub: "Delete everything cliphist saved", glyph: "delete_sweep",      keys: "clipboard clear wipe history cliphist", argv: ["cliphist", "wipe"], confirm: true }
