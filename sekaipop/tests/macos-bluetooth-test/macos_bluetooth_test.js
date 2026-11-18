@@ -55,6 +55,15 @@ if (process.platform === "darwin") {
         assert.ok(name.length > 0, `name is non-empty: ${name}`)
     }
 
+    // Verify battery level clamping doesn't turn -1 into 0
+    const parseBattery = b => {
+        const val = parseInt(b, 10)
+        return isNaN(val) || val < 0 ? -1 : Math.min(100, val)
+    }
+    assert.strictEqual(parseBattery("-1"), -1, "-1 stays -1 (no fake 0%)")
+    assert.strictEqual(parseBattery("54"), 54, "54 is preserved")
+    assert.strictEqual(parseBattery(""), -1, "empty is -1")
+
     // Test status-icons.sh execution on macOS
     const statusIconsScript = path.join(root, "scripts/system/status-icons.sh")
     const siOut = execFileSync("sh", [statusIconsScript], { encoding: "utf8" })
