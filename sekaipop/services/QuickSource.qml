@@ -299,7 +299,7 @@ Scope {
     // NetworkManager's last-known scan instead of forcing a new one, so
     // the connected SSID stays put between polls.
     readonly property string script: root.isMac ? [
-        "ws=$('" + root.wifiScript + "' status 2>/dev/null)",
+        "ws=$(/usr/bin/swift '" + root.wifiScript + "' status 2>/dev/null)",
         "w=$(printf '%s\\n' \"$ws\" | sed -n 's/^wifi=//p')",
         "s=$(printf '%s\\n' \"$ws\" | sed -n 's/^ssid=//p')",
         "wifidev=$(printf '%s\\n' \"$ws\" | sed -n 's/^interface=//p')",
@@ -1346,7 +1346,7 @@ Scope {
     Process {
         id: wifiAction
         command: root.isMac
-            ? [root.wifiScript, "power", root.wifiOn ? "on" : "off"]
+            ? ["/usr/bin/swift", root.wifiScript, "power", root.wifiOn ? "on" : "off"]
             : ["nmcli", "radio", "wifi", root.wifiOn ? "on" : "off"]
         onExited: root.refreshSoon()
     }
@@ -1393,7 +1393,7 @@ Scope {
     // they're safe to peel off the right with awk, whatever's left
     // (however many colons it has) is the SSID.
     readonly property string wifiListScript: root.isMac
-        ? ("'" + root.wifiScript + "' scan 2>/dev/null")
+        ? ("/usr/bin/swift '" + root.wifiScript + "' scan 2>/dev/null")
         : [
             "nmcli -t -e no -f SSID,SIGNAL,SECURITY,IN-USE device wifi list --rescan no 2>/dev/null | awk -F: '",
             "  { n = NF; inuse = $n; sec = $(n - 1); sig = $(n - 2)",
@@ -1404,7 +1404,7 @@ Scope {
         ].join("\n")
 
     readonly property string wifiRescanScript: root.isMac
-        ? ("'" + root.wifiScript + "' scan --force 2>/dev/null")
+        ? ("/usr/bin/swift '" + root.wifiScript + "' scan --force 2>/dev/null")
         : ("timeout 5 nmcli device wifi rescan >/dev/null 2>&1\nsleep 2\n" + wifiListScript)
 
     function scanWifi(forceRescan, manual) {
@@ -1496,8 +1496,8 @@ Scope {
         id: wifiConnectAction
         command: root.isMac
             ? (root.wifiConnectPassword !== ""
-                ? [root.wifiScript, "connect", root.wifiConnectSsid, root.wifiConnectPassword]
-                : [root.wifiScript, "connect", root.wifiConnectSsid])
+                ? ["/usr/bin/swift", root.wifiScript, "connect", root.wifiConnectSsid, root.wifiConnectPassword]
+                : ["/usr/bin/swift", root.wifiScript, "connect", root.wifiConnectSsid])
             : (root.wifiConnectPassword !== ""
                 ? ["nmcli", "device", "wifi", "connect", root.wifiConnectSsid, "password", root.wifiConnectPassword]
                 : ["nmcli", "device", "wifi", "connect", root.wifiConnectSsid])
@@ -1521,7 +1521,7 @@ Scope {
         // is nmcli's own default for anything you connected through it
         // or a GUI — a hand-renamed profile won't disconnect from here.
         command: root.isMac
-            ? [root.wifiScript, "disconnect"]
+            ? ["/usr/bin/swift", root.wifiScript, "disconnect"]
             : ["nmcli", "connection", "down", "id", root.wifiConnectSsid]
         onExited: {
             root.refreshSoon()
