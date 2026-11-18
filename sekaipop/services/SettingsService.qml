@@ -80,6 +80,8 @@ Singleton {
         "notify.buzz": true,
         // Low-battery notifications at 20 / 15 / 10 / 5 % while running on battery (services/BatteryAlertService.qml). A desktop with no battery never sees them.
         "battery.alerts": true,
+        // Notify when audio output device changes (Bluetooth headphones, external speakers, etc.).
+        "audio.outputNotify": true,
         "panel.hotEdge": true,
         "panel.hotDwell": 140,
         // The hot edge raises only the tip of the Quick Panel phone (its clock and date); a click on it brings the whole phone up, and moving the mouse away lowers it. Off = the hot edge opens the whole phone at once.

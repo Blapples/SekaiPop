@@ -139,6 +139,7 @@ Singleton {
         "notify.on",           // do-not-disturb is the person's, not the look's
         "notify.quietFullscreen", // so is "quiet while a window is fullscreen"
         "battery.alerts",      // and whether the low-battery warnings are on
+        "audio.outputNotify",  // audio output switch notifications
         "weather.fahrenheit",
         "weather.location",
         "calendar.marks",

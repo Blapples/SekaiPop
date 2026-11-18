@@ -262,6 +262,9 @@ ShellRoot {
     // daemon above. Idle on a desktop with no battery. Settings > General > Time & alerts.
     BatteryAlertService {}
 
+    // Audio output change announcements (Bluetooth headsets, USB, speakers).
+    AudioDeviceService {}
+
     // The idle times (lock, screen off, sleep), written for hypridle. A singleton only
     // exists once something reads it, and this one has to write its file at startup.
     readonly property bool idleTimesReady: IdleService.ready
