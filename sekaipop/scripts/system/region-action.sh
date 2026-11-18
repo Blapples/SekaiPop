@@ -175,6 +175,22 @@ case "$mode" in
         ;;
     swappy)
         png="$1"
+        if [ "$(uname -s)" = "Darwin" ]; then
+            dir="$HOME/Pictures/Screenshots"
+            mkdir -p "$dir" || exit 1
+            f="$dir/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png"
+            mv "$png" "$f" || exit 1
+            open -a Preview "$f"
+            osascript -e '
+                tell application "Preview" to activate
+                tell application "System Events" to tell process "Preview"
+                    try
+                        click menu item "Show Markup Toolbar" of menu "View" of menu bar 1
+                    end try
+                end tell
+            ' >/dev/null 2>&1 &
+            exit 0
+        fi
         have swappy || { notify -i material:draw "Annotate" "swappy is not installed"; rm -f "$png"; exit 127; }
         # swappy gets its own copy (named so the temp-folder cleanup leaves it
         # alone) and the script does not wait for it, so a second pick is not
