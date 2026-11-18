@@ -66,6 +66,7 @@ Item {
         "animations": "animation", "workspaces & layout": "grid_view", "input & display": "mouse",
         "hyprland": "grid_view", "aqua": "desktop_mac", "typography & fonts": "font_download",
         "window manager": "select_window", "tiling & yabai": "grid_view", "macos desktop": "desktop_windows",
+        "menu bar & tray": "view_agenda",
         "this shell": "info", "update": "system_update_alt",
         "what's new": "campaign", "credits": "favorite"
     })

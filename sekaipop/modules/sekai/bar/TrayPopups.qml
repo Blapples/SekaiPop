@@ -165,7 +165,9 @@ Scope {
     property bool menuReady: false
 
     // How many entries the app's menu has published so far.
-    readonly property int entryCount: activeMenuOpener.children ? activeMenuOpener.children.values.length : 0
+    readonly property int entryCount: (activeMenuOpener && activeMenuOpener.children && activeMenuOpener.children.values && activeMenuOpener.children.values.length > 0)
+        ? activeMenuOpener.children.values.length
+        : ((menuItem && menuItem.entries) ? menuItem.entries.length : 0)
     onEntryCountChanged: {
         if (popPending && entryCount > 0)
             popSettle.restart()
@@ -277,7 +279,7 @@ Scope {
     // `icon` is the clicked icon tile, `inDropdown` whether it lives in
     // the dropdown (as opposed to being a pinned icon in the bar).
     function openMenu(item, icon, inDropdown) {
-        if (!item || !item.hasMenu) {
+        if (!item || (!item.hasMenu && !item.entries)) {
             console.log("[tray] " + (item ? item.id : "?") + " has no menu to show")
             return
         }
@@ -671,7 +673,9 @@ Scope {
                         root.finishCloseMenu()
                 }
 
-                entries: root.activeMenuOpener.children
+                entries: (root.activeMenuOpener && root.activeMenuOpener.children && root.activeMenuOpener.children.values && root.activeMenuOpener.children.values.length > 0)
+                    ? root.activeMenuOpener.children
+                    : ((root.menuItem && root.menuItem.entries) ? root.menuItem.entries : null)
                 texel: root.uiScale * Screen.devicePixelRatio
                 pinned: root.menuPinned
                 showPin: root.menuStack.length === 0
@@ -681,7 +685,8 @@ Scope {
                 onBackRequested: root.backSubmenu()
                 onSubmenuRequested: entry => root.openSubmenu(entry)
                 onEntryTriggered: entry => {
-                    entry.triggered()
+                    if (entry && entry.triggered)
+                        entry.triggered()
                     root.closeAll()
                 }
             }
