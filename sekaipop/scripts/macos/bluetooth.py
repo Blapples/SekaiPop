@@ -40,6 +40,32 @@ def get_bluetooth_profile():
         return {}
 
 
+def get_pmset_batteries():
+    """Reads accessory battery levels reported by macOS power management."""
+    res = {}
+    try:
+        proc = subprocess.run(
+            ["/usr/bin/pmset", "-g", "accps"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        for line in proc.stdout.splitlines():
+            line = line.strip()
+            if not line.startswith("-") or "InternalBattery" in line:
+                continue
+            m = re.match(r"^-(.*?)(?:\s*\([^)]*\))?\s+(\d+)%", line)
+            if m:
+                name = m.group(1).strip()
+                percent = int(m.group(2))
+                res[name.lower()] = max(0, min(100, percent))
+    except Exception:
+        pass
+    return res
+
+
 def extract_battery(props):
     if not isinstance(props, dict):
         return -1
@@ -101,6 +127,7 @@ def cmd_list():
     profile = get_bluetooth_profile()
     connected_devs = profile.get("device_connected", [])
     not_connected_devs = profile.get("device_not_connected", [])
+    acc_batteries = get_pmset_batteries()
 
     lines = []
     seen = set()
@@ -117,6 +144,14 @@ def cmd_list():
                     continue
                 seen.add(addr)
                 batt = extract_battery(props)
+                if batt < 0:
+                    batt = acc_batteries.get(name.lower(), -1)
+                    if batt < 0:
+                        lower_name = name.lower()
+                        for k, v in acc_batteries.items():
+                            if k in lower_name or lower_name in k:
+                                batt = v
+                                break
                 lines.append(f"{addr}|1|{batt}|{name}")
 
     if isinstance(not_connected_devs, list):

@@ -1621,7 +1621,7 @@ Scope {
                 address: address,
                 name: name !== "" ? name : address,
                 connected: parts[1] === "1",
-                battery: isNaN(battery) ? -1 : Math.max(0, Math.min(100, battery))
+                battery: isNaN(battery) || battery < 0 ? -1 : Math.min(100, battery)
             })
         }
         list.sort((a, b) => (b.connected - a.connected))
