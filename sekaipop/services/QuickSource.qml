@@ -51,6 +51,7 @@ Scope {
     readonly property string brightnessScript: Directories.script("macos/brightness.py")
     readonly property string wifiScript: Directories.script("macos/wifi.swift")
     readonly property string bluetoothScript: Directories.script("macos/bluetooth.py")
+    readonly property string colorPickerScript: Directories.script("macos/colorpicker.swift")
 
     readonly property var sinkAudio: Pipewire.defaultAudioSink?.audio ?? null
     readonly property var sourceAudio: Pipewire.defaultAudioSource?.audio ?? null
@@ -1245,7 +1246,11 @@ Scope {
                 "grim -g \"$g\" \"$f\" && wl-copy < \"$f\" && notify-send -a sekaipop -i material:photo_camera \"Screenshot saved\" \"$f\""
             ].join("; ")])
         } else if (id === "colorPicker") {
-            Quickshell.execDetached(["sh", "-c", "sleep 1; exec hyprpicker -a"])
+            if (root.isMac) {
+                Quickshell.execDetached(["sh", "-c", "/usr/bin/swift \"" + root.colorPickerScript + "\" -a && notify-send -a sekaipop -i material:colorize \"Color copied\" \"Clipboard\""])
+            } else {
+                Quickshell.execDetached(["sh", "-c", "sleep 1; exec hyprpicker -a"])
+            }
         }
     }
 
