@@ -36,6 +36,7 @@ term() { # term <command...>: run in the first terminal found
 
 case "$kind" in
     wifi)
+        [ "$(uname -s)" = "Darwin" ] && exec open "x-apple.systempreferences:com.apple.wifi-settings-extension"
         # KDE's Wi-Fi & Networking page (plasma-nm) first. kcmshell6 returns 0 even
         # when a requested KCM is missing, so verify it is listed before running.
         have_kcm kcm_networkmanagement && exec kcmshell6 kcm_networkmanagement
@@ -45,6 +46,7 @@ case "$kind" in
         say "No network settings app found" "Install plasma-nm and kde-cli-tools (pacman -S plasma-nm kde-cli-tools)."
         ;;
     bluetooth)
+        [ "$(uname -s)" = "Darwin" ] && exec open "x-apple.systempreferences:com.apple.BluetoothSettings"
         have blueman-manager && exec blueman-manager
         have blueberry && exec blueberry
         have_kcm kcm_bluetooth && exec kcmshell6 kcm_bluetooth
