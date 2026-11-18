@@ -196,6 +196,13 @@ ShellRoot {
     // header comment for the exact hyprland.lua binds to add.
     OSDPopup {}
 
+    // On macOS, intercept hardware volume/brightness keys via CGEventTap so
+    // our shell handles them without doubling with macOS's native bezel/HUD.
+    Loader {
+        active: Qt.platform.os === "osx"
+        source: Qt.platform.os === "osx" ? Qt.resolvedUrl("modules/sekai/onScreenDisplay/MacMediaKeys.qml") : ""
+    }
+
     // "● REC" in the top-right corner while the screen is being recorded
     // (RecordingIndicator.qml); click it to stop.
     RecordingIndicator {}
