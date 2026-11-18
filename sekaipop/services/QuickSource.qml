@@ -2039,9 +2039,11 @@ Scope {
 
     Process {
         id: inhibitor
-        command: ["systemd-inhibit", "--what=idle", "--who=sekaipop",
-                  "--why=Keep Awake (Quick Panel)", "--mode=block",
-                  "sh", "-c", "while kill -0 $PPID 2>/dev/null; do sleep 5; done # sekaipop-keep-awake"]
+        command: root.isMac
+            ? ["caffeinate", "-di", "sh", "-c", "while kill -0 $PPID 2>/dev/null; do sleep 5; done # sekaipop-keep-awake"]
+            : ["systemd-inhibit", "--what=idle", "--who=sekaipop",
+               "--why=Keep Awake (Quick Panel)", "--mode=block",
+               "sh", "-c", "while kill -0 $PPID 2>/dev/null; do sleep 5; done # sekaipop-keep-awake"]
     }
 
     readonly property string tilesScript: Directories.script("state/qp-tiles-state.sh")
