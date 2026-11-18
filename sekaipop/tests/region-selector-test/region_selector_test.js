@@ -25,4 +25,8 @@ assert.ok(/visible:\s*win\.shotReady\s*&&\s*!win\.hasSel\s*&&\s*!win\.dragging[\
 // 5. RegionPreview disables popin animation on macOS
 assert.ok(/"animate"\s*in\s*win[\s\S]*win\.animate\s*=\s*false/.test(preview), "RegionPreview disables popin animation on macOS")
 
+// 6. region-action.sh uses Preview.app on macOS for annotation
+const script = read("scripts/system/region-action.sh")
+assert.ok(/Darwin[\s\S]*open -a Preview/.test(script), "region-action.sh opens Preview.app on macOS")
+
 console.log("region-selector-test: all passed")
