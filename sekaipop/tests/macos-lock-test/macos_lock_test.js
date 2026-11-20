@@ -36,7 +36,6 @@ assert.ok(/readonly property bool isMac: Qt\.platform\.os === "osx"/.test(state)
 assert.ok(/readonly property string lockScript: Directories\.script\("macos\/lock\.swift"\)/.test(state), "LockState declares lockScript")
 assert.ok(/function onMacScreenLocked\(\)/.test(state), "LockState handles onMacScreenLocked")
 assert.ok(/function onMacScreenUnlocked\(\)/.test(state), "LockState handles onMacScreenUnlocked")
-assert.ok(/if \(root\.isMac\)\s*\n?\s*Quickshell\.execDetached/.test(state), "LockState engage triggers native lock on macOS")
 
 // 5. Verify LockContext.qml uses screensaver PAM on macOS and loginctl for power actions
 const ctx = read("modules/sekai/lock/LockContext.qml")

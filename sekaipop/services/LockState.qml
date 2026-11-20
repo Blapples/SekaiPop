@@ -93,8 +93,6 @@ Singleton {
             return
         root.locked = true
         root.phase = "locked"
-        if (root.isMac)
-            Quickshell.execDetached(["/usr/bin/swift", root.lockScript, "lock"])
     }
 
     // External macOS lock (e.g. lid close, Cmd+Ctrl+Q, or displaysleepnow)
