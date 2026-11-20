@@ -90,18 +90,31 @@ Scope {
         WlSessionLockSurface {
             id: lockWindow
 
-            // Opaque from the first frame: the compositor may show this
-            // the instant it's mapped, and the desktop must never peek
-            // through. The picture is drawn at once, no fade: LockRing.qml just
-            // showed the very same one.
-            color: LockPalette.cBorder
+            // Opaque on Linux where the lock surface IS the entire lockscreen.
+            // Transparent on macOS so native loginwindow is visible underneath.
+            color: root.isMac ? "transparent" : LockPalette.cBorder
 
-            LockHost {
+            Loader {
                 anchors.fill: parent
-                context: lockContext
-                uiScale: ShellScale.forScreen(lockWindow.screen)
-                screenName: lockWindow.screen ? lockWindow.screen.name : ""
+                sourceComponent: root.isMac ? macLockWidgets : linuxLockHost
             }
+        }
+    }
+
+    Component {
+        id: macLockWidgets
+        LockWidgetsMac {
+            uiScale: ShellScale.forScreen(lockWindow.screen)
+            screenName: lockWindow.screen ? lockWindow.screen.name : ""
+        }
+    }
+
+    Component {
+        id: linuxLockHost
+        LockHost {
+            context: lockContext
+            uiScale: ShellScale.forScreen(lockWindow.screen)
+            screenName: lockWindow.screen ? lockWindow.screen.name : ""
         }
     }
     readonly property bool isMac: Qt.platform.os === "osx"
