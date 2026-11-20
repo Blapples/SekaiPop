@@ -270,4 +270,24 @@ SettingsPage {
             onActivated: Quickshell.execDetached(["/usr/bin/swift", Directories.script("macos/menubar.swift"), "settings"])
         }
     }
+
+    SectionCard {
+        title: "Screen lock & security"
+
+        Text {
+            width: page.fullWidth
+            text: "SekaiPop integrates with macOS's native loginwindow and Secure Enclave. Touch ID and Apple Watch unlock your Mac directly, while SekaiPop provides custom wallpapers, live clock, lyrics, and GLSL transition shaders."
+            color: Theme.pInkSub
+            font.family: Theme.fontFamily
+            font.pixelSize: 15
+            wrapMode: Text.WordWrap
+        }
+
+        SettingAction {
+            icon: "lock"
+            label: "Lock screen now"
+            detail: "Test lock transition into macOS secure lock"
+            onActivated: LockState.lock()
+        }
+    }
 }
