@@ -414,17 +414,43 @@ Scope {
     Timer {
         interval: 1000
         repeat: true
-        running: !root.isMac && root.active
+        running: root.active
         triggeredOnStart: true
         onTriggered: {
-            netDev.reload()
-            root.applyNet(netDev.text())
+            if (root.isMac) {
+                if (!macNetProc.running)
+                    macNetProc.running = true
+            } else {
+                netDev.reload()
+                root.applyNet(netDev.text())
+            }
         }
     }
 
     FileView {
         id: netDev
         path: "/proc/net/dev"
+    }
+
+    Process {
+        id: macNetProc
+        command: ["/usr/sbin/netstat", "-b", "-i", "-n"]
+        stdout: StdioCollector {
+            onStreamFinished: root.applyNetMac(text)
+        }
+    }
+
+    function recordNetSample(rx, tx) {
+        const now = Date.now()
+        if (netLastRx >= 0 && now > netLastMs) {
+            const dt = (now - netLastMs) / 1000
+            // max(0, ...): an interface disappearing drops the sum
+            downloadBps = Math.max(0, rx - netLastRx) / dt
+            uploadBps = Math.max(0, tx - netLastTx) / dt
+        }
+        netLastRx = rx
+        netLastTx = tx
+        netLastMs = now
     }
 
     function applyNet(text) {
@@ -442,17 +468,32 @@ Scope {
             rx += Number(f[0]) || 0
             tx += Number(f[8]) || 0
         }
+        root.recordNetSample(rx, tx)
+    }
 
-        const now = Date.now()
-        if (netLastRx >= 0 && now > netLastMs) {
-            const dt = (now - netLastMs) / 1000
-            // max(0, ...): an interface disappearing drops the sum
-            downloadBps = Math.max(0, rx - netLastRx) / dt
-            uploadBps = Math.max(0, tx - netLastTx) / dt
+    function applyNetMac(text) {
+        if (!root.active)
+            return
+
+        let rx = 0
+        let tx = 0
+        const seen = {}
+        for (const line of text.split("\n")) {
+            if (!line.includes("<Link#"))
+                continue
+            const f = line.trim().split(/\s+/)
+            if (f.length < 7)
+                continue
+            const name = f[0].replace(/\*$/, "")
+            if (seen[name])
+                continue
+            seen[name] = true
+            if (!/^en\d+/.test(name))
+                continue
+            rx += Number(f[f.length - 5]) || 0
+            tx += Number(f[f.length - 2]) || 0
         }
-        netLastRx = rx
-        netLastTx = tx
-        netLastMs = now
+        root.recordNetSample(rx, tx)
     }
 
     // ===== brightness =====
