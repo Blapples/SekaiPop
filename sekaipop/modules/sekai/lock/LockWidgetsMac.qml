@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import qs.services
 import qs.modules.common
+import qs.modules.common.widgets
 
 // Native macOS Lock Screen Widget Overlay.
 // Rendered on top of macOS loginwindow (at CGShieldingWindowLevel + 1 with
@@ -35,7 +36,7 @@ Item {
     }
 
     MediaSource {
-        id: media
+        id: mediaSrc
     }
 
     // ===== Top Left: Clock & Date & Locked Since =====
@@ -186,7 +187,7 @@ Item {
         anchors.leftMargin: root.px(64)
         anchors.bottom: parent.bottom
         anchors.bottomMargin: root.px(48)
-        media: media
+        media: mediaSrc
         px: root.px
         maxWidth: root.px(700)
     }
