@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Cocoa as Cocoa
 import qs.services
 import qs.modules.common
 import qs.modules.sekai.quickPanel
@@ -56,6 +57,69 @@ SettingsPage {
             label: "Restart shell"
             detail: "Restart Quickshell to apply rasterizer changes"
             onActivated: Quickshell.execDetached(["sh", Directories.script("system/restart-shell.sh"), Quickshell.shellDir])
+        }
+    }
+
+    SectionCard {
+        title: "Display & color profiles"
+
+        Text {
+            width: page.fullWidth
+            text: "macOS uses ColorSync display profiles to accurately map wide color gamuts (P3, Adobe RGB) and SDR/HDR curves to your displays. Switching profiles applies immediately to your screen."
+            color: Theme.pInkSub
+            font.family: Theme.fontFamily
+            font.pixelSize: 15
+            wrapMode: Text.WordWrap
+        }
+
+        SettingChoice {
+            label: "Color profile"
+            sublabel: Cocoa.ColorProfile.supported
+                ? "Active: " + (Cocoa.ColorProfile.activeProfile !== "" ? Cocoa.ColorProfile.activeProfile : "Default") + (Cocoa.ColorProfile.isWideGamut ? " (Wide Gamut)" : "")
+                : "ColorSync not available"
+            current: {
+                const cur = Cocoa.ColorProfile.activeProfile
+                const saved = SettingsService.get("aqua.colorProfile")
+                if (!saved || saved === "") return "default"
+                return cur || "default"
+            }
+            options: [
+                { id: "default", label: "Default (Factory Calibrated)", icon: "auto_awesome" },
+                { id: "Display P3", label: "Display P3 (Wide Gamut D65)", icon: "palette" },
+                { id: "sRGB IEC61966-2.1", label: "sRGB IEC61966-2.1 (Standard)", icon: "crop_original" },
+                { id: "Adobe RGB (1998)", label: "Adobe RGB (1998)", icon: "brush" },
+                { id: "Rec. ITU-R BT.709-5", label: "Rec. 709 (HDTV)", icon: "tv" },
+                { id: "Rec. ITU-R BT.2020-1", label: "Rec. 2020 (UHD Wide)", icon: "hdr_on" }
+            ]
+            onPicked: id => {
+                if (!Cocoa.ColorProfile.supported) return
+                if (id === "default") {
+                    Cocoa.ColorProfile.resetProfile()
+                    SettingsService.set("aqua.colorProfile", "")
+                } else {
+                    Cocoa.ColorProfile.setProfile(id)
+                    SettingsService.set("aqua.colorProfile", id)
+                }
+            }
+        }
+
+        SettingAction {
+            icon: "restart_alt"
+            label: "Reset to factory profile"
+            detail: "Restore default factory color profile for this display"
+            onActivated: {
+                if (Cocoa.ColorProfile.supported) {
+                    Cocoa.ColorProfile.resetProfile()
+                    SettingsService.set("aqua.colorProfile", "")
+                }
+            }
+        }
+
+        SettingAction {
+            icon: "display_settings"
+            label: "macOS Display settings"
+            detail: "Open system Displays & Color Profiles settings"
+            onActivated: Quickshell.execDetached(["open", "x-apple.systempreferences:com.apple.Displays-Settings.extension"])
         }
     }
 
