@@ -21,7 +21,7 @@ if (process.platform === "darwin") {
     assert.ok(/^locked=(true|false)$/m.test(statusOut), "lock.swift reports lock status")
 }
 
-// 3. Verify Lockscreen.qml contains macOS lock watcher and disables logindWatcher on macOS
+// 3. Verify Lockscreen.qml contains macOS lock watcher, transparent surface, and macLockWidgets
 const ls = read("modules/sekai/lock/Lockscreen.qml")
 assert.ok(/readonly property bool isMac: Qt\.platform\.os === "osx"/.test(ls), "Lockscreen detects macOS")
 assert.ok(/readonly property string lockScript: Directories\.script\("macos\/lock\.swift"\)/.test(ls), "Lockscreen declares lockScript")
@@ -29,13 +29,24 @@ assert.ok(/id:\s*macLockWatcher/.test(ls), "Lockscreen declares macLockWatcher")
 assert.ok(/running:\s*!root\.isMac/.test(ls), "Lockscreen disables logindWatcher on macOS")
 assert.ok(/LockState\.onMacScreenLocked\(\)/.test(ls), "macLockWatcher relays screen locked event")
 assert.ok(/LockState\.onMacScreenUnlocked\(\)/.test(ls), "macLockWatcher relays screen unlocked event")
+assert.ok(/root\.isMac \? "transparent" : LockPalette\.cBorder/.test(ls), "Lockscreen surface is transparent on macOS")
+assert.ok(/id:\s*macLockWidgets/.test(ls), "Lockscreen defines macLockWidgets component")
 
-// 4. Verify LockState.qml contains macOS lock state hand-off
+// 4. Verify LockWidgetsMac.qml exists and renders clock, battery and lyrics
+const macWidgetsPath = path.join(root, "modules/sekai/lock/LockWidgetsMac.qml")
+assert.ok(fs.existsSync(macWidgetsPath), "LockWidgetsMac.qml exists")
+const lwm = read("modules/sekai/lock/LockWidgetsMac.qml")
+assert.ok(/SystemClock/.test(lwm), "LockWidgetsMac has clock")
+assert.ok(/BatterySource/.test(lwm), "LockWidgetsMac has battery")
+assert.ok(/LockLyrics/.test(lwm), "LockWidgetsMac has lyrics")
+
+// 5. Verify LockState.qml contains macOS lock state hand-off and triggers native lock
 const state = read("services/LockState.qml")
 assert.ok(/readonly property bool isMac: Qt\.platform\.os === "osx"/.test(state), "LockState detects macOS")
 assert.ok(/readonly property string lockScript: Directories\.script\("macos\/lock\.swift"\)/.test(state), "LockState declares lockScript")
 assert.ok(/function onMacScreenLocked\(\)/.test(state), "LockState handles onMacScreenLocked")
 assert.ok(/function onMacScreenUnlocked\(\)/.test(state), "LockState handles onMacScreenUnlocked")
+assert.ok(/if \(root\.isMac\)\s*\n?\s*Quickshell\.execDetached/.test(state), "LockState engage triggers native lock on macOS")
 
 // 5. Verify LockContext.qml uses screensaver PAM on macOS and loginctl for power actions
 const ctx = read("modules/sekai/lock/LockContext.qml")
