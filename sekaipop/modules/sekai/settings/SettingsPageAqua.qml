@@ -73,23 +73,28 @@ SettingsPage {
         }
 
         SettingChoice {
-            label: "Color profile"
+            label: "Display profile / Reference mode"
             sublabel: Cocoa.ColorProfile.supported
                 ? "Active: " + (Cocoa.ColorProfile.activeProfile !== "" ? Cocoa.ColorProfile.activeProfile : "Default") + (Cocoa.ColorProfile.isWideGamut ? " (Wide Gamut)" : "")
                 : "ColorSync not available"
             current: {
                 const cur = Cocoa.ColorProfile.activeProfile
-                const saved = SettingsService.get("aqua.colorProfile")
-                if (!saved || saved === "") return "default"
-                return cur || "default"
+                if (!cur || cur === "") return "default"
+                if (cur.includes("sRGB") || cur.includes("Internet")) return "srgb"
+                if (cur.includes("D50") || cur.includes("Print") || cur.includes("Adobe")) return "print"
+                if (cur.includes("Photography")) return "photography"
+                if (cur.includes("Cinema") || cur.includes("DCI")) return "cinema"
+                if (cur.includes("BT.709") || cur.includes("709")) return "bt709"
+                if (cur.includes("Apple XDR") || cur.includes("Color LCD") || cur.includes("500 nits")) return "default"
+                return "default"
             }
             options: [
-                { id: "default", label: "Default (Factory Calibrated)", icon: "auto_awesome" },
-                { id: "Display P3", label: "Display P3 (Wide Gamut D65)", icon: "palette" },
-                { id: "sRGB IEC61966-2.1", label: "sRGB IEC61966-2.1 (Standard)", icon: "crop_original" },
-                { id: "Adobe RGB (1998)", label: "Adobe RGB (1998)", icon: "brush" },
-                { id: "Rec. ITU-R BT.709-5", label: "Rec. 709 (HDTV)", icon: "tv" },
-                { id: "Rec. ITU-R BT.2020-1", label: "Rec. 2020 (UHD Wide)", icon: "hdr_on" }
+                { id: "default", label: "Default (Apple XDR / Native P3)", icon: "auto_awesome" },
+                { id: "srgb", label: "Internet & Web (sRGB Standard)", icon: "crop_original" },
+                { id: "photography", label: "Photography (P3-D65)", icon: "palette" },
+                { id: "print", label: "Design & Print (P3-D50 / Warm)", icon: "brush" },
+                { id: "cinema", label: "Digital Cinema (P3-DCI)", icon: "movie" },
+                { id: "bt709", label: "HDTV Video (BT.709)", icon: "tv" }
             ]
             onPicked: id => {
                 if (!Cocoa.ColorProfile.supported) return
