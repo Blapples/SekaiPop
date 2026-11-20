@@ -203,6 +203,12 @@ ShellRoot {
         source: Qt.platform.os === "osx" ? Qt.resolvedUrl("modules/sekai/onScreenDisplay/MacMediaKeys.qml") : ""
     }
 
+    // On macOS, manage native display color profiles and expose IPC handler.
+    Loader {
+        active: Qt.platform.os === "osx"
+        source: Qt.platform.os === "osx" ? Qt.resolvedUrl("modules/sekai/settings/MacColorProfile.qml") : ""
+    }
+
     // "● REC" in the top-right corner while the screen is being recorded
     // (RecordingIndicator.qml); click it to stop.
     RecordingIndicator {}
