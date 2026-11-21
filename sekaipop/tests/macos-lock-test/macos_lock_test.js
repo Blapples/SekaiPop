@@ -28,9 +28,8 @@ assert.ok(/id:\s*macLockController/.test(ls), "Lockscreen declares macLockContro
 assert.ok(/running:\s*!root\.isMac/.test(ls), "Lockscreen disables logindWatcher on macOS")
 assert.ok(/LockHost\s*\{/.test(ls), "Lockscreen hosts LockHost directly")
 
-// 4. Verify LockRing.qml hides during locked phase on macOS to prevent duplicate lockscreen
+// 4. Verify LockRing.qml uses Top layer on macOS to separate desktop ring from lock space
 const lr = read("modules/sekai/lock/LockRing.qml")
-assert.ok(/macHideTimer/.test(lr), "LockRing uses macHideTimer on macOS")
 assert.ok(/WlrLayershell\.layer:\s*Qt\.platform\.os === "osx" \? WlrLayer\.Top : WlrLayer\.Overlay/.test(lr), "LockRing uses Top layer on macOS")
 
 // 5. Verify LockState.qml contains macOS lock state hand-off and triggers native lock

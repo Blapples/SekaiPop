@@ -45,19 +45,10 @@ PanelWindow {
 
     screen: modelData
 
-    readonly property bool isMac: Qt.platform.os === "osx"
-    property bool macResting: false
-
-    Timer {
-        id: macHideTimer
-        interval: 350
-        onTriggered: win.macResting = true
-    }
-
     // Mapped from the start of the lock ring until the end of the unlock
-    // ring, and not at all the rest of the time. On macOS, hides once the native
-    // space switch completes so it doesn't duplicate the lockscreen overlay.
-    visible: LockState.phase !== "idle" && (!win.isMac || LockState.phase !== "locked" || !win.macResting)
+    // ring, and not at all the rest of the time. Stays mapped while locked
+    // on the desktop layer so unlocking reveals the lockscreen picture with zero desktop flash.
+    visible: LockState.phase !== "idle"
 
     // Transparent: everything the shader doesn't cover is the live desktop.
     color: "transparent"
@@ -237,8 +228,6 @@ PanelWindow {
                 + LockState.ringMs + " ms)");
 
         if (ph === "locking") {
-            win.macResting = false
-            macHideTimer.stop()
             // Order matters: progress first, so no frame ever shows
             // "unlocking" at the end of its range.
             win.progress = 0
@@ -252,17 +241,11 @@ PanelWindow {
             // of the unlock ring, so switching needs no frame.)
             win.leaving = false
             win.progress = 1
-            if (win.isMac)
-                macHideTimer.restart()
         } else if (ph === "unlocking") {
-            win.macResting = false
-            macHideTimer.stop()
             win.progress = 0
             win.leaving = true
             anim.start()
         } else {
-            win.macResting = false
-            macHideTimer.stop()
             win.leaving = false
             win.progress = 0
         }
