@@ -72,7 +72,6 @@ Singleton {
     property bool relockPending: false
 
     readonly property bool isMac: Qt.platform.os === "osx"
-    readonly property string lockScript: Directories.script("macos/lock.swift")
 
     signal requestNativeLock()
 
