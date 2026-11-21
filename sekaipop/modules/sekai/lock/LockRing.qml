@@ -46,13 +46,14 @@ PanelWindow {
     screen: modelData
 
     // Mapped from the start of the lock ring until the end of the unlock
-    // ring, and not at all the rest of the time.
-    visible: LockState.phase !== "idle"
+    // ring, and not at all the rest of the time. On macOS, only during transitions
+    // so the desktop transition doesn't compete with the native lockscreen overlay.
+    visible: LockState.phase !== "idle" && (Qt.platform.os !== "osx" || LockState.phase !== "locked")
 
     // Transparent: everything the shader doesn't cover is the live desktop.
     color: "transparent"
 
-    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.layer: Qt.platform.os === "osx" ? WlrLayer.Top : WlrLayer.Overlay
     WlrLayershell.namespace: "sekaipop-lock-ring"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
