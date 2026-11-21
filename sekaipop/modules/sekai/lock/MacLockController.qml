@@ -7,7 +7,11 @@ import qs.services
 Item {
     id: root
 
-    required property var context
+    property var context: null
+
+    Component.onCompleted: {
+        console.log("MacLockController READY")
+    }
 
     GlobalShortcut {
         appid: "quickshell"
@@ -37,11 +41,7 @@ Item {
         target: LockState
 
         function onRequestNativeLock() {
-            root.lockNative()
+            Cocoa.SessionLock.lock()
         }
-    }
-
-    function lockNative() {
-        Cocoa.SessionLock.lock()
     }
 }
