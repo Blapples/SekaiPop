@@ -27,17 +27,23 @@ PanelWindow {
 
     implicitWidth: Math.max(48, bg.width + 16)
     implicitHeight: 28
-    color: "transparent"
 
-    visible: active
-    opacity: active ? 1 : 0
-    Behavior on opacity {
+    property real revealed: active ? 1 : 0
+    Behavior on revealed {
         NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
     }
+
+    visible: revealed > 0.001
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "sekaipop-privacy-dots"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     Item {
         id: container
         anchors.fill: parent
+        opacity: win.revealed
 
         Rectangle {
             id: bg
