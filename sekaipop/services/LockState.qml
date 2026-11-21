@@ -74,6 +74,8 @@ Singleton {
     readonly property bool isMac: Qt.platform.os === "osx"
     readonly property string lockScript: Directories.script("macos/lock.swift")
 
+    signal requestNativeLock()
+
     function lock() {
         if (root.phase === "unlocking") {
             root.relockPending = true
@@ -94,7 +96,7 @@ Singleton {
         root.locked = true
         root.phase = "locked"
         if (root.isMac)
-            Quickshell.execDetached(["/usr/bin/swift", root.lockScript, "lock"])
+            root.requestNativeLock()
     }
 
     // External macOS lock (e.g. lid close, Cmd+Ctrl+Q, or displaysleepnow)

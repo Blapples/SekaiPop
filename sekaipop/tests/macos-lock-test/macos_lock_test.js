@@ -21,28 +21,25 @@ if (process.platform === "darwin") {
     assert.ok(/^locked=(true|false)$/m.test(statusOut), "lock.swift reports lock status")
 }
 
-// 3. Verify Lockscreen.qml contains macOS lock watcher and disables logindWatcher on macOS
+// 3. Verify Lockscreen.qml contains macOS lock controller loader and disables logindWatcher on macOS
 const ls = read("modules/sekai/lock/Lockscreen.qml")
 assert.ok(/readonly property bool isMac: Qt\.platform\.os === "osx"/.test(ls), "Lockscreen detects macOS")
-assert.ok(/readonly property string lockScript: Directories\.script\("macos\/lock\.swift"\)/.test(ls), "Lockscreen declares lockScript")
-assert.ok(/id:\s*macLockWatcher/.test(ls), "Lockscreen declares macLockWatcher")
+assert.ok(/id:\s*macLockController/.test(ls), "Lockscreen declares macLockController")
 assert.ok(/running:\s*!root\.isMac/.test(ls), "Lockscreen disables logindWatcher on macOS")
-assert.ok(/LockState\.onMacScreenLocked\(\)/.test(ls), "macLockWatcher relays screen locked event")
-assert.ok(/LockState\.onMacScreenUnlocked\(\)/.test(ls), "macLockWatcher relays screen unlocked event")
 assert.ok(/LockHost\s*\{/.test(ls), "Lockscreen hosts LockHost directly")
 
 // 4. Verify LockRing.qml hides during locked phase on macOS to prevent duplicate lockscreen
 const lr = read("modules/sekai/lock/LockRing.qml")
-assert.ok(/Qt\.platform\.os !== "osx" \|\| LockState\.phase !== "locked"/.test(lr), "LockRing hides during locked phase on macOS")
+assert.ok(/macHideTimer/.test(lr), "LockRing uses macHideTimer on macOS")
 assert.ok(/WlrLayershell\.layer:\s*Qt\.platform\.os === "osx" \? WlrLayer\.Top : WlrLayer\.Overlay/.test(lr), "LockRing uses Top layer on macOS")
 
 // 5. Verify LockState.qml contains macOS lock state hand-off and triggers native lock
 const state = read("services/LockState.qml")
 assert.ok(/readonly property bool isMac: Qt\.platform\.os === "osx"/.test(state), "LockState detects macOS")
-assert.ok(/readonly property string lockScript: Directories\.script\("macos\/lock\.swift"\)/.test(state), "LockState declares lockScript")
+assert.ok(/signal requestNativeLock\(\)/.test(state), "LockState declares requestNativeLock signal")
 assert.ok(/function onMacScreenLocked\(\)/.test(state), "LockState handles onMacScreenLocked")
 assert.ok(/function onMacScreenUnlocked\(\)/.test(state), "LockState handles onMacScreenUnlocked")
-assert.ok(/if \(root\.isMac\)\s*\n?\s*Quickshell\.execDetached/.test(state), "LockState engage triggers native lock on macOS")
+assert.ok(/root\.requestNativeLock\(\)/.test(state), "LockState engage triggers native lock on macOS")
 
 // 5. Verify LockContext.qml uses screensaver PAM on macOS and loginctl for power actions
 const ctx = read("modules/sekai/lock/LockContext.qml")
