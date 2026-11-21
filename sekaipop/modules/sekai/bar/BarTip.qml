@@ -183,7 +183,8 @@ Item {
         color: "transparent"
 
         // Click-through: an empty region takes no input.
-        mask: Region {}
+        mask: Qt.platform.os === "osx" ? null : emptyRegion
+        Region { id: emptyRegion }
 
         ScaleHost {
             anchors.fill: parent
