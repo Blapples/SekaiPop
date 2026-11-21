@@ -28,12 +28,13 @@ Item {
     // Which edge the bar is on, so the tag opens towards the screen.
     property string barPosition: "top"
     property bool micLive: false
+    property bool cameraLive: false
     property bool audioLive: false
     property bool screenLive: false
     // What the hover tag says (one line per thing in use).
     property string detailText: ""
 
-    readonly property bool live: micLive || audioLive || screenLive
+    readonly property bool live: micLive || audioLive || screenLive || cameraLive
 
     // 0 -> 1. Also what the bar's layout uses to open and close this module's
     // slot gradually (see Status_Bar.qml).
@@ -45,31 +46,26 @@ Item {
     opacity: Math.min(1, reveal * 1.5)
     scale: 0.55 + 0.45 * reveal
 
-    // Which icons are on the pill. They follow micLive / screenLive while
-    // something is in use, and stay as they were while it fades out (the
-    // live flags are already false by then, which would empty the pill).
-    //
-    // Both are set together, from micLive / screenLive themselves. (It used to
-    // test `live` inside each change handler: `live` can still hold its old
-    // value at that moment, so the icons were sometimes not updated and the
-    // pill came up empty until the shell was reloaded. A leftover icon from the
-    // last time could also show for the wrong thing.)
     property bool micShown: false
+    property bool cameraShown: false
     property bool audioShown: false
     property bool screenShown: false
     function refreshShown() {
-        if (micLive || audioLive || screenLive) {
+        if (micLive || audioLive || screenLive || cameraLive) {
             micShown = micLive
+            cameraShown = cameraLive
             audioShown = audioLive
             screenShown = screenLive
         }
     }
     onMicLiveChanged: refreshShown()
+    onCameraLiveChanged: refreshShown()
     onAudioLiveChanged: refreshShown()
     onScreenLiveChanged: refreshShown()
     Component.onCompleted: refreshShown()
 
     readonly property color warn: "#ff6f91"
+    readonly property color camColor: "#30d158"
 
     implicitWidth: pill.implicitWidth
     implicitHeight: pill.implicitHeight
@@ -80,7 +76,7 @@ Item {
         cornerRadius: mt.radiusBadge
         ringWidth: vertical ? 6 : 8
         capKeepsFill: true   // Capsule bar: the warning colour is the point, keep it
-        fillColor: root.warn
+        fillColor: (root.cameraShown && !root.micShown && !root.screenShown) ? root.camColor : root.warn
 
         implicitWidth: root.vertical ? pill.barVWidth
                                      : row.implicitWidth + 2 * ringWidth + 14
@@ -101,6 +97,14 @@ Item {
             anchors.centerIn: parent
             spacing: 5
 
+            MaterialIcon {
+                visible: root.cameraShown
+                anchors.verticalCenter: parent.verticalCenter
+                name: "videocam"
+                size: 16
+                fill: 1
+                color: mt.colBorder
+            }
             MaterialIcon {
                 visible: root.micShown
                 anchors.verticalCenter: parent.verticalCenter
@@ -133,6 +137,14 @@ Item {
             anchors.centerIn: parent
             spacing: 4
 
+            MaterialIcon {
+                visible: root.cameraShown
+                anchors.horizontalCenter: parent.horizontalCenter
+                name: "videocam"
+                size: 16
+                fill: 1
+                color: mt.colBorder
+            }
             MaterialIcon {
                 visible: root.micShown
                 anchors.horizontalCenter: parent.horizontalCenter

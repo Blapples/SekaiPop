@@ -51,6 +51,7 @@ Singleton {
         "bar.clock": true,
         // Two newer modules: who is using the mic / screen, and pending Arch updates.
         "bar.privacy": true,
+        "privacy.dotsOverlay": true,    // Floating privacy dots overlay on top of the notch / screen
         "bar.updates": false,           // pending-updates badge: off in the default bar (switch it on here)
         // The Discord voice call you are in (needs the Discord bridge, see scripts/discordVoice).
         "bar.discord": true,

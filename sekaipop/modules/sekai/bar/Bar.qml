@@ -1088,13 +1088,16 @@ PanelWindow {
                 notificationCount: win.quickPanel.notificationSource.count
                 notificationsMuted: !win.quickPanel.source.notificationsOn
 
-                // Who has the microphone, what is playing, or the screen (PrivacyService).
+                // Who has the microphone, camera, what is playing, or the screen (PrivacyService).
                 privacyMic: PrivacyService.micLive
+                privacyCamera: PrivacyService.cameraLive
                 privacyAudio: PrivacyService.audioLive
                 privacyScreen: PrivacyService.screenLive
                 // The hover tag: one line per thing in use.
                 privacyDetail: {
                     const lines = []
+                    if (PrivacyService.cameraLive)
+                        lines.push("Camera in use by: " + PrivacyService.cameraApps.join(", "))
                     if (PrivacyService.screenLive)
                         lines.push("Screen shared with: " + PrivacyService.screenApps.join(", "))
                     if (PrivacyService.micLive)

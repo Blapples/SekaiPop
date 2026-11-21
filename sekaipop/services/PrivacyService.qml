@@ -164,10 +164,13 @@ Singleton {
         return portal ? (names.length > 0 ? root.unique(names) : [ "An app" ]) : []
     }
 
+    readonly property var cameraApps: (Pipewire.cameraApps !== undefined && Pipewire.cameraApps !== null) ? Pipewire.cameraApps : []
+    readonly property bool cameraLive: (cameraApps.length > 0) || (Pipewire.cameraLive ?? false)
+
     readonly property bool micLive: micApps.length > 0
     readonly property bool audioLive: audioApps.length > 0
     readonly property bool screenLive: screenApps.length > 0
-    readonly property bool active: micLive || audioLive || screenLive
+    readonly property bool active: micLive || audioLive || screenLive || cameraLive
 
     function nameOf(list) {
         if (list.length === 0)
@@ -178,7 +181,7 @@ Singleton {
     readonly property string screenName: root.nameOf(screenApps)
     // One line for the pill: the screen first (it is the rarer one).
     readonly property string summary: {
-        const all = root.unique(screenApps.concat(micApps).concat(audioApps))
+        const all = root.unique(screenApps.concat(micApps).concat(audioApps).concat(cameraApps))
         return root.nameOf(all)
     }
 
@@ -202,13 +205,13 @@ Singleton {
                 console.log(l)
             }
             lines.push("mic: " + JSON.stringify(root.micApps) + "  audio: " + JSON.stringify(root.audioApps)
-                + "  screen: " + JSON.stringify(root.screenApps))
+                + "  screen: " + JSON.stringify(root.screenApps) + "  camera: " + JSON.stringify(root.cameraApps))
             return lines.join("\n")
         }
 
         function get(): string {
             return "mic=" + JSON.stringify(root.micApps) + " audio=" + JSON.stringify(root.audioApps)
-                + " screen=" + JSON.stringify(root.screenApps)
+                + " screen=" + JSON.stringify(root.screenApps) + " camera=" + JSON.stringify(root.cameraApps)
         }
     }
 }
