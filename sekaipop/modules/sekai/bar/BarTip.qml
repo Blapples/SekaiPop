@@ -163,6 +163,14 @@ Item {
         return Qt.rect(Math.round(a.x), Math.round(a.y), Math.round(b.x - a.x), Math.round(b.y - a.y))
     }
 
+    TextMetrics {
+        id: metrics
+        font.family: mt.fontFamily
+        font.pixelSize: 11
+        font.weight: Font.DemiBold
+        text: root.text
+    }
+
     PopupWindow {
         id: popup
         visible: root.fade > 0.01 && root.barWindow !== null && root.text !== ""
@@ -178,13 +186,12 @@ Item {
         anchor.adjustment: PopupAdjustment.Slide
 
         // The window is the label plus the gap, on the side that faces the pill.
-        implicitWidth: Math.ceil((label.implicitWidth + 16) * root.uiScale) + (root.facingVertical ? root.gapPx : 0)
-        implicitHeight: Math.ceil((label.implicitHeight + 10) * root.uiScale) + (root.facingVertical ? 0 : root.gapPx)
+        implicitWidth: Math.ceil((metrics.width + 16) * root.uiScale) + (root.facingVertical ? root.gapPx : 0)
+        implicitHeight: Math.ceil((metrics.height + 10) * root.uiScale) + (root.facingVertical ? 0 : root.gapPx)
         color: "transparent"
 
         // Click-through: an empty region takes no input.
-        mask: Qt.platform.os === "osx" ? null : emptyRegion
-        Region { id: emptyRegion }
+        mask: Region {}
 
         ScaleHost {
             anchors.fill: parent
@@ -196,8 +203,8 @@ Item {
                 // at the top of the window; left bar: right; right bar: stays left).
                 x: root.barPosition === "left" ? root.gap : 0
                 y: root.barPosition === "top" ? root.gap : 0
-                width: label.implicitWidth + 16
-                height: label.implicitHeight + 10
+                width: Math.ceil(metrics.width + 16)
+                height: Math.ceil(metrics.height + 10)
                 radius: 8
                 color: mt.colBorder
 
