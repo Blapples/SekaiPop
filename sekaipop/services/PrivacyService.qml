@@ -130,6 +130,8 @@ Singleton {
     readonly property bool micMuted: Pipewire.defaultAudioSource?.audio?.muted ?? false
 
     readonly property var micApps: {
+        if (Pipewire.micApps !== undefined && Pipewire.micApps !== null && Pipewire.micApps.length > 0)
+            return root.micMuted ? [] : Pipewire.micApps
         void root.nodes
         const names = []
         for (const n of root.nodes)
@@ -140,6 +142,8 @@ Singleton {
 
     // Recording what is playing (not affected by the mic's mute).
     readonly property var audioApps: {
+        if (Pipewire.audioApps !== undefined && Pipewire.audioApps !== null && Pipewire.audioApps.length > 0)
+            return Pipewire.audioApps
         void root.nodes
         const names = []
         for (const n of root.nodes)
@@ -152,6 +156,8 @@ Singleton {
     // watches a video stream. The watcher is the one named; with no readable
     // name it is just "An app".
     readonly property var screenApps: {
+        if (Pipewire.screenApps !== undefined && Pipewire.screenApps !== null && Pipewire.screenApps.length > 0)
+            return Pipewire.screenApps
         void root.nodes
         let portal = false
         const names = []
@@ -167,9 +173,9 @@ Singleton {
     readonly property var cameraApps: (Pipewire.cameraApps !== undefined && Pipewire.cameraApps !== null) ? Pipewire.cameraApps : []
     readonly property bool cameraLive: (cameraApps.length > 0) || (Pipewire.cameraLive ?? false)
 
-    readonly property bool micLive: micApps.length > 0
-    readonly property bool audioLive: audioApps.length > 0
-    readonly property bool screenLive: screenApps.length > 0
+    readonly property bool micLive: (Pipewire.micLive ?? false) || (micApps.length > 0)
+    readonly property bool audioLive: (Pipewire.audioLive ?? false) || (audioApps.length > 0)
+    readonly property bool screenLive: (Pipewire.screenLive ?? false) || (screenApps.length > 0)
     readonly property bool active: micLive || audioLive || screenLive || cameraLive
 
     function nameOf(list) {
