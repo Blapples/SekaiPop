@@ -176,6 +176,23 @@ Singleton {
     readonly property bool micLive: (Pipewire.micLive ?? false) || (micApps.length > 0)
     readonly property bool audioLive: (Pipewire.audioLive ?? false) || (audioApps.length > 0)
     readonly property bool screenLive: (Pipewire.screenLive ?? false) || (screenApps.length > 0)
+
+    readonly property string provider: {
+        void SettingsService.values
+        return SettingsService.get("privacy.provider") ?? "sekaipop"
+    }
+    readonly property bool isSekaiPop: provider !== "macos"
+
+    function syncNativeSuppression() {
+        const sekai = root.provider !== "macos"
+        if (typeof Pipewire.setNativeSuppressed === "function") {
+            Pipewire.setNativeSuppressed(sekai)
+        }
+    }
+
+    onProviderChanged: syncNativeSuppression()
+    Component.onCompleted: syncNativeSuppression()
+
     readonly property bool active: micLive || audioLive || screenLive || cameraLive
 
     function nameOf(list) {

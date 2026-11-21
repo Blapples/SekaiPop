@@ -33,10 +33,12 @@ assert.ok(/#af52de/.test(overlay), "screen sharing purple dot in overlay");
 
 // 5. Check Settings
 const settingsService = read("services/SettingsService.qml");
+assert.ok(/"privacy\.provider": "sekaipop"/.test(settingsService), "privacy.provider default setting exists");
 assert.ok(/"privacy\.dotsOverlay": true/.test(settingsService), "privacy.dotsOverlay default setting exists");
 
 const settingsPage = read("modules/sekai/settings/SettingsPageBar.qml");
 assert.ok(/SekaiPop privacy dots/.test(settingsPage), "privacy dots setting toggle in SettingsPageBar");
+assert.ok(/privacy\.provider/.test(settingsPage), "privacy.provider choice exists in SettingsPageBar");
 
 // 6. Check PrivacyPopup.qml
 const popup = read("modules/sekai/bar/PrivacyPopup.qml");
