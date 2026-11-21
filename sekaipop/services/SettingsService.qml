@@ -51,6 +51,7 @@ Singleton {
         "bar.clock": true,
         // Two newer modules: who is using the mic / screen, and pending Arch updates.
         "bar.privacy": true,
+        "privacy.provider": "sekaipop", // "sekaipop" (SekaiPop indicators + suppress native) | "macos" (native macOS dots + hide sekaipop)
         "privacy.dotsOverlay": true,    // Floating privacy dots overlay on top of the notch / screen
         "bar.updates": false,           // pending-updates badge: off in the default bar (switch it on here)
         // The Discord voice call you are in (needs the Discord bridge, see scripts/discordVoice).
@@ -334,7 +335,7 @@ Singleton {
             weather: root.flag("bar.weather"),
             date: root.flag("bar.date"),
             clock: root.flag("bar.clock"),
-            privacy: root.flag("bar.privacy"),
+            privacy: root.flag("bar.privacy") && (root.get("privacy.provider") !== "macos"),
             updates: root.flag("bar.updates"),
             discord: root.flag("bar.discord"),
             status: root.flag("bar.status")

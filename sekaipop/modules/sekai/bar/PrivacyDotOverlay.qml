@@ -19,7 +19,7 @@ PanelWindow {
     screen: modelData
 
     readonly property var mt: Theme.of(screen)
-    readonly property bool active: PrivacyService.active && (SettingsService.flag("privacy.dotsOverlay") ?? true)
+    readonly property bool active: PrivacyService.active && (SettingsService.flag("privacy.dotsOverlay") ?? true) && (SettingsService.get("privacy.provider") !== "macos")
 
     anchors {
         top: true
