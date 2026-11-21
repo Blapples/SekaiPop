@@ -585,6 +585,12 @@ ShellRoot {
         }
     }
 
+    // SekaiPop privacy dots overlay on top of the screen (top edge / notch)
+    Variants {
+        model: Quickshell.screens
+        PrivacyDotOverlay {}
+    }
+
     // The screen lock (Lockscreen.qml): one WlSessionLock for the whole
     // shell, a LockSurface per monitor. Locked via LockState.lock() —
     // the Quick Panel's Power menu does that, and so can a keybind or

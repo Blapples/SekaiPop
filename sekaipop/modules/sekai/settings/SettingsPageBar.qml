@@ -189,6 +189,14 @@ SettingsPage {
         title: "Privacy & updates"
 
         SettingToggle {
+            icon: "shield"
+            label: "SekaiPop privacy dots"
+            detail: "Display glowing privacy dots on top of the screen/notch"
+            checked: SettingsService.flag("privacy.dotsOverlay")
+            onToggled: SettingsService.toggle("privacy.dotsOverlay")
+        }
+
+        SettingToggle {
             icon: "exposure_zero"
             label: "Show 0 updates"
             detail: PackageUpdatesService.breakdown
