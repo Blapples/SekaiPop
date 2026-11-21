@@ -38,4 +38,10 @@ assert.ok(/"privacy\.dotsOverlay": true/.test(settingsService), "privacy.dotsOve
 const settingsPage = read("modules/sekai/settings/SettingsPageBar.qml");
 assert.ok(/SekaiPop privacy dots/.test(settingsPage), "privacy dots setting toggle in SettingsPageBar");
 
+// 6. Check PrivacyPopup.qml
+const popup = read("modules/sekai/bar/PrivacyPopup.qml");
+assert.ok(/SekaiPopup \{/.test(popup), "PrivacyPopup is a SekaiPopup");
+assert.ok(/PrivacyService\.micApps/.test(popup), "PrivacyPopup lists micApps");
+assert.ok(/PrivacyService\.cameraApps/.test(popup), "PrivacyPopup lists cameraApps");
+
 console.log("privacy_macos_unit: all checks passed");

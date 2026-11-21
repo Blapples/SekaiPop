@@ -70,12 +70,6 @@ Item {
 
     implicitWidth: pill.implicitWidth
     implicitHeight: pill.implicitHeight
-    width: implicitWidth
-    height: implicitHeight
-
-    Behavior on implicitWidth {
-        NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
-    }
 
     Pill {
         id: pill
@@ -137,17 +131,6 @@ Item {
                 fill: 1
                 color: mt.colBorder
             }
-
-            Text {
-                id: appLabel
-                visible: !root.vertical && area.containsMouse && text.length > 0
-                text: root.appNameText
-                color: mt.colBorder
-                font.family: mt.fontFamily
-                font.pixelSize: 11
-                font.weight: Font.DemiBold
-                anchors.verticalCenter: parent.verticalCenter
-            }
         }
 
         Column {
@@ -188,39 +171,10 @@ Item {
                 fill: 1
                 color: mt.colBorder
             }
-
-            Text {
-                visible: root.vertical && area.containsMouse && text.length > 0
-                text: root.appNameText
-                color: mt.colBorder
-                font.family: mt.fontFamily
-                font.pixelSize: 9
-                font.weight: Font.DemiBold
-                anchors.horizontalCenter: parent.horizontalCenter
-                elide: Text.ElideRight
-                width: pill.barVWidth - 8
-                horizontalAlignment: Text.AlignHCenter
-            }
         }
     }
 
-    readonly property string appNameText: {
-        const apps = []
-        if (cameraShown && PrivacyService.cameraApps && PrivacyService.cameraApps.length > 0)
-            apps.push.apply(apps, PrivacyService.cameraApps)
-        if (micShown && PrivacyService.micApps && PrivacyService.micApps.length > 0)
-            apps.push.apply(apps, PrivacyService.micApps)
-        if (screenShown && PrivacyService.screenApps && PrivacyService.screenApps.length > 0)
-            apps.push.apply(apps, PrivacyService.screenApps)
-        if (audioShown && PrivacyService.audioApps && PrivacyService.audioApps.length > 0)
-            apps.push.apply(apps, PrivacyService.audioApps)
-        const unique = []
-        for (let i = 0; i < apps.length; i++) {
-            if (apps[i] && unique.indexOf(apps[i]) < 0) unique.push(apps[i])
-        }
-        if (unique.length === 0) return ""
-        return unique.length === 1 ? unique[0] : unique[0] + " +" + (unique.length - 1)
-    }
+    signal clicked()
 
     readonly property string summaryText: {
         const parts = []
@@ -231,14 +185,13 @@ Item {
         return parts.join("\n")
     }
 
-    // Hover: what is in use and by whom, as a small tag towards the inside of
-    // the screen.
     MouseArea {
         id: area
         anchors.fill: parent
         hoverEnabled: true
-        acceptedButtons: Qt.AllButtons
+        acceptedButtons: Qt.LeftButton
         cursorShape: Qt.PointingHandCursor
+        onClicked: root.clicked()
     }
     BarTip {
         shown: area.containsMouse
