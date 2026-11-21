@@ -77,6 +77,7 @@ Item {
         ringWidth: vertical ? 6 : 8
         capKeepsFill: true   // Capsule bar: the warning colour is the point, keep it
         fillColor: (root.cameraShown && !root.micShown && !root.screenShown) ? root.camColor : root.warn
+        pressed: area.pressed
 
         implicitWidth: root.vertical ? pill.barVWidth
                                      : row.implicitWidth + 2 * ringWidth + 14
@@ -172,6 +173,15 @@ Item {
         }
     }
 
+    readonly property string summaryText: {
+        const parts = []
+        if (cameraLive) parts.push("Camera in use by: " + (cameraShown && PrivacyService.cameraApps.length > 0 ? PrivacyService.cameraApps.join(", ") : "an app"))
+        if (micLive) parts.push("Microphone in use by: " + (micShown && PrivacyService.micApps.length > 0 ? PrivacyService.micApps.join(", ") : "an app"))
+        if (screenLive) parts.push("Screen shared with: " + (screenShown && PrivacyService.screenApps.length > 0 ? PrivacyService.screenApps.join(", ") : "an app"))
+        if (audioLive) parts.push("Desktop audio recorded by: " + (audioShown && PrivacyService.audioApps.length > 0 ? PrivacyService.audioApps.join(", ") : "an app"))
+        return parts.join("\n")
+    }
+
     // Hover: what is in use and by whom, as a small tag towards the inside of
     // the screen.
     MouseArea {
@@ -179,11 +189,12 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.AllButtons
+        cursorShape: Qt.PointingHandCursor
     }
     BarTip {
         shown: area.containsMouse
         pressed: area.pressed
-        text: root.detailText
+        text: root.detailText !== "" ? root.detailText : root.summaryText
         barPosition: root.barPosition
     }
 }
