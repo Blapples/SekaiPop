@@ -42,7 +42,7 @@ Item {
     property var raw: []
     // True while the analyzer is the audio tap (see the header).
     property bool analyzer: false
-    property real frameGap: 0.028
+    property real frameGap: 0
 
     readonly property int lanes: 12
     readonly property int slots: 24
