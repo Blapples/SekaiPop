@@ -393,7 +393,7 @@ SettingsPage {
         SettingToggle {
             icon: "graphic_eq"
             label: "Visualizer"
-            detail: "Needs python3 + numpy (or cava)"
+            detail: Qt.platform.os === "osx" ? "Native macOS system audio visualizer" : "Needs python3 + numpy (or cava)"
             checked: VisualizerService.shown
             onToggled: VisualizerService.setShown(!VisualizerService.shown)
         }
@@ -458,7 +458,7 @@ SettingsPage {
 
         SettingChoice {
             label: "Media pill visualizer"
-            sublabel: "Little bars or wave in the bar's media pill (needs cava)"
+            sublabel: Qt.platform.os === "osx" ? "Little bars or wave in the bar's media pill" : "Little bars or wave in the bar's media pill (needs cava)"
             current: VisualizerService.pillStyle
             options: [
                 { id: "none", label: "Off" },
