@@ -298,9 +298,13 @@ PanelWindow {
 
     readonly property string analyzerScript: Directories.script("cava/sekai_analyzer.py")
 
+    readonly property bool isMac: Qt.platform.os === "osx"
+    property var macTap: null
+
     // The note analyzer (scripts/cava/sekai_analyzer.py) is the audio tap unless it
     // is switched off in settings or it could not start (no python3 / numpy /
-    // parec): then cava is used, as before.
+    // parec): then cava is used, as before. On macOS, Quickshell.Cocoa.AudioTap
+    // provides both the analyzer feed and the 24-band fallback natively in-process.
     property bool analyzerFailed: false
     readonly property bool useAnalyzer: win.isSekai && VisualizerService.analyzer && !win.analyzerFailed
     readonly property bool wantAudio: win.switchedOn && !EditMode.active
@@ -327,13 +331,13 @@ PanelWindow {
     Timer {
         id: engineRestart
         interval: 300
-        onTriggered: analyzerProc.running = Qt.binding(() => win.wantAudio && win.useAnalyzer)
+        onTriggered: analyzerProc.running = Qt.binding(() => !win.isMac && win.wantAudio && win.useAnalyzer)
     }
 
     // One JSON line per frame, 60 a second (the format is in sekai_analyzer.py).
     Process {
         id: analyzerProc
-        running: win.wantAudio && win.useAnalyzer
+        running: !win.isMac && win.wantAudio && win.useAnalyzer
         command: ["nice", "-n", "5", "python3", win.analyzerScript, "--engine", VisualizerService.useAubio ? "auto" : "numpy"]
 
         property double startedAt: 0
@@ -393,7 +397,7 @@ PanelWindow {
     // cava prints one line per frame: "v0;v1;...;v23;". Same parsing as end4's.
     Process {
         id: cava
-        running: win.wantAudio && win.isSekai && !win.useAnalyzer
+        running: !win.isMac && win.wantAudio && win.isSekai && !win.useAnalyzer
         command: ["setpriv", "--pdeathsig", "TERM", "nice", "-n", "5", "cava", "-p", win.cavaConf]
 
         stdout: SplitParser {
@@ -403,6 +407,71 @@ PanelWindow {
         onRunningChanged: {
             if (!cava.running)
                 levelEngine.raw = []
+        }
+    }
+
+    QtObject {
+        id: macTapDemand
+
+        property bool countedAn: false
+        property bool counted24: false
+        readonly property bool wantAn: win.isMac && win.macTap !== null && win.wantAudio && win.isSekai && VisualizerService.analyzer
+        readonly property bool want24: win.isMac && win.macTap !== null && win.wantAudio && win.isSekai && !VisualizerService.analyzer
+
+        onWantAnChanged: macTapDemand.sync()
+        onWant24Changed: macTapDemand.sync()
+
+        function sync() {
+            if (!win.macTap)
+                return
+            if (macTapDemand.wantAn !== macTapDemand.countedAn) {
+                macTapDemand.countedAn = macTapDemand.wantAn
+                win.macTap.demandAnalyzer(macTapDemand.wantAn ? 1 : -1)
+            }
+            if (macTapDemand.want24 !== macTapDemand.counted24) {
+                macTapDemand.counted24 = macTapDemand.want24
+                win.macTap.demandBands24(macTapDemand.want24 ? 1 : -1)
+            }
+            if (!macTapDemand.wantAn && !macTapDemand.want24)
+                levelEngine.raw = []
+        }
+
+        Component.onCompleted: {
+            if (win.isMac) {
+                try {
+                    const box = Qt.createQmlObject('import QtQuick; import Quickshell.Cocoa as Cocoa; QtObject { readonly property var tap: Cocoa.AudioTap }', macTapDemand, "VisualizerMacTap")
+                    if (box && box.tap && box.tap.supported)
+                        win.macTap = box.tap
+                } catch (e) {
+                    console.warn("VisualizerWidget: native AudioTap unavailable: " + e)
+                }
+            }
+            macTapDemand.sync()
+        }
+
+        Component.onDestruction: {
+            if (!win.macTap)
+                return
+            if (macTapDemand.countedAn) {
+                macTapDemand.countedAn = false
+                win.macTap.demandAnalyzer(-1)
+            }
+            if (macTapDemand.counted24) {
+                macTapDemand.counted24 = false
+                win.macTap.demandBands24(-1)
+            }
+        }
+    }
+
+    Connections {
+        target: win.macTap
+        function onAnalyzerFrame(frame) {
+            if (macTapDemand.wantAn)
+                levelEngine.feed(frame)
+        }
+        function onBands24Changed() {
+            if (macTapDemand.want24)
+                levelEngine.raw = win.macTap.bands24
         }
     }
 
