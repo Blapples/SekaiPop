@@ -22,6 +22,8 @@ import qs.modules.common
 Scope {
     id: root
 
+    readonly property bool isMac: Qt.platform.os === "osx"
+
     // The search box's text; Overview.qml binds this.
     property string query: ""
 
@@ -71,7 +73,7 @@ Scope {
     }
 
     // Actions that match the text, when it isn't a special mode.
-    readonly property var actionMatches: root.mode === "" ? X.matchActions(root.query) : []
+    readonly property var actionMatches: root.mode === "" ? X.matchActions(root.query, { isMac: root.isMac }) : []
 
     function actionEntry(a) {
         return {
@@ -98,6 +100,8 @@ Scope {
             return
         if (a.ipc) {
             root.spawn(["qs", "-c", X.qsConfig, "ipc", "call"].concat(a.ipc), a.delay ?? 0.25)
+        } else if (root.isMac && a.macArgv) {
+            root.spawn(a.macArgv, a.delay ?? 0.25)
         } else if (a.argv) {
             root.spawn(a.argv, a.delay ?? 0.25)
         }
