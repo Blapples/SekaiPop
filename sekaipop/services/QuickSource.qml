@@ -2233,31 +2233,38 @@ Scope {
 
     Process {
         id: powerOffAction
-        command: ["sh", "-c", "systemctl poweroff || loginctl poweroff"]
+        command: root.isMac
+            ? ["osascript", "-e", "tell application \"System Events\" to shut down"]
+            : ["sh", "-c", "systemctl poweroff || loginctl poweroff"]
     }
 
     Process {
         id: rebootAction
-        command: ["sh", "-c", "systemctl reboot || loginctl reboot"]
+        command: root.isMac
+            ? ["osascript", "-e", "tell application \"System Events\" to restart"]
+            : ["sh", "-c", "systemctl reboot || loginctl reboot"]
     }
 
     Process {
         id: logoutAction
         // Asks every open window's program to quit, waits a moment, then
-        // ends the Hyprland session (see the script for the details). Swap
-        // the script's last line for your own compositor's equivalent if this
-        // isn't running under Hyprland.
+        // ends the Hyprland session (see the script for the details). On macOS,
+        // session-logout.sh delegates to System Events `log out`.
         command: ["sh", Directories.script("system/session-logout.sh")]
     }
 
     Process {
         id: sleepAction
-        command: ["sh", "-c", "systemctl suspend || loginctl suspend"]
+        command: root.isMac
+            ? ["pmset", "sleepnow"]
+            : ["sh", "-c", "systemctl suspend || loginctl suspend"]
     }
 
     Process {
         id: hibernateAction
-        command: ["sh", "-c", "systemctl hibernate || loginctl hibernate"]
+        command: root.isMac
+            ? ["pmset", "sleepnow"]
+            : ["sh", "-c", "systemctl hibernate || loginctl hibernate"]
     }
 
     Process {
@@ -2272,10 +2279,12 @@ Scope {
         id: monitorAction
         // Tries a few common system monitors in order; replace with
         // whichever one you actually use.
-        command: ["sh", "-c",
-            "exec gnome-system-monitor 2>/dev/null || " +
-            "exec plasma-systemmonitor 2>/dev/null || " +
-            "exec \"$TERMINAL\" -e btop 2>/dev/null || " +
-            "exec \"$TERMINAL\" -e htop"]
+        command: root.isMac
+            ? ["open", "-a", "Activity Monitor"]
+            : ["sh", "-c",
+                "exec gnome-system-monitor 2>/dev/null || " +
+                "exec plasma-systemmonitor 2>/dev/null || " +
+                "exec \"$TERMINAL\" -e btop 2>/dev/null || " +
+                "exec \"$TERMINAL\" -e htop"]
     }
 }

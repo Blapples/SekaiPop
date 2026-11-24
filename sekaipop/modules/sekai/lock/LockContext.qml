@@ -118,17 +118,23 @@ Scope {
 
     Process {
         id: rebootAction
-        command: root.isMac ? ["loginctl", "reboot"] : ["sh", "-c", "systemctl reboot || loginctl reboot"]
+        command: root.isMac
+            ? ["osascript", "-e", "tell application \"System Events\" to restart"]
+            : ["sh", "-c", "systemctl reboot || loginctl reboot"]
     }
 
     Process {
         id: powerOffAction
-        command: root.isMac ? ["loginctl", "poweroff"] : ["sh", "-c", "systemctl poweroff || loginctl poweroff"]
+        command: root.isMac
+            ? ["osascript", "-e", "tell application \"System Events\" to shut down"]
+            : ["sh", "-c", "systemctl poweroff || loginctl poweroff"]
     }
 
     Process {
         id: sleepAction
-        command: root.isMac ? ["loginctl", "suspend"] : ["sh", "-c", "systemctl suspend || loginctl suspend"]
+        command: root.isMac
+            ? ["pmset", "sleepnow"]
+            : ["sh", "-c", "systemctl suspend || loginctl suspend"]
     }
 
     function typeText(t) {
