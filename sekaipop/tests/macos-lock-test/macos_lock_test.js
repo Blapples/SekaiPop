@@ -40,12 +40,12 @@ assert.ok(/function onMacScreenLocked\(\)/.test(state), "LockState handles onMac
 assert.ok(/function onMacScreenUnlocked\(\)/.test(state), "LockState handles onMacScreenUnlocked")
 assert.ok(/root\.requestNativeLock\(\)/.test(state), "LockState engage triggers native lock on macOS")
 
-// 5. Verify LockContext.qml uses screensaver PAM on macOS and loginctl for power actions
+// 5. Verify LockContext.qml uses screensaver PAM and macOS power actions on macOS
 const ctx = read("modules/sekai/lock/LockContext.qml")
 assert.ok(/pamService:\s*root\.isMac \? "screensaver" : "login"/.test(ctx), "LockContext uses screensaver PAM on macOS")
-assert.ok(/command:\s*root\.isMac \? \["loginctl", "reboot"\]/.test(ctx), "LockContext reboot uses loginctl on macOS")
-assert.ok(/command:\s*root\.isMac \? \["loginctl", "poweroff"\]/.test(ctx), "LockContext poweroff uses loginctl on macOS")
-assert.ok(/command:\s*root\.isMac \? \["loginctl", "suspend"\]/.test(ctx), "LockContext suspend uses loginctl on macOS")
+assert.ok(/id:\s*rebootAction[\s\S]*?root\.isMac[\s\S]*?"osascript"[\s\S]*?restart/.test(ctx), "LockContext reboot uses System Events on macOS")
+assert.ok(/id:\s*powerOffAction[\s\S]*?root\.isMac[\s\S]*?"osascript"[\s\S]*?shut down/.test(ctx), "LockContext poweroff uses System Events on macOS")
+assert.ok(/id:\s*sleepAction[\s\S]*?root\.isMac[\s\S]*?\["pmset", "sleepnow"\]/.test(ctx), "LockContext sleep uses pmset sleepnow on macOS")
 
 // 6. Verify SettingsPageAqua.qml includes the Screen lock & security section
 const aqua = read("modules/sekai/settings/SettingsPageAqua.qml")

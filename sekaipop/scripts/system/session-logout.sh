@@ -12,6 +12,10 @@
 
 grace="${1:-1.5}"
 
+if [ "$(uname -s)" = "Darwin" ]; then
+    exec osascript -e 'tell application "System Events" to log out'
+fi
+
 for pid in $(hyprctl clients -j 2>/dev/null | grep -o '"pid": *[0-9]*' | grep -o '[0-9]*$' | sort -u); do
     [ "$pid" -gt 1 ] 2>/dev/null && kill "$pid" 2>/dev/null
 done

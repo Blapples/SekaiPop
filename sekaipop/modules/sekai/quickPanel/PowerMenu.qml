@@ -68,16 +68,21 @@ Item {
             : (currentIndex + delta + n) % n
     }
 
+    readonly property bool isMac: Qt.platform.os === "osx"
+
     function trigger(i) {
-        switch (i) {
-            case 0: root.powerOffRequested(); break
-            case 1: root.rebootRequested(); break
-            case 2: root.logoutRequested(); break
-            case 3: root.lockRequested(); break
-            case 4: root.sleepRequested(); break
-            case 5: root.hibernateRequested(); break
-            case 6: root.firmwareRequested(); break
-            case 7: root.systemMonitorRequested(); break
+        const entry = root.entries[i]
+        if (!entry)
+            return
+        switch (entry.id) {
+            case "powerOff": root.powerOffRequested(); break
+            case "reboot": root.rebootRequested(); break
+            case "logout": root.logoutRequested(); break
+            case "lock": root.lockRequested(); break
+            case "sleep": root.sleepRequested(); break
+            case "hibernate": root.hibernateRequested(); break
+            case "firmware": root.firmwareRequested(); break
+            case "monitor": root.systemMonitorRequested(); break
         }
         root.dismissRequested()
     }
@@ -102,32 +107,29 @@ Item {
     signal systemMonitorRequested()
     signal dismissRequested()
 
+    readonly property var entries: {
+        const list = [
+            { id: "powerOff", icon: "power_settings_circle", label: "Shut down" },
+            { id: "reboot", icon: "restart_alt", label: "Reboot" },
+            { id: "logout", icon: "exit_to_app", label: "Log out" },
+            { id: "lock", icon: "lock", label: "Lock" },
+            { id: "sleep", icon: "moon_stars", label: "Sleep" }
+        ]
+        if (!root.isMac) {
+            list.push({ id: "hibernate", icon: "hotel", label: "Hibernate" })
+            list.push({ id: "firmware", icon: "settings_b_roll", label: "Reboot to firmware" })
+        }
+        list.push({ id: "monitor", icon: "monitor_heart", label: root.isMac ? "Activity Monitor" : "System monitor" })
+        return list
+    }
+
     // Top to bottom: Material Symbols Rounded names, in the same order
-    // as the signals they trigger (power off, reboot, log out, lock,
-    // sleep, hibernate, firmware, system monitor).
-    readonly property var rows: [
-        "power_settings_circle",
-        "restart_alt",
-        "exit_to_app",
-        "lock",
-        "moon_stars",
-        "hotel",
-        "settings_b_roll",
-        "monitor_heart"
-    ]
+    // as the signals they trigger.
+    readonly property var rows: entries.map(e => e.icon)
 
     // What each row does, in the same order: the label shown beside a hovered or
     // keyboard-selected pill (an icon alone doesn't tell hibernate from sleep).
-    readonly property var labels: [
-        "Shut down",
-        "Reboot",
-        "Log out",
-        "Lock",
-        "Sleep",
-        "Hibernate",
-        "Reboot to firmware",
-        "System monitor"
-    ]
+    readonly property var labels: entries.map(e => e.label)
 
     // One pill's footprint and the gap between row centers, both design
     // units scaled by whatever this item's own `scale` ends up being
