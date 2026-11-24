@@ -82,3 +82,20 @@ and restarts hypridle.
 - `hypr/hypridle.conf`: the `general { }` block and the `source =` line, no listeners.
 - `tests/idle-test/idle_test.js`: the script against a throwaway config folder, with
   stand-ins for hypridle, and the wiring around it.
+
+## macOS
+
+On macOS (`Qt.platform.os === "osx"`), `hypridle` and `idle-config.sh` are not used:
+
+- `scripts/macos/idle.swift` polls `IOHIDSystem`'s `HIDIdleTime` and reads IOKit power
+  assertions (`IOPMCopyAssertionsByProcess`). Keep Awake (`caffeinate -di`) and active
+  display-sleep assertions (video players, browsers) hold lock, screen-off, and sleep off;
+  non-daemon system-sleep assertions hold sleep off.
+- `services/IdleService.qml` runs `idle.swift watch <lockSec> <screenOffSec> <sleepSec>`
+  and handles its events: `event=lock` calls `LockState.lock()`, `event=screenoff` runs
+  `pmset displaysleepnow`, and `event=sleep` locks first and runs `pmset sleepnow`.
+- `Settings > General > Idle & sleep` hides the Linux `hypridle` linking/warning rows and
+  the `Suspend` / `Hibernate` choice on macOS, and shows a shortcut to macOS Lock Screen
+  settings alongside the active `pmset -g` display/sleep timers (which still trigger
+  independently if shorter).
+- `tests/macos-idle-test/macos_idle_test.js` checks the macOS wiring and `idle.swift status`.
