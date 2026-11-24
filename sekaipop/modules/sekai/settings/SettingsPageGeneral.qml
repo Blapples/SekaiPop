@@ -9,6 +9,8 @@ import qs.modules.common
 SettingsPage {
     id: page
 
+    readonly property bool isMac: Qt.platform.os === "osx"
+
     SectionCard {
         title: "Time & alerts"
 
@@ -409,14 +411,17 @@ SettingsPage {
         }
     }
 
-    // hypridle waits for these (IdleService.qml). A hypridle.conf that doesn't read
-    // SekaiPop's file keeps its own times, so the switch comes first then.
+    // hypridle (Linux) or idle.swift (macOS) waits for these (IdleService.qml). A
+    // hypridle.conf that doesn't read SekaiPop's file keeps its own times, so the switch
+    // comes first then.
     SectionCard {
         title: "Idle & sleep"
 
         Text {
             width: page.fullWidth
-            text: "After how long without input. Keep Awake, and a video playing, hold all three off."
+            text: page.isMac
+                ? "After how long without input. Keep Awake (caffeinate), and a video playing, hold all three off."
+                : "After how long without input. Keep Awake, and a video playing, hold all three off."
             color: Theme.pInkSub
             font.family: Theme.fontFamily
             font.pixelSize: 15
@@ -424,7 +429,7 @@ SettingsPage {
         }
 
         SettingAction {
-            visible: IdleService.linked === "no" || IdleService.linked === "missing"
+            visible: !page.isMac && (IdleService.linked === "no" || IdleService.linked === "missing")
             icon: "link"
             label: "Use these times"
             detail: IdleService.linking ? "Switching…"
@@ -437,7 +442,7 @@ SettingsPage {
         }
 
         Text {
-            visible: IdleService.linked === "yes" && !IdleService.running
+            visible: !page.isMac && IdleService.linked === "yes" && !IdleService.running
             width: page.fullWidth
             text: "hypridle isn't running, so none of these happen. It is started with Hyprland (execs.lua); start it with: hypridle &"
             color: Theme.pInkSub
@@ -474,7 +479,7 @@ SettingsPage {
 
         SettingStepper {
             icon: "bedtime"
-            label: SettingsService.get("idle.sleepAction") === "hibernate" ? "Hibernate after" : "Sleep after"
+            label: !page.isMac && SettingsService.get("idle.sleepAction") === "hibernate" ? "Hibernate after" : "Sleep after"
             from: 0
             to: 240
             step: 5
@@ -486,6 +491,7 @@ SettingsPage {
         }
 
         SettingChoice {
+            visible: !page.isMac
             label: "Sleep by"
             sublabel: IdleService.canHibernate === "no"
                 ? "This machine can't hibernate as it is set up (it needs a swap at least as big as your memory, and resume from it): Hibernate would do nothing"
@@ -496,6 +502,19 @@ SettingsPage {
                 { id: "hibernate", label: "Hibernate", icon: "save" }
             ]
             onPicked: id => SettingsService.set("idle.sleepAction", id)
+        }
+
+        SettingAction {
+            visible: page.isMac
+            icon: "tune"
+            label: "macOS Lock Screen settings"
+            detail: {
+                const fmt = m => m < 0 ? "?" : (m === 0 ? "Never" : m + " min")
+                return "System timers (display " + fmt(IdleService.macDisplaySleepMin)
+                    + ", sleep " + fmt(IdleService.macSystemSleepMin)
+                    + ") still trigger if shorter"
+            }
+            onActivated: Quickshell.execDetached(["open", "x-apple.systempreferences:com.apple.Lock-Screen-Settings.extension"])
         }
     }
 
