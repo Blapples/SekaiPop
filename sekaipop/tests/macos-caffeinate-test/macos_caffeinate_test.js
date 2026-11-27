@@ -19,16 +19,27 @@ assert.ok(/\[ "\$2" = "off" \][\s\S]*pkill -f 'sekaipop-keep-awak\[e\]'/.test(ka
 
 // 3. Test script execution on macOS
 if (process.platform === "darwin") {
-    const script = path.join(root, "scripts/state/keep-awake-state.sh")
-    assert.ok(fs.existsSync(script), "keep-awake-state.sh exists")
+    const os = require("os")
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "macos-caffeinate-test-"))
+    const env = {
+        ...process.env,
+        XDG_RUNTIME_DIR: path.join(tmpDir, "runtime"),
+        XDG_STATE_HOME: path.join(tmpDir, "state"),
+    }
+    try {
+        const script = path.join(root, "scripts/state/keep-awake-state.sh")
+        assert.ok(fs.existsSync(script), "keep-awake-state.sh exists")
 
-    execFileSync("sh", [script, "save", "on"], { encoding: "utf8" })
-    const restoredOn = execFileSync("sh", [script, "restore"], { encoding: "utf8" }).trim()
-    assert.strictEqual(restoredOn, "on", "restores saved on state")
+        execFileSync("sh", [script, "save", "session"], { encoding: "utf8", env })
+        const restoredSession = execFileSync("sh", [script, "restore"], { encoding: "utf8", env }).trim()
+        assert.strictEqual(restoredSession, "session", "restores saved session state")
 
-    execFileSync("sh", [script, "save", "off"], { encoding: "utf8" })
-    const restoredOff = execFileSync("sh", [script, "restore"], { encoding: "utf8" }).trim()
-    assert.strictEqual(restoredOff, "off", "restores saved off state")
+        execFileSync("sh", [script, "save", "off"], { encoding: "utf8", env })
+        const restoredOff = execFileSync("sh", [script, "restore"], { encoding: "utf8", env }).trim()
+        assert.strictEqual(restoredOff, "off", "restores saved off state")
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
 }
 
 console.log("macos caffeinate: all passed")
