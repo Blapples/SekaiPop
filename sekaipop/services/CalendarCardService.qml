@@ -34,6 +34,9 @@ Singleton {
     property var events: []
     // { "2026-10-23": [event, ...] }
     property var byDay: ({})
+    // Google Calendar cache shares calendarcard.json with card state/events.
+    property var googleAgenda: ({})
+    property string googleSyncedAt: ""
     readonly property int count: root.events.length
     readonly property bool full: root.events.length >= EM.MAX_EVENTS
 
@@ -51,6 +54,9 @@ Singleton {
     // shows on the card while it is selected in Edit Desktop, or `ipc call calendarcard size 2x2|full`.
     property string size: "full"
     readonly property bool small: root.size === "2x2"
+    // The disc (just today's date) is a third face of the 2 x 2 footprint. Only ever true
+    // while `small` is true; remembered across restarts like `size`.
+    property bool tiny: false
     property real posX: -1           // -1 = never placed; widget picks a default
     property real posY: -1
     // The shell scale (ShellScale) posX / posY were saved at, in design pixels
@@ -65,6 +71,13 @@ Singleton {
         const s = EM.sorted(list)
         root.events = s
         root.byDay = EM.byDay(s)
+    }
+    // Called by GoogleCalendarService after a successful sync.
+    function setGoogleAgenda(agenda, syncedAt) {
+        root.googleAgenda = agenda && typeof agenda === "object" ? agenda : ({})
+        if (typeof syncedAt === "string")
+            root.googleSyncedAt = syncedAt
+            root.persist()
     }
 
     function find(id) {
@@ -144,7 +157,15 @@ Singleton {
         if (v === root.size)
             return
         root.size = v
+        root.tiny = false          // any full <-> 2 x 2 change leaves the disc
         root.persist()
+    }
+    function setTiny(value) {
+        const v = !!value && root.small
+        if (v === root.tiny)
+            return
+            root.tiny = v
+            root.persist()
     }
 
     function toggleSize() {
@@ -162,7 +183,10 @@ Singleton {
             screen: root.screenName,
             shown: root.shown,
             size: root.size,
-            events: root.events
+                tiny: root.tiny,
+            events: root.events,
+            googleAgenda: root.googleAgenda,
+            googleSyncedAt: root.googleSyncedAt
         })
     }
 
@@ -179,7 +203,12 @@ Singleton {
                 root.screenName = s.screen
             root.shown = s.shown !== false
             root.size = s.size === "2x2" ? "2x2" : "full"
+            root.tiny = s.tiny === true && root.size === "2x2"
             root.setEvents(EM.parseAll(s.events))
+            root.googleAgenda = s.googleAgenda && typeof s.googleAgenda === "object"
+            ? s.googleAgenda : ({})
+            root.googleSyncedAt = typeof s.googleSyncedAt === "string"
+            ? s.googleSyncedAt : ""
         } catch (e) {
             // No file yet (first run) or an unreadable one: start with none.
         }

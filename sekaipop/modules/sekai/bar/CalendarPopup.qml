@@ -70,6 +70,22 @@ SekaiPopup {
         SettingsService.set("calendar.marks", CM.serializeMarks(next, root.today))
     }
 
+    // ===== Google Calendar + the desktop card's own entries =====
+    // The fetch (gcalcli) lives in services/GoogleCalendarService.qml and is shared
+    // with the desktop card: one sign-in, one fetch, one copy. This popup shows what
+    // it holds PLUS the entries you add on the desktop card (CalendarCardService).
+    // The names below are kept so the rest of the popup works unchanged.
+
+    // { "2026-11-12": [ { title, time, end, allDay }, ... ] }
+    readonly property var events: CM.mergeLocal(GoogleCalendarService.agenda, CalendarCardService.events)
+    readonly property bool syncing: GoogleCalendarService.syncing
+    readonly property string syncError: GoogleCalendarService.syncError
+    readonly property string syncedAt: GoogleCalendarService.syncedAt
+
+    function refresh() {
+        GoogleCalendarService.refresh()
+    }
+
     // Weekends. The old flat red (#e0575b) sank into dark surfaces; on Dark and
     // Darker it is a lighter coral-pink that stays readable and sits closer to
     // the attribute pinks. Light mode keeps the red.
@@ -634,6 +650,19 @@ SekaiPopup {
                                 }
                             }
 
+
+                            // A day with Google Calendar events: a small dot under the number.
+                            Rectangle {
+                                visible: dayCell.evCount > 0
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: parent.height - 9
+                                width: 5
+                                height: 5
+                                radius: 2.5
+                                color: dayCell.modelData.isToday ? Theme.colBorder : Theme.accentCyan
+                                opacity: dayCell.modelData.inMonth ? 1 : 0.5
+                            }
+
                             // The star you stuck on it: a diamond in one of the five attribute colours.
                             Item {
                                 x: parent.width - 14
@@ -812,7 +841,157 @@ SekaiPopup {
                 }
             }
         }
+        // ===== Google Calendar events for the day you point at (today when none) =====
+        Item {
+            id: agendaHead
+            width: root.gridW
+            height: 28
+
+            SectionTab {
+                text: "Events"
+            }
+
+            // Manual refresh: the round arrow. It spins while syncing.
+            Pill {
+                id: refreshKey
+                width: 32
+                height: 26
+                anchors.right: parent.right
+                anchors.rightMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                shadowDy: 2
+                cornerRadius: 9
+                ringWidth: 3
+                pressed: refreshArea.pressed || root.syncing
+                fillColor: Theme.chipFill
+
+                MaterialIcon {
+                    id: refreshIcon
+                    anchors.centerIn: parent
+                    name: "refresh"
+                    fill: 0
+                    size: 18
+                    weight: 600
+                    color: Theme.chipInk
+
+                    NumberAnimation {
+                        target: refreshIcon
+                        property: "rotation"
+                        from: 0
+                        to: 360
+                        duration: 900
+                        loops: Animation.Infinite
+                        running: root.syncing
+                        onRunningChanged: {
+                            if (!running)
+                                refreshIcon.rotation = 0
+                        }
+                    }
+                }
+
+                MouseArea {
+                    id: refreshArea
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.refresh()
+                }
+            }
+
+            Text {
+                anchors.right: refreshKey.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, 170)
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignRight
+                text: root.syncing ? "Syncing…"
+                : (root.syncError !== "" ? root.syncError
+                : (root.syncedAt !== "" ? "Synced " + root.syncedAt : "Not synced yet"))
+                color: root.syncError !== "" ? root.weekendInk : Theme.inkSub
+                font.family: Theme.fontFamily
+                font.pixelSize: 10
+                font.weight: Font.DemiBold
+            }
+        }
+
+        Rectangle {
+            id: agenda
+            width: root.gridW
+            height: 84
+            radius: 18
+            color: Theme.surfaceHover
+            border.width: 2
+            border.color: Theme.line
+            antialiasing: true
+
+            readonly property var list: root.events[CM.dayKey(root.fY, root.fM, root.fD)] || []
+            // Up to four rows; with more than four, three and a "+N more".
+            readonly property int shownCount: agenda.list.length > 4 ? 3 : agenda.list.length
+
+            Text {
+                visible: agenda.list.length === 0
+                anchors.centerIn: parent
+                text: root.syncing ? "Syncing…" : "Nothing on " + CM.weekdayLong(root.fDow)
+                color: Theme.inkSub
+                font.family: Theme.fontFamily
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+            }
+
+            Column {
+                id: agendaCol
+                x: 14
+                y: 8
+                width: parent.width - 28
+                spacing: 2
+
+                Repeater {
+                    model: agenda.shownCount
+
+                    delegate: Row {
+                        id: evRow
+                        required property int index
+                        readonly property var ev: agenda.list[evRow.index]
+                        width: agendaCol.width
+                        height: 16
+                        spacing: 8
+
+                        Text {
+                            width: 50
+                            elide: Text.ElideRight
+                            text: evRow.ev.allDay ? "All day" : evRow.ev.time
+                            color: Theme.ink
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            font.weight: Font.ExtraBold
+                            font.styleName: Theme.fontStyleBold
+                        }
+
+                        Text {
+                            width: agendaCol.width - 58
+                            elide: Text.ElideRight
+                            text: evRow.ev.title
+                            color: Theme.ink
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+                    }
+                }
+
+                Text {
+                    visible: agenda.list.length > 4
+                    height: 16
+                    text: "+" + (agenda.list.length - 3) + " more"
+                    color: Theme.inkSub
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                }
+            }
+        }
     }
+
 
     // Wheel pages months over the whole card; buttons still reach everything
     // underneath because this one accepts no clicks.
