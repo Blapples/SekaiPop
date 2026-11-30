@@ -324,7 +324,16 @@ Scope {
     Timer {
         id: remapBack
         interval: 50
-        onTriggered: root.remap = false
+        onTriggered: {
+            root.remap = false
+            remapSettle.restart()
+        }
+    }
+
+    // A grab released by the window going away and coming back can arrive a little late.
+    Timer {
+        id: remapSettle
+        interval: 600
     }
 
     // ===== things you're likely to change =====
@@ -1747,7 +1756,7 @@ Scope {
     // drawn above it, see `coverCheat`); the board's own click-away still closes the
     // board, and the grab comes back when the board is gone.
     readonly property bool grabWanted: (open || settingsOpen) && win.shown && !PanelImages.busy
-                                       && !root.useCatcher && !root.coverCheat
+                                       && !root.useCatcher && !root.coverCheat && !root.remap
 
     onGrabWantedChanged: {
         if (grabWanted) {
@@ -1794,7 +1803,8 @@ Scope {
         onCleared: {
             // Not a click away: the focus moved while the phone was turning
             // back from the Settings. Keep the panel, and take hold again.
-            if (root.turningBack || stage.flipping) {
+            // Nor is the window being built again on another screen (see screenGone).
+            if (root.turningBack || stage.flipping || root.remap || remapSettle.running) {
                 grab.active = false
                 grabDelay.restart()
                 return
