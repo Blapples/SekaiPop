@@ -328,7 +328,59 @@ To change one, open **Settings > Hyprland > Keybinds** (or `qs -c sekaipop ipc c
 Volume and brightness keys go through the shell's on-screen display.
 
 <img src="assets/divider.svg" alt="" width="100%">
+<h2 id="Config calendar"><img src="assets/tag-google-calendar-weather.svg" alt="Troubleshooting" height="80"></h2>
+<h3>Weather AQI</h3>
+Simply check online Latitude and Longitude of your location .
+add it to (~/.config/sekaipop/modules/sekai/bar/AqiSource.qml) .
 
+
+<h3>Calendar</h3>
+Step 1: Install gcalcli
+
+On Arch, use sudo pacman -S gcalcli, or yay -S gcalcli if it isn't in your repos.
+On any distro, pipx install gcalcli works, and so does pip install gcalcli.
+Check it with gcalcli --version.
+
+Step 2: Make your own Google API credentials. gcalcli's built-in token is restricted, so you have to use your own Calendar API token. 
+pypi
+
+Open https://console.cloud.google.com/ and make a new project, for example gcalcli-personal.
+Go to APIs & Services → Library, search "Google Calendar API", and click Enable.
+Set up the OAuth consent screen (now under "Google Auth Platform"):
+Choose External.
+Fill in the app name and your email. The other fields don't matter.
+Add your own Gmail address as a test user.
+Go to APIs & Services → Credentials → Create Credentials → OAuth client ID.
+Set the application type to Desktop app and name it gcalcli.
+Click Create, then copy the Client ID and Client secret.
+
+Step 3: Sign in once. Run gcalcli --client-id=YOUR_ID.apps.googleusercontent.com init, enter the client secret when prompted, and follow the permission flow in the browser. The login token is saved in an oauth file in your data directory, on Linux that is ~/.local/share/gcalcli/oauth. 
+github
+githubusercontent
+
+Step 4: Test it
+
+gcalcli list
+gcalcli --nocolor agenda --tsv 2026-11-01 2026-12-31
+
+The second command is almost exactly what GoogleCalendarService runs. You should see tab-separated lines with dates, times and titles.
+
+Step 5: Restart the shell
+
+qs kill -c sekaipop; qs -c sekaipop
+
+The sync key on the card should spin once, then your events appear. If it fails, the first line of the error shows in coral under "Events".
+
+To limit which calendars show, list their names with gcalcli list. Then, in GoogleCalendarService.qml, set gcalcliArgs: ["--calendar", "Name"]. Repeat the flag to include several.
+
+<h3>Troubleshooting</h3>
+
+Browser doesn't open or the port is busy: run pkill -f gcalcli, which clears stuck gcalcli processes, then run the init command again. 
+ros
+Login stops working after about a week: this is likely because the consent screen is still in "Testing" mode, where Google expires logins quickly. I'm going from memory here, not from the pages I checked. In the consent screen settings, choose Publish app (or "In production"). Google will show an "unverified app" warning once when you sign in, which is fine because it's your own app. Then run init again.
+Nothing shows but no error: run the agenda --tsv command from Step 4 in a terminal. If it prints nothing, gcalcli has no events for that range, or --calendar is filtering them out.
+
+<img src="assets/divider.svg" alt="" width="100%">
 <h2 id="troubleshooting"><img src="assets/tag-troubleshooting.svg" alt="Troubleshooting" height="80"></h2>
 
 | Problem | Try |
