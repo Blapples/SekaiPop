@@ -331,7 +331,7 @@ Volume and brightness keys go through the shell's on-screen display.
 <h2 id="Config calendar"><img src="assets/tag-google-calendar-weather.svg" alt="Troubleshooting" height="80"></h2>
 <h3>Weather AQI</h3>
 Simply check online Latitude and Longitude of your location .
-add it to (~/.config/sekaipop/modules/sekai/bar/AqiSource.qml) .
+add it to (~/.config/quickshell/sekaipop/modules/sekai/bar/AqiSource.qml) and (~/.config/quickshell/sekaipop/service/AqiService.qml) .
 
 
 <h3>Calendar</h3>
