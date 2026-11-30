@@ -282,6 +282,19 @@ root.unpark()
 eq(sent.map(c => c[2]), ['hl.dsp.workspace.move({ workspace = 3, monitor = "B" })', 'hl.dsp.workspace.move({ workspace = 2, monitor = "B" })'],
    "after Go back they go back to B, the one it showed last moved last")
 eq(root.parked, {}, "and are forgotten")
+// the home desk: a small screen above a wide one. When the small one mirrors, the wide one
+// stays where it is (no jump to 0, 0, so nothing overlaps while the rules go out)
+root.live = [
+    { name: "S", desc: "", on: true, w: 1920, h: 1080, hz: 60, x: 992, y: 0, scale: 1, transform: 0, modes: modesHdmi, mirror: "" },
+    { name: "W", desc: "", on: true, w: 1920, h: 1080, hz: 60, x: 0, y: 1080, scale: 1, transform: 0, modes: modesHdmi, mirror: "" }
+]
+root.dirty = false; root.confirming = false; root.parked = {}
+root.resetDraft()
+eq(root.draftSpecs(), ["S|on|1920x1080@60.00|992|0|1.00", "W|on|1920x1080@60.00|0|1080|1.00"], "untouched: as it is")
+root.setMirror("S", "W")
+eq(root.draftSpecs().find(x => x.startsWith("W|")), "W|on|1920x1080@60.00|0|1080|1.00", "S mirrors: W does not move")
+root.revert(); root.confirming = false
+
 // a screen unplugged while parked: forgotten, nothing moved
 root.parked = { C: { ids: [5], active: 5 } }; sent.length = 0; root.unpark()
 eq([sent.length, root.parked], [0, {}], "an unplugged screen's note is dropped")

@@ -454,6 +454,23 @@ Singleton {
         const pos = {}
         root.rects().forEach(r => { pos[r.name] = [r.x, r.y] })
         const norm = DM.normalize(pos)
+        // Keep one screen that stays (the main one if it can) where it is now, and the
+        // others around it: normalizing to 0, 0 would move screens nobody touched (a screen
+        // that starts mirroring makes the one below it jump up), and as the rules go out one
+        // by one, Hyprland sees them overlap for a moment and warns.
+        const stays = name => {
+            const d = root.item(name), m = root.live.find(x => x.name === name)
+            return d && d.on && !d.mirror && norm[name] && m && m.on && !m.mirror
+        }
+        const anchor = stays(root.mainName) ? root.mainName : Object.keys(norm).find(stays)
+        if (anchor) {
+            const m = root.live.find(x => x.name === anchor)
+            const dx = m.x - norm[anchor][0], dy = m.y - norm[anchor][1]
+            // ...unless that puts a screen below 0, 0 (kept out on purpose; then it is
+            // normalized as before).
+            if (Object.keys(norm).every(n => norm[n][0] + dx >= 0 && norm[n][1] + dy >= 0))
+                Object.keys(norm).forEach(n => { norm[n] = [norm[n][0] + dx, norm[n][1] + dy] })
+        }
         // A screen that is off is parked past the right edge of the others, so Hyprland
         // does not count it at 0, 0 on top of the screen that is there.
         let edge = 0
