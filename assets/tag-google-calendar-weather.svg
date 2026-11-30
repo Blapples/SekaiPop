@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="590" height="100" viewBox="0 0 590 100"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Setting google calendar and Weather AQI</title>
+  <desc id="desc">Pink rounded label with a small tilted square icon.</desc>
+  <g transform="rotate(-1.2 295 50)">
+    <rect x="14" y="24" width="562" height="64" rx="32" fill="#561938"/>
+    <rect x="14" y="14" width="562" height="64" rx="32" fill="#FFF7FB"/>
+    <rect x="18" y="18" width="554" height="56" rx="28" fill="#FFC2E6"/>
+    <g transform="translate(50 46) rotate(45)">
+      <rect x="-10" y="-10" width="20" height="20" rx="2" fill="#FFF7FB" stroke="#561938" stroke-width="4"/>
+    </g>
+    <text x="80" y="56" font-family="DejaVu Sans, Arial, sans-serif"
+          font-size="18" font-weight="700" fill="#561938"
+          textLength="470" lengthAdjust="spacingAndGlyphs">Setting google calendar and Weather AQI</text>
+  </g>
+</svg>
