@@ -287,6 +287,32 @@ Scope {
 
     property var targetScreen: Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
 
+    // The phone's screen went away (unplugged, turned off, or made to mirror another from
+    // Settings > Displays): it moves to the focused screen, open or not, so what was up
+    // (the Settings with their "keep these?" countdown) is seen again, and the next
+    // SUPER + I / SUPER + N opens there instead of closing a phone nobody can see.
+    Connections {
+        target: Quickshell
+        function onScreensChanged() {
+            if (root.targetScreen && Quickshell.screens.indexOf(root.targetScreen) >= 0)
+                return
+            screenGone.restart()
+        }
+    }
+
+    // A moment later: Hyprland says which monitor is focused once its own list is updated.
+    Timer {
+        id: screenGone
+        interval: 250
+        onTriggered: {
+            if (root.targetScreen && Quickshell.screens.indexOf(root.targetScreen) >= 0)
+                return
+            const s = root.focusedScreen()
+            if (s)
+                root.targetScreen = s
+        }
+    }
+
     // ===== things you're likely to change =====
     property url bannerSource: ""
     property url avatarSource: ""
