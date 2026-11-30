@@ -301,6 +301,9 @@ Scope {
     }
 
     // A moment later: Hyprland says which monitor is focused once its own list is updated.
+    // Qt has already put the window on a screen that is left (so changing `screen` alone
+    // does nothing) but its surface went with the old one: hide it for a frame, so it is
+    // built again on the new screen.
     Timer {
         id: screenGone
         interval: 250
@@ -308,9 +311,20 @@ Scope {
             if (root.targetScreen && Quickshell.screens.indexOf(root.targetScreen) >= 0)
                 return
             const s = root.focusedScreen()
-            if (s)
-                root.targetScreen = s
+            if (!s)
+                return
+            root.targetScreen = s
+            root.remap = true
+            remapBack.restart()
         }
+    }
+
+    property bool remap: false
+
+    Timer {
+        id: remapBack
+        interval: 50
+        onTriggered: root.remap = false
     }
 
     // ===== things you're likely to change =====
@@ -1973,7 +1987,8 @@ Scope {
                     win.keepAlive = false
             }
         }
-        visible: shown || keepAlive
+        // `remap`: hidden for one frame to be built again on a new screen (see screenGone).
+        visible: (shown || keepAlive) && !root.remap
         color: "transparent"
 
         // Sits on the bottom edge, centered (no left / right anchor), and
