@@ -32,14 +32,20 @@ const readAgain = { restart() {} }
 root.script = "displays.sh"
 // HyprmonService as the card sees it: one profile, and what was saved into it
 const saved = []
+// Hyprland's workspaces and monitors as Quickshell sees them, and the commands sent out
+const Hyprland = { workspaces: { values: [] }, monitors: { values: [] } }
+const sent = []
+const Quickshell = { execDetached: c => sent.push(c) }
 const HyprmonService = { active: "Desk", current: "Desk", profile: n => n === "Desk" ? { name: "Desk", monitors: [{ name: "HDMI-A-1", hardware_id: "Acme/Mon/7", Active: true, VRR: 2, alias: "Big one" }] } : null,
     saveProfile: (n, m) => { saved.push([n, m]); return true } }
 const names = ["resetDraft", "item", "edit", "sizeOf", "rects", "settle", "resized", "setOn", "setMain", "setResolution", "setMode", "setScale", "setPosition", "setPlace", "unlinkedNames", "draftSpecs", "liveSpecs", "apply", "keep", "revert", "discard",
-    "setTransform", "setVrr", "setBitDepth", "setColorMode", "setSdr", "setMirror", "mirrorSources", "hyprmonMonitors"]
+    "setTransform", "setVrr", "setBitDepth", "setColorMode", "setSdr", "setMirror", "mirrorSources", "hyprmonMonitors",
+    "workspacesOn", "park", "unpark"]
 const body = names.map(grab).join("\n")
 // the methods are written as "name(args) {...}", so an object literal takes them as they are
-const methods = new Function("root", "DM", "HM", "HyprmonService", "runner", "countdown", "readAgain",
-    "return {\n" + names.map(n => grab(n)).join(",\n") + "\n}")(root, DM, HM, HyprmonService, runner, countdown, readAgain)
+root.parked = {}
+const methods = new Function("root", "DM", "HM", "HyprmonService", "Hyprland", "Quickshell", "runner", "countdown", "readAgain",
+    "return {\n" + names.map(n => grab(n)).join(",\n") + "\n}")(root, DM, HM, HyprmonService, Hyprland, Quickshell, runner, countdown, readAgain)
 Object.assign(root, methods)
 
 let fails = 0
@@ -252,6 +258,33 @@ root.setScale("HDMI-A-1", "1.25"); root.apply(); root.revert()
 eq(HyprmonService.held, false, "released by Go back")
 eq(saved.length, 1, "nothing saved without a profile")
 root.hyprmon = false
+
+// ===== workspaces of a screen that mirrors (or goes off) come back with it =====
+const ws = (id, mon) => ({ id, monitor: { name: mon } })
+root.live = [
+    { name: "A", desc: "", on: true, w: 1920, h: 1080, hz: 60, x: 0, y: 0, scale: 1, transform: 0, modes: modesHdmi, mirror: "" },
+    { name: "B", desc: "", on: true, w: 1920, h: 1080, hz: 60, x: 1920, y: 0, scale: 1, transform: 0, modes: modesHdmi, mirror: "" }
+]
+Hyprland.workspaces.values = [ws(1, "A"), ws(2, "B"), ws(3, "B"), ws(-99, "B")]
+Hyprland.monitors.values = [{ name: "A", activeWorkspace: { id: 1 } }, { name: "B", activeWorkspace: { id: 2 } }]
+root.dirty = false; root.confirming = false; root.parked = {}
+root.resetDraft()
+root.setMirror("B", "A")
+root.apply()
+eq(root.parked, { B: { ids: [2, 3], active: 2 } }, "B's workspaces noted before it mirrors (special workspace left out)")
+// Hyprland piles them onto A while B mirrors
+root.live[1].mirror = "A"; Hyprland.workspaces.values = [ws(1, "A"), ws(2, "A"), ws(3, "A")]
+sent.length = 0; root.unpark()
+eq(sent.length, 0, "nothing moved while B still mirrors")
+root.revert()
+root.live[1].mirror = ""
+root.unpark()
+eq(sent.map(c => c[2]), ['hl.dsp.workspace.move({ workspace = 3, monitor = "B" })', 'hl.dsp.workspace.move({ workspace = 2, monitor = "B" })'],
+   "after Go back they go back to B, the one it showed last moved last")
+eq(root.parked, {}, "and are forgotten")
+// a screen unplugged while parked: forgotten, nothing moved
+root.parked = { C: { ids: [5], active: 5 } }; sent.length = 0; root.unpark()
+eq([sent.length, root.parked], [0, {}], "an unplugged screen's note is dropped")
 
 console.log(fails === 0 ? "service simulation: all passed" : fails + " failed")
 process.exit(fails ? 1 : 0)

@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import qs.modules.common
 import "../modules/common/functions/DisplayMath.js" as DM
 import "../modules/common/functions/HyprmonMath.js" as HM
@@ -100,8 +101,65 @@ Singleton {
                 // Never replace what you are in the middle of changing.
                 if (!root.dirty && !root.confirming)
                     root.resetDraft()
+                root.unpark()
             }
         }
+    }
+
+    // ===== workspaces of a screen that goes away =====
+    // Hyprland moves the workspaces of a screen that is turned off or starts mirroring onto
+    // another screen, and does not move them back when it returns. Apply notes which
+    // workspaces each such screen had (and which one it showed); once it is a screen of its
+    // own again (Go back, or a later Apply) they are moved back to it.
+    // { screen: { ids: [workspace ids], active: id } }
+    property var parked: ({})
+
+    function workspacesOn(name) {
+        return Hyprland.workspaces.values
+            .filter(w => w.id > 0 && w.monitor && w.monitor.name === name)
+            .map(w => w.id)
+    }
+
+    // Before Apply: the screens that are their own now and will not be after.
+    function park() {
+        const next = Object.assign({}, root.parked)
+        root.draft.forEach(d => {
+            const was = root.live.find(m => m.name === d.name)
+            const leaving = was && was.on && !was.mirror && (!d.on || d.mirror)
+            if (!leaving || next[d.name])
+                return
+            const mon = Hyprland.monitors.values.find(m => m.name === d.name)
+            next[d.name] = { ids: root.workspacesOn(d.name),
+                             active: mon && mon.activeWorkspace ? mon.activeWorkspace.id : -1 }
+        })
+        root.parked = next
+    }
+
+    // After a read: move back the workspaces of screens that are their own again.
+    function unpark() {
+        const names = Object.keys(root.parked)
+        if (names.length === 0)
+            return
+        const next = Object.assign({}, root.parked)
+        names.forEach(name => {
+            const m = root.live.find(x => x.name === name)
+            if (!m) {
+                delete next[name]      // unplugged meanwhile: nothing to go back to
+                return
+            }
+            if (!m.on || m.mirror)
+                return
+            const p = root.parked[name]
+            const alive = Hyprland.workspaces.values.map(w => w.id)
+            // the one it showed last, so it ends up shown again
+            const order = p.ids.filter(id => id !== p.active).concat(p.ids.indexOf(p.active) >= 0 ? [p.active] : [])
+            order.filter(id => alive.indexOf(id) >= 0).forEach(id => {
+                Quickshell.execDetached(["hyprctl", "dispatch",
+                    "hl.dsp.workspace.move({ workspace = " + id + ", monitor = \"" + name + "\" })"])
+            })
+            delete next[name]
+        })
+        root.parked = next
     }
 
     // While the card is on screen something keeps it fresh (see SettingsPageHyprland).
@@ -434,6 +492,7 @@ Singleton {
         if (!root.dirty || root.confirming)
             return
         root.previous = root.liveSpecs()
+        root.park()
         HyprmonService.held = true
         runner.exec(["sh", root.script, "apply"].concat(root.draftSpecs()))
         root.secondsLeft = root.confirmSeconds
