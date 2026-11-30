@@ -199,12 +199,14 @@ root.dirty = false; root.confirming = false
 root.resetDraft()
 eq(root.item("HDMI-A-1").vrr, 2, "VRR read as on, the profile in use says fullscreen only")
 eq(root.item("HDMI-A-1").cm, "hdr", "colour mode carried into the draft")
-eq(root.draftSpecs(), ["eDP-1|on|1920x1080@60.00|1920|0|1.00|", "HDMI-A-1|on|1920x1080@144.00|0|0|1.00|vrr=2,bitdepth=10,cm=hdr,sdrbrightness=1.20"],
-   "hyprmon specs carry the extras")
-eq(root.liveSpecs()[1], "HDMI-A-1|on|1920x1080@144.00|0|0|1.00|vrr=1,bitdepth=10,cm=hdr,sdrbrightness=1.20", "live specs too (to go back to)")
+eq(root.draftSpecs(), ["eDP-1|on|1920x1080@60.00|1920|0|1.00|mirror=none,transform=0,vrr=0,bitdepth=8,cm=srgb",
+                       "HDMI-A-1|on|1920x1080@144.00|0|0|1.00|mirror=none,transform=0,vrr=2,bitdepth=10,cm=hdr,sdrbrightness=1.20,sdrsaturation=1.00"],
+   "hyprmon specs carry every setting, defaults too")
+eq(root.liveSpecs()[1], "HDMI-A-1|on|1920x1080@144.00|0|0|1.00|mirror=none,transform=0,vrr=1,bitdepth=10,cm=hdr,sdrbrightness=1.20,sdrsaturation=1.00",
+   "live specs too: going back says transform=0, so a rotation is undone")
 
 root.setTransform("eDP-1", 1)
-eq(root.draftSpecs()[0], "eDP-1|on|1920x1080@60.00|1920|0|1.00|transform=1", "rotated")
+eq(root.draftSpecs()[0], "eDP-1|on|1920x1080@60.00|1920|0|1.00|mirror=none,transform=1,vrr=0,bitdepth=8,cm=srgb", "rotated")
 eq(root.sizeOf(root.item("eDP-1")), { w: 1080, h: 1920 }, "a rotated screen takes the room on its side")
 root.setTransform("eDP-1", 9)
 eq(root.item("eDP-1").transform, 1, "transform past 7 refused")

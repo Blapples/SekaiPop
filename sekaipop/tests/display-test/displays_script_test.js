@@ -45,11 +45,12 @@ try {
 
     // the 7th field (hyprmon display handler): more settings, turned into hl.monitor fields
     const more = run("DP-4|on|5120x1440@240.00|0|0|1.33|transform=1,vrr=2,bitdepth=10,cm=hdr,sdrbrightness=1.20,sdrsaturation=0.90",
-                     "DP-3|on|1920x1080@60.00|0|0|1|mirror=DP-4", "eDP-1|on|preferred|0|0|1|")
+                     "DP-3|on|1920x1080@60.00|0|0|1|mirror=DP-4", "eDP-1|on|preferred|0|0|1|", "DP-5|on|preferred|0|0|1|mirror=none,transform=0")
     assert.deepStrictEqual(more, [
         'hl.monitor({ output = "DP-4", mode = "5120x1440@240.00", position = "0x0", scale = 1.33, disabled = false, transform = 1, vrr = 2, bitdepth = 10, cm = "hdr", sdrbrightness = 1.20, sdrsaturation = 0.90 })',
         'hl.monitor({ output = "DP-3", mode = "1920x1080@60.00", position = "0x0", scale = 1, disabled = false, mirror = "DP-4" })',
-        'hl.monitor({ output = "eDP-1", mode = "preferred", position = "0x0", scale = 1, disabled = false })'
+        'hl.monitor({ output = "eDP-1", mode = "preferred", position = "0x0", scale = 1, disabled = false })',
+        'hl.monitor({ output = "DP-5", mode = "preferred", position = "0x0", scale = 1, disabled = false, mirror = "none", transform = 0 })'
     ])
     // ...and every one of them is checked: nothing runs on a bad one
     for (const extra of ["transform=8", "vrr=3", "bitdepth=12", "cm=neon", "sdrbrightness=1.2.3", "sdrbrightness=.5",

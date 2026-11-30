@@ -70,6 +70,13 @@ eq(H.extras({ transform: 1, vrr: 2, bitDepth: 10, cm: "hdr", sdrBrightness: 1.2,
 eq(H.extras({ cm: "wide", sdrBrightness: 1.5 }), ["cm=wide"], "SDR levels only with HDR")
 eq(H.extras({ cm: "bogus" }), [], "an unknown colour mode is dropped")
 eq(H.extras({ mirror: "DP-1", transform: 1, vrr: 1 }), ["mirror=DP-1"], "a mirror takes nothing else")
+// explicit (a live change): every setting, defaults too, so a rotation or a mirror is undone
+eq(H.extras({ transform: 0, vrr: 0, bitDepth: 8, cm: "srgb" }, true),
+   ["mirror=none", "transform=0", "vrr=0", "bitdepth=8", "cm=srgb"], "explicit defaults")
+eq(H.extras({ transform: 3, vrr: 2, bitDepth: 10, cm: "hdr", sdrBrightness: 1, sdrSaturation: 1.1 }, true),
+   ["mirror=none", "transform=3", "vrr=2", "bitdepth=10", "cm=hdr", "sdrbrightness=1.00", "sdrsaturation=1.10"], "explicit with HDR levels")
+eq(H.extras({ cm: "bogus" }, true).slice(-1), ["cm=srgb"], "explicit: an unknown colour mode is sent as sRGB")
+eq(H.extras({ mirror: "DP-1" }, true), ["mirror=DP-1"], "explicit mirror")
 
 // mirror loops
 const dr = [{ name: "A", mirror: "" }, { name: "B", mirror: "A" }, { name: "C", mirror: "B" }]

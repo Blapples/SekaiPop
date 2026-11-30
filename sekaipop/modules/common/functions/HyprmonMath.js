@@ -123,10 +123,22 @@ function isHdr(cm) {
 // The settings a screen has beyond mode / position / scale, as "key=value" for
 // displays.sh (and so as the fields of hl.monitor). Only what differs from Hyprland's
 // default is said, as hyprmon writes it; a mirrored screen takes nothing but `mirror`.
-function extras(d) {
+// `explicit`: say every one, defaults too ("mirror=none" for no mirror). A live change
+// needs it: Hyprland keeps a setting given earlier in the session until it is given
+// again, so leaving out transform=0 would never turn a rotated screen back.
+function extras(d, explicit) {
     var out = [];
     if (d.mirror) {
         out.push("mirror=" + d.mirror);
+        return out;
+    }
+    if (explicit) {
+        var cm = COLOR_MODES.indexOf(d.cm) >= 0 ? d.cm : "srgb";
+        out.push("mirror=none", "transform=" + (d.transform | 0), "vrr=" + (d.vrr | 0),
+                 "bitdepth=" + ((d.bitDepth | 0) === 10 ? 10 : 8), "cm=" + cm);
+        if (isHdr(cm))
+            out.push("sdrbrightness=" + Number(d.sdrBrightness || 1).toFixed(2),
+                     "sdrsaturation=" + Number(d.sdrSaturation || 1).toFixed(2));
         return out;
     }
     if ((d.transform | 0) > 0)

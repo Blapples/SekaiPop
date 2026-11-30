@@ -403,7 +403,7 @@ Singleton {
         return root.draft.map(d => {
             const p = norm[d.name] || [Math.round(edge), 0]
             const s = DM.spec(d.name, d.on, d.modeId, p[0], p[1], d.scale)
-            return root.hyprmon && d.on ? s + "|" + HM.extras(d).join(",") : s
+            return root.hyprmon && d.on ? s + "|" + HM.extras(d, true).join(",") : s
         })
     }
 
@@ -411,7 +411,7 @@ Singleton {
     function liveSpecs() {
         return root.live.map(m => {
             const s = DM.spec(m.name, m.on, DM.matchMode(m.modes, m.w, m.h, m.hz), m.on ? m.x : undefined, m.on ? m.y : undefined, m.scale)
-            return root.hyprmon && m.on ? s + "|" + HM.extras(m).join(",") : s
+            return root.hyprmon && m.on ? s + "|" + HM.extras(m, true).join(",") : s
         })
     }
 
