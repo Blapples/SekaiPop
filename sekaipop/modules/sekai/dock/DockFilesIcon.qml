@@ -32,10 +32,11 @@ Item {
     property real iconSize: 46
 
     readonly property string suffix: FilesStackService.suffixOf(root.name)
-    readonly property bool wantThumb: !root.isDir && FilesStackService.isImage(root.suffix)
+    readonly property bool previewsAllowed: FilesStackService.thumbnailsFor(root.path)
+    readonly property bool wantThumb: root.previewsAllowed && !root.isDir && FilesStackService.isImage(root.suffix)
         && root.bytes > 0 && root.bytes <= FilesStackService.thumbMaxBytes
 
-    readonly property bool wantVideo: !root.isDir && root.path !== "" && root.bytes > 0
+    readonly property bool wantVideo: root.previewsAllowed && !root.isDir && root.path !== "" && root.bytes > 0
         && FilesStackService.videoThumbsOk && FilesStackService.isVideo(root.suffix)
     readonly property string videoKey: root.wantVideo
         ? FilesStackService.videoThumbKey(root.path, root.bytes, Number(root.modified)) : ""

@@ -1027,11 +1027,8 @@ PanelWindow {
                     rows.push({ id: "openfiles", label: "Open file manager", icon: "open_in_new" })
                     rows.push({ sep: true })
                 }
-                for (const pl of [["DOWNLOAD", "Downloads", "download"], ["DOCUMENTS", "Documents", "description"],
-                                  ["PICTURES", "Pictures", "image"], ["VIDEOS", "Videos", "movie"],
-                                  ["MUSIC", "Music", "music_note"], ["DESKTOP", "Desktop", "desktop_windows"],
-                                  ["TRASH", "Trash", "delete"]])
-                    rows.push({ id: "place:" + pl[0], label: pl[1], icon: pl[2] })
+                for (const place of FilesStackService.places)
+                    rows.push({ id: "place:" + place.key, label: place.label, icon: place.icon })
                 rows.push({ sep: true })
             } else if (r.tool === "shelf") {
                 rows.push({ id: "shelfpaste", label: "Add what is on the clipboard", icon: "content_paste_go" })
@@ -1225,13 +1222,13 @@ PanelWindow {
         Quickshell.execDetached(["sh", "-c", SettingsService.get("dock.filesCommand")])
     }
 
-    // A folder from the Files key's menu: Downloads, Documents...
+    // The same user-selected folders as the stack, including File manager mode.
     function openPlace(key) {
-        if (key === "TRASH") {
+        if (FilesStackService.isTrashPlace(key)) {
             FilesStackService.openTrashInManager()
             return
         }
-        Quickshell.execDetached(["sh", "-c", "d=$(xdg-user-dir \"$1\" 2>/dev/null); xdg-open \"${d:-$HOME}\"", "sh", key])
+        FilesStackService.openInManager(FilesStackService.placePath(key))
     }
 
     // Opens (or, if it is the one open, closes) a tool's card over its key.
