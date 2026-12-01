@@ -1190,7 +1190,7 @@ PanelWindow {
                                                     // The level's colour, as a bar under the figure.
                                                     Rectangle {
                                                         x: 9
-                                                        y: parent.height - 12
+                                                        y: parent.height - 1
                                                         width: Math.max(10, (parent.width - 18) * Math.min(1, AqiService.aqi / 300) * WM.outBack(idxTile.t, 1.4))
                                                         height: 4
                                                         radius: 2
