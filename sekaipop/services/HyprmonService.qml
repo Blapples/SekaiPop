@@ -226,6 +226,9 @@ Singleton {
         root.run(["sh", root.script, "apply", name], (ok, out) => {
             if (!ok) {
                 root.message = "Couldn't apply " + name + (out ? ": " + out.split("\n").slice(-1)[0] : "")
+                // The screens may be left as they were (an undock with the panel off): the
+                // no-screen check runs after a failed apply too.
+                guardSoon.restart()
                 return
             }
             root.lastApplied = name
