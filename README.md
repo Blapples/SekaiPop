@@ -328,7 +328,7 @@ To change one, open **Settings > Hyprland > Keybinds** (or `qs -c sekaipop ipc c
 Volume and brightness keys go through the shell's on-screen display.
 
 <img src="assets/divider.svg" alt="" width="100%">
-<h2 id="Config calendar"><img src="assets/tag-google-calendar-weather.svg" alt="Troubleshooting" height="80"></h2>
+<h2 id="Config calendar"><img src="assets/tag-google-calendar-weather.svg" alt="Troubleshooting" height="90"></h2>
 <h3>Weather AQI</h3>
 Simply check online Latitude and Longitude of your location .
 add it to (~/.config/quickshell/sekaipop/modules/sekai/bar/AqiSource.qml) and (~/.config/quickshell/sekaipop/service/AqiService.qml) .
