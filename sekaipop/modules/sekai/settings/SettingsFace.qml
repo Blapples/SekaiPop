@@ -115,9 +115,9 @@ Item {
     function visit(i) {
         if (visited[i])
             return
-        const v = visited.slice()
-        v[i] = true
-        visited = v
+            const v = visited.slice()
+            v[i] = true
+            visited = v
     }
 
     // Open page i (from the menu or from another page).
@@ -135,7 +135,7 @@ Item {
     function step(d) {
         if (hub)
             return
-        go(pageIndex + d)
+            go(pageIndex + d)
     }
 
     onPageIndexChanged: {
@@ -188,8 +188,8 @@ Item {
     onActiveChanged: {
         if (active && hub)
             face.scrollPagesToTop()
-        if (!active)
-            search.clear()
+            if (!active)
+                search.clear()
     }
 
     // False while the phone is still turning in / out or ringing out
@@ -518,7 +518,7 @@ Item {
                     label: c.label,
                     icon: typeof c.icon === "string" ? c.icon : "",
                     hay: (c.label + " " + (typeof c.detail === "string" ? c.detail : "") + " "
-                        + cardTitle + " " + pages[pageIdx].label).toLowerCase()
+                    + cardTitle + " " + pages[pageIdx].label).toLowerCase()
                 })
             } else if (c.children && c.children.length > 0) {
                 indexItems(c, pageIdx, cardTitle, out)
@@ -538,32 +538,27 @@ Item {
             const slot = pageRepeater.itemAt(i)
             if (!slot || !slot.item || !slot.item.cards)
                 continue
-            const all = []
-            indexItems(slot.item.cards, i, "", all)
-            for (const r of all) {
-                if (words.every(w => r.hay.indexOf(w) >= 0))
-                    out.push(r)
-            }
+                const all = []
+                indexItems(slot.item.cards, i, "", all)
+                for (const r of all) {
+                    if (words.every(w => r.hay.indexOf(w) >= 0))
+                        out.push(r)
+                }
         }
         results = out
     }
 
-    onResultsChanged: {
-        resultsWheel.cancel()
-        selected = 0
-        resultsFlick.contentY = 0
-    }
+    onResultsChanged: selected = 0
 
     function stepResult(d) {
         if (results.length === 0)
             return
-                resultsWheel.cancel()
-        selected = Math.max(0, Math.min(results.length - 1, selected + d))
-        const top = 18 + selected * 82
-        if (top < resultsFlick.contentY)
-            resultsFlick.contentY = top - 18
-        else if (top + 68 > resultsFlick.contentY + resultsFlick.height)
-            resultsFlick.contentY = top + 68 + 18 - resultsFlick.height
+            selected = Math.max(0, Math.min(results.length - 1, selected + d))
+            const top = 18 + selected * 82
+            if (top < resultsFlick.contentY)
+                resultsFlick.contentY = top - 18
+                else if (top + 68 > resultsFlick.contentY + resultsFlick.height)
+                    resultsFlick.contentY = top + 68 + 18 - resultsFlick.height
     }
 
     function openResult(r) {
@@ -594,8 +589,8 @@ Item {
         onLeave: {
             if (face.results.length > 0)
                 face.openResult(face.results[Math.min(face.selected, face.results.length - 1)])
-            else
-                face.searchLeft()
+                else
+                    face.searchLeft()
         }
     }
 
@@ -689,10 +684,10 @@ Item {
                         searchTimer.restart()
                 }
                 sourceComponent: slot.index === 0 ? quickPage
-                    : slot.index === 1 ? generalPage
-                    : slot.index === 2 ? barPage
-                    : slot.index === 3 ? desktopPage
-                    : slot.index === 4 ? hyprlandPage : aboutPage
+                : slot.index === 1 ? generalPage
+                : slot.index === 2 ? barPage
+                : slot.index === 3 ? desktopPage
+                : slot.index === 4 ? hyprlandPage : aboutPage
             }
         }
     }
@@ -727,19 +722,8 @@ Item {
             font.pixelSize: 20
             font.weight: Font.DemiBold
         }
-        WheelScroll {
-            id: resultsWheel
 
-            scroller: resultsFlick
-
-            step: 164                // two result rows per notch (68 + 14 spacing = 82 each)
-            pixelFactor: 6
-
-            smooth: true
-            touchpadFlick: true
-            flickDuration: 420
-        }
-
+        WheelScroll { scroller: resultsFlick }
         Flickable {
             id: resultsFlick
             anchors.fill: parent
@@ -809,10 +793,7 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onEntered: {
-                                if (!resultsWheel.gliding && !resultsFlick.moving)
-                                    face.selected = row.index
-                            }
+                            onEntered: face.selected = row.index
                             onClicked: face.openResult(row.modelData)
                         }
                     }
