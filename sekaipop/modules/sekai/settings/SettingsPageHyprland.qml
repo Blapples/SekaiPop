@@ -663,7 +663,41 @@ SettingsPage {
                 if (DisplayService.confirming)
                     return
                 DisplayService.discard()
-                SettingsService.set("display.handler", id)
+                HyprmonService.useHandler(id, DisplayService.plainLiveSpecs())
+            }
+        }
+
+        // Just switched to SekaiPop, and its saved layout is from another desk.
+        Text {
+            visible: !DisplayService.hyprmon && HyprmonService.layoutMissing.length > 0
+            width: displayCard.innerWidth
+            wrapMode: Text.WordWrap
+            text: "SekaiPop's saved layout doesn't know " + HyprmonService.layoutMissing.join(", ")
+                  + ". On the next reload those screens would be placed by Hyprland. Save the screens as they are now?"
+            color: mt.pInk
+            font.family: mt.fontFamily
+            font.pixelSize: 16
+            font.weight: Font.ExtraBold
+        }
+
+        Flow {
+            visible: !DisplayService.hyprmon && HyprmonService.layoutMissing.length > 0
+            width: displayCard.innerWidth
+            spacing: 10
+            property real tileWidth: 260
+
+            SettingAction {
+                icon: "save"
+                label: "Save these screens"
+                detail: "As SekaiPop's layout"
+                onActivated: HyprmonService.saveSekaipopLayout(DisplayService.plainLiveSpecs())
+            }
+
+            SettingAction {
+                icon: "close"
+                label: "Keep the old one"
+                detail: "Change nothing"
+                onActivated: HyprmonService.layoutMissing = []
             }
         }
 

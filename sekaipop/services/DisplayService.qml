@@ -489,6 +489,12 @@ Singleton {
         })
     }
 
+    // The screens as they are now in monitors.lua's form (no hyprmon extras), for
+    // switching the handler back to SekaiPop with no monitors.lua saved yet.
+    function plainLiveSpecs() {
+        return root.live.map(m => DM.spec(m.name, m.on, DM.matchMode(m.modes, m.w, m.h, m.hz), m.on ? m.x : undefined, m.on ? m.y : undefined, m.scale))
+    }
+
     // Hyprland only says whether VRR is on now (true / false); the profile in use says
     // whether that is "on" (1) or "fullscreen only" (2). Returns screen -> 0 / 1 / 2, for
     // the draft and for the snapshot Go back restores (so it does not turn 2 into 1).

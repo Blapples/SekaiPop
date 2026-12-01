@@ -16,7 +16,9 @@
 # over; the old file is kept as monitors.lua.bak. Every value is checked before it
 # goes into a Lua line.
 
-dir="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
+# HYPR_DIR: the folder (default ${XDG_CONFIG_HOME:-~/.config}/hypr; display-handler.sh
+# and the tests pass their own).
+dir="${HYPR_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/hypr}"
 file="$dir/monitors.lua"
 
 # The 7th field of an "on" spec (optional): more settings, comma separated, each

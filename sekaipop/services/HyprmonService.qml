@@ -62,6 +62,7 @@ Singleton {
     property string lastSetKey: ""
 
     readonly property string script: Directories.script("hyprland/hyprmon.sh")
+    readonly property string handlerScript: Directories.script("hyprland/display-handler.sh")
     readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/sekaipop"
 
     function profile(name) {
@@ -174,6 +175,47 @@ Singleton {
         runner.command = args
         runner.running = true
         return true
+    }
+
+    // After switching to SekaiPop: the screens on now that its saved layout (monitors.lua)
+    // does not know. Empty: nothing to ask.
+    property var layoutMissing: []
+
+    // Save the screens as they are as SekaiPop's layout (`specs`: displays.sh's form).
+    function saveSekaipopLayout(specs) {
+        root.layoutMissing = []
+        if (!specs || specs.length === 0)
+            return
+        root.run(["sh", Directories.script("hyprland/displays.sh"), "save"].concat(specs), (ok, out) => {
+            root.message = ok ? "Saved these screens as SekaiPop's layout" : "Couldn't save the layout" + (out ? ": " + out.split("\n").slice(-1)[0] : "")
+        })
+    }
+
+    // Change the display handler ("sekaipop" / "hyprmon"). The other one's monitor rules
+    // are set aside so a reload loads only the chosen one's (scripts/hyprland/
+    // display-handler.sh); `specs` (displays.sh's form, the screens now) become
+    // monitors.lua when SekaiPop has none yet. With hyprmon, the profile for these screens
+    // is then chosen as on a plug. The setting only changes once the files have.
+    function useHandler(id, specs) {
+        if (id !== "sekaipop" && id !== "hyprmon")
+            return
+        if (id === SettingsService.get("display.handler"))
+            return
+        root.run(["sh", root.handlerScript, "use", id].concat(id === "sekaipop" ? (specs || []) : []), (ok, out) => {
+            if (!ok) {
+                root.message = "Couldn't switch the display handler" + (out ? ": " + out.split("\n").slice(-1)[0] : "")
+                return
+            }
+            SettingsService.set("display.handler", id)
+            root.message = id === "hyprmon" ? "hyprmon keeps your screens now" : "SekaiPop keeps your screens now (hyprmon's rules are set aside)"
+            // SekaiPop's saved layout is from another desk: the card asks (saveSekaipopLayout).
+            const miss = (out.split("\n").find(l => l.startsWith("missing ")) || "").slice(8).trim()
+            root.layoutMissing = id === "sekaipop" && miss !== "" ? miss.split(/\s+/) : []
+            if (id === "hyprmon") {
+                root.lastSetKey = ""
+                root.checkSoon(root.autoSwitch ? "choose" : "guard")
+            }
+        })
     }
 
     // Put a profile on. `why` is "auto" for a switch made by itself (it says so).
