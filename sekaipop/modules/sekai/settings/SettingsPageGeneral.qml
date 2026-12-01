@@ -10,6 +10,54 @@ SettingsPage {
     id: page
 
     SectionCard {
+        title: "Default apps"
+        icon: "apps"
+
+        Text {
+            width: page.fullWidth
+            text: "Used when opening folders, links and files. Saved for your user account, not just SekaiPop. Apps with their own preferences may override these."
+            color: page.mt.pInkSub
+            font.family: page.mt.fontFamily
+            font.pixelSize: 15
+            wrapMode: Text.WordWrap
+        }
+
+        SettingAction {
+            icon: "refresh"
+            label: "Refresh apps"
+            detail: DefaultAppsService.busy ? "Reading / saving…" : "Find installed apps and read the current defaults"
+            busy: DefaultAppsService.busy
+            onActivated: DefaultAppsService.refresh()
+            Component.onCompleted: DefaultAppsService.refresh()
+        }
+
+        Text {
+            visible: DefaultAppsService.note !== ""
+            width: page.fullWidth
+            text: DefaultAppsService.note
+            color: page.mt.pInkSub
+            font.family: page.mt.fontFamily
+            font.pixelSize: 15
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+        }
+
+        Repeater {
+            model: DefaultAppsService.rows
+            delegate: SettingChoice {
+                required property var modelData
+                width: page.fullWidth
+                label: modelData.label
+                sublabel: modelData.detail
+                current: modelData.current
+                options: modelData.options
+                enabled: !DefaultAppsService.busy
+                onPicked: id => DefaultAppsService.choose(modelData.id, id)
+            }
+        }
+    }
+
+    SectionCard {
         title: "Time & alerts"
 
         SettingToggle {
