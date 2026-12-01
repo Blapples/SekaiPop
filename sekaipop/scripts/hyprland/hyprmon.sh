@@ -16,11 +16,14 @@
 #   hyprmon.sh delete <name>
 #   hyprmon.sh order  <name>...     the new order
 #
-# HYPRMON_CFG: hyprmon's folder (default ~/.config/hyprmon; the tests use their own).
+# HYPRMON_CFG: hyprmon's folder (default ~/.config/hyprmon, as hyprmon; the tests use their own,
+# and it is passed to hyprmon as -cfg).
 # Before a profile is changed or deleted it is copied to <folder>/backups/<time>/.
 # Needs jq. Exit 2 = bad arguments, 1 = it did not work.
 
-cfg="${HYPRMON_CFG:-${XDG_CONFIG_HOME:-$HOME/.config}/hyprmon}"
+# hyprmon's own default is ~/.config/hyprmon whatever XDG_CONFIG_HOME says, so the same here:
+# the files written below must be the ones `hyprmon -profile` reads.
+cfg="${HYPRMON_CFG:-$HOME/.config/hyprmon}"
 dir="$cfg/profiles"
 order="$dir/.profile_order"
 

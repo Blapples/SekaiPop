@@ -77,6 +77,13 @@ printf '#!/bin/sh\nexit 0\n' > "$T/bin/hyprmon"
 check "a hyprmon apply that works is a success" env PATH="$T/bin:$PATH" sh "$S" apply Laptop
 rm -rf "$T/bin"
 
+# XDG_CONFIG_HOME does not move the folder (hyprmon ignores it): list reads ~/.config/hyprmon
+mkdir -p "$T/home/.config/hyprmon/profiles" "$T/xdg/hyprmon/profiles"
+cp "$P/Laptop.json" "$T/home/.config/hyprmon/profiles/AtHome.json"
+cp "$P/Laptop.json" "$T/xdg/hyprmon/profiles/AtXdg.json"
+same "default folder is ~/.config/hyprmon, not XDG's" \
+    "$(env -u HYPRMON_CFG HOME="$T/home" XDG_CONFIG_HOME="$T/xdg" sh "$S" list | jq -c 'map(.name)')" '["AtHome"]'
+
 # hyprmon reads what was written (list only, nothing applied)
 if command -v hyprmon >/dev/null 2>&1; then
     rm -f "$P/Broken.json"
