@@ -90,7 +90,8 @@ case "$1" in
         valid_name "$2" || { echo "bad profile name" >&2; exit 2; }
         [ -f "$dir/$2.json" ] || { echo "no profile $2" >&2; exit 1; }
         command -v hyprmon >/dev/null 2>&1 || { echo "hyprmon is not installed" >&2; exit 1; }
-        hm -profile "$2"
+        # hyprmon's own status: a failed apply must not read as one that worked
+        hm -profile "$2" || exit 1
         ;;
     save)
         need_jq

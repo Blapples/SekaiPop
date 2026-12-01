@@ -69,6 +69,14 @@ printf '{ "monitors": [] }\n' > "$T/empty.json"
 check "a profile with no monitors is refused" sh -c "! sh '$S' save Empty '$T/empty.json'"
 check "unknown command" sh -c "! sh '$S' frobnicate"
 
+# apply: hyprmon's failure is passed on (a fake hyprmon that fails)
+mkdir -p "$T/bin"
+printf '#!/bin/sh\necho "failed to apply profile" >&2\nexit 1\n' > "$T/bin/hyprmon"; chmod +x "$T/bin/hyprmon"
+check "a failed hyprmon apply is a failure" sh -c "! PATH='$T/bin:$PATH' sh '$S' apply Laptop"
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/hyprmon"
+check "a hyprmon apply that works is a success" env PATH="$T/bin:$PATH" sh "$S" apply Laptop
+rm -rf "$T/bin"
+
 # hyprmon reads what was written (list only, nothing applied)
 if command -v hyprmon >/dev/null 2>&1; then
     rm -f "$P/Broken.json"
