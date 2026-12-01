@@ -150,29 +150,53 @@ Singleton {
     }
 
     // ===== commands =====
-    // One command at a time; `then(ok, output)` runs after it.
+    // One command at a time, in the order asked: a command asked for while another runs
+    // waits its turn (it was dropped before, so a Keep or an automatic switch made during
+    // a rename was lost). `then(ok, output)` runs after it.
     property var pending: null
+    property var queue: []
+    // A finished command's `then` is running: what it asks for waits for the queue.
+    property bool inCallback: false
 
     Process {
         id: runner
         stdout: StdioCollector { id: runOut }
         stderr: StdioCollector { id: runErr }
-        onExited: code => {
-            const then = root.pending
-            root.pending = null
-            root.busy = false
-            if (then)
-                then(code === 0, (runOut.text + "\n" + runErr.text).trim())
+        onExited: code => root.finished(code === 0, (runOut.text + "\n" + runErr.text).trim())
+    }
+
+    // The running command ended: its `then`, then the next one waiting.
+    function finished(ok, output) {
+        const then = root.pending
+        root.pending = null
+        root.inCallback = true
+        if (then)
+            then(ok, output)
+        root.inCallback = false
+        if (!root.next())
             root.refresh()
-        }
     }
 
     function run(args, then) {
+        root.queue = root.queue.concat([{ args: args, then: then || null }])
+        if (!runner.running && !root.inCallback)
+            root.next()
+        return true
+    }
+
+    // Start the next waiting command; false when there is none.
+    function next() {
         if (runner.running)
+            return true
+        if (root.queue.length === 0) {
+            root.busy = false
             return false
+        }
+        const job = root.queue[0]
+        root.queue = root.queue.slice(1)
         root.busy = true
-        root.pending = then || null
-        runner.command = args
+        root.pending = job.then
+        runner.command = job.args
         runner.running = true
         return true
     }
