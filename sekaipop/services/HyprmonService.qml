@@ -245,9 +245,10 @@ Singleton {
             return false
         const old = root.profile(name)
         const all = HM.mergeMonitors(old ? old.monitors : [], monitors)
-        const tmp = "/tmp/sekaipop-hyprmon-" + Date.now() + ".json"
-        return root.run(["sh", "-c", "printf '%s' \"$2\" > \"$1\" && sh \"$3\" save \"$4\" \"$1\"; rc=$?; rm -f \"$1\"; exit $rc",
-                         "sh", tmp, JSON.stringify({ monitors: all }), root.script, name], (ok, out) => {
+        // The profile goes through a file made by mktemp (a new name, 0600, never an
+        // existing path or a symlink), removed by the trap however the save ends.
+        return root.run(["sh", "-c", "t=$(mktemp) || exit 1; trap 'rm -f \"$t\"' EXIT; printf '%s' \"$1\" > \"$t\" && sh \"$2\" save \"$3\" \"$t\"",
+                         "sh", JSON.stringify({ monitors: all }), root.script, name], (ok, out) => {
             root.message = ok ? "Saved to " + name : "Couldn't save " + name + (out ? ": " + out.split("\n").slice(-1)[0] : "")
             if (ok)
                 root.apply(name, "save")
