@@ -164,6 +164,11 @@ ShellRoot {
     // here starts it with the shell.
     readonly property bool appThemingOn: AppThemeService.ready
 
+    // HyprmonService (the hyprmon display handler) is a singleton as well: read here so it
+    // starts with the shell, not when Settings > Hyprland is first opened. Its switching
+    // on plug / unplug and its "never no screen" check must run from the first frame.
+    readonly property bool hyprmonHandlerOn: HyprmonService.on
+
     // One tray for the whole shell, so a pin made from one monitor's
     // bar shows up on every other monitor's bar too.
     TraySource {
