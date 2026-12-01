@@ -2,7 +2,7 @@
 const fs = require("fs")
 const locate = require("../lib/locate.js")
 const src = fs.readFileSync(locate("modules/common/functions/HyprmonMath.js"), "utf8").replace(".pragma library", "")
-const H = new Function(src + "; return { hardwareId, hardwareIds, resolve, matchProfile, setKey, chooseProfile, bitDepthOf, COLOR_MODES, isHdr, extras, mirrorLoops, toProfileMonitor, mergeMonitors, findMonitor, summary, validName }")()
+const H = new Function(src + "; return { hardwareId, hardwareIds, resolve, matchProfile, setKey, chooseProfile, bitDepthOf, COLOR_MODES, isHdr, extras, mirrorLoops, toProfileMonitor, mergeMonitors, findMonitor, summary, validName, topologyStep }")()
 
 let fails = 0
 function eq(a, b, msg) {
@@ -111,6 +111,15 @@ eq(H.summary({ monitors: [{ name: "eDP-1", Active: false }, { name: "DP-4", Acti
    "eDP-1 off  \u00b7  DP-4 5120x1440 @133%  \u00b7  Side mirrors DP-4", "summary line")
 eq(["Work-3", "Home share", "a.b_c", "", ".hidden", "../x", "a/b", " pad", "x".repeat(65)].map(H.validName),
    [true, true, true, false, false, false, false, false, false], "profile names")
+
+// after reading the screens: choose, guard, or keep the change for later
+const st0 = { lastSetKey: "A+B", pending: false }
+eq(H.topologyStep(st0, "A", "choose", false), { action: "choose", lastSetKey: "A", pending: false }, "an unplug: choose")
+eq(H.topologyStep(st0, "A+B", "choose", false), { action: "guard", lastSetKey: "A+B", pending: false }, "same screens (a screen turned off): no choice")
+eq(H.topologyStep(st0, "A", "choose", true), { action: "guard", lastSetKey: "A+B", pending: true }, "unplug during the countdown: kept for later, guard still runs")
+eq(H.topologyStep(st0, "A", "guard", false), { action: "guard", lastSetKey: "A+B", pending: false }, "a guard-only read does not mark the unplug as handled")
+eq(H.topologyStep({ lastSetKey: "A+B", pending: true }, "A", "choose", false), { action: "choose", lastSetKey: "A", pending: false }, "let go: the kept change is chosen")
+eq(H.topologyStep({ lastSetKey: "A+B", pending: true }, "A+B", "guard", true), { action: "guard", lastSetKey: "A+B", pending: true }, "still pending while held")
 
 if (fails) { console.log(fails + " failed"); process.exit(1) }
 console.log("hyprmon_unit: all passed")

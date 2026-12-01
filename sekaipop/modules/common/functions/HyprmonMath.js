@@ -270,3 +270,16 @@ function validName(name) {
     var s = String(name || "");
     return s.length > 0 && s.length <= 64 && /^[A-Za-z0-9 _.-]+$/.test(s) && s[0] !== "." && s.trim() === s;
 }
+
+// What to do after reading the screens plugged in (HyprmonService). `key` is their
+// setKey(); `state` is { lastSetKey, pending }; `want` is "choose" (a plug or unplug may
+// have happened) or "guard" (only make sure a screen is on); `held` is the Displays
+// card's Apply countdown. Returns { action: "choose" | "guard", lastSetKey, pending }.
+// Only a choice made marks the screens as handled: a guard-only read, or a choice that
+// has to wait for the countdown, keeps the change for later.
+function topologyStep(state, key, want, held) {
+    var wantChoice = want === "choose" && key !== state.lastSetKey;
+    if (wantChoice && !held)
+        return { action: "choose", lastSetKey: key, pending: false };
+    return { action: "guard", lastSetKey: state.lastSetKey, pending: wantChoice ? true : state.pending };
+}

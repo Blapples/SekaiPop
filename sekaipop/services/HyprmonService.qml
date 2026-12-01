@@ -53,6 +53,9 @@ Singleton {
     // The Displays card is in the middle of a change (Apply, then the "keep these?"
     // countdown): never switch profile under it (DisplayService sets it).
     property bool held: false
+    // The screens plugged in changed while switching was held: choose once it is let go.
+    property bool pendingPlug: false
+    onHeldChanged: if (!root.held && root.pendingPlug) root.checkSoon(root.autoSwitch ? "choose" : "guard")
     // The screens plugged in at the last look (HM.setKey): a switch is only chosen when
     // they change. Turning a screen off or on sends Hyprland's monitorremoved /
     // monitoradded too, but plugs nothing in or out.
@@ -282,9 +285,14 @@ Singleton {
                 const ids = HM.hardwareIds(real.map(m => ({ name: m.name, make: m.make, model: m.model, serial: m.serial })))
                 const connected = real.map(m => ({ name: m.name, hwid: ids[m.name] || "", on: m.disabled !== true }))
                 const key = HM.setKey(connected)
-                const changed = key !== root.lastSetKey
-                root.lastSetKey = key
-                if (root.afterRead === "choose" && changed)
+                // Only a choice made marks these screens as handled: a guard-only read, or a
+                // choice that has to wait (the Apply countdown), leaves the change pending.
+                // When no choice is made now, "never no screen" still runs (held or not);
+                // a choice does that itself when nothing fits.
+                const step = HM.topologyStep({ lastSetKey: root.lastSetKey, pending: root.pendingPlug }, key, root.afterRead, root.held)
+                root.lastSetKey = step.lastSetKey
+                root.pendingPlug = step.pending
+                if (step.action === "choose")
                     root.choose(connected)
                 else
                     root.guard(connected)
@@ -323,7 +331,7 @@ Singleton {
 
     // Auto-switch: the best profile for these screens, unless it is on already.
     function choose(connected) {
-        if (!root.autoSwitch || root.held || connected.length === 0)
+        if (!root.autoSwitch || connected.length === 0)
             return
         const pick = HM.chooseProfile(root.profiles, connected, root.remembered)
         if (pick === "") {
