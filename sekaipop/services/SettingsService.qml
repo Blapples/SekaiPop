@@ -204,13 +204,26 @@ Singleton {
         "dock.media": true,             // the small media player at the end of the dock
         "dock.filesCommand": "xdg-open \"$HOME\"",   // what the dock's Files key runs (through sh -c) when it is not set to open the folder stack
         "dock.filesMode": "stack",      // what the Files key does: stack (the folder card, DockFilesCard.qml) | manager (runs filesCommand)
-        "dock.files.folder": "",        // the folder the stack starts in: "" = Downloads, a place (Documents, Pictures...) or a path
+        "dock.files.folder": "",        // "" = first selected folder / Home; a path or an old XDG place name also works
         "dock.files.view": "grid",      // grid | list
         "dock.files.sort": "name",      // name | date | type
         "dock.files.reverse": false,    // flip the order (dates start with the newest)
         "dock.files.hidden": false,     // show hidden files (dotfiles)
         "dock.files.foldersFirst": false, // keep folders above the files (off: everything is sorted together)
         "dock.files.modified": "any",   // only what was modified: any | today | week | month | year
+        "dock.files.readMode": "auto",  // auto: safe reader on FUSE/network mounts; safe: everywhere; live: Qt watcher
+        "dock.files.readTimeout": 15,   // seconds before giving up on a safe folder read
+        "dock.files.entryLimit": 5000,  // maximum entries per safe snapshot
+        "dock.files.thumbnails": "auto", // auto: local only | all | off
+        "dock.files.places.download": "",
+        "dock.files.places.documents": "",
+        "dock.files.places.pictures": "",
+        "dock.files.places.videos": "",
+        "dock.files.places.music": "",
+        "dock.files.customPlaces": "[]", // named folder shortcuts; removing one never deletes its folder
+        "dock.files.hiddenPlaces": "[]", // built-in/custom shortcut keys hidden from the card
+        "dock.files.placeSlots": 6,      // shortcuts visible at once; arrows reach the other pages
+        "dock.files.folderList": "",    // "" = editable standard folders / old explicit choices; "[]" stays empty
         "timer.pomWork": 25,            // Pomodoro: minutes of focus
         "timer.pomShort": 5,            // minutes of short break
         "timer.pomLong": 15,            // minutes of long break

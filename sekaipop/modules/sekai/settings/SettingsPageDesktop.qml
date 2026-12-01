@@ -6,6 +6,8 @@ import qs.modules.common
 // the dock, and the effects that touch the whole screen.
 SettingsPage {
     id: page
+    property string newFilesFolder: ""
+    property bool showFilesFolderPath: false
 
     readonly property var src: host ? host.source : null
     onVisibleChanged: if (visible) AppThemeService.refreshStatus()
@@ -924,13 +926,44 @@ SettingsPage {
             onPicked: id => SettingsService.set("dock.filesMode", id)
         }
 
-        SettingText {
-            label: "Folder"
-            sublabel: "Downloads, Documents, Pictures, Videos, Music, Desktop, Trash, or a path like ~/Projects"
-            value: SettingsService.get("dock.files.folder")
-            placeholder: "Downloads"
-            onSubmitted: text => SettingsService.set("dock.files.folder", text.trim())
-            onCleared: SettingsService.set("dock.files.folder", "")
+        SettingStepper {
+            icon: "timer"
+            label: "Folder read timeout"
+            from: 3
+            to: 120
+            step: 3
+            suffix: " s"
+            value: SettingsService.get("dock.files.readTimeout")
+            onMoved: v => SettingsService.set("dock.files.readTimeout", Math.round(v))
+        }
+
+        SettingStepper {
+            icon: "list"
+            label: "Safe reader entry limit"
+            from: 100
+            to: 50000
+            step: 100
+            value: SettingsService.get("dock.files.entryLimit")
+            onMoved: v => SettingsService.set("dock.files.entryLimit", Math.round(v))
+        }
+
+        SettingChoice {
+            label: "Thumbnails"
+            sublabel: "Local only avoids downloading remote images or scanning remote videos just to show icons"
+            current: SettingsService.get("dock.files.thumbnails")
+            options: [
+                { id: "auto", label: "Local only", icon: "folder" },
+                { id: "all", label: "Everywhere", icon: "image" },
+                { id: "off", label: "Off", icon: "hide_image" }
+            ]
+            onPicked: id => SettingsService.set("dock.files.thumbnails", id)
+        }
+
+        SettingAction {
+            icon: "refresh"
+            label: "Refresh folder paths"
+            detail: "Re-read XDG folders and mounted locations without changing your mounts"
+            onActivated: FilesStackService.refreshPlaces()
         }
 
         SettingChoice {
@@ -989,6 +1022,191 @@ SettingsPage {
                 { id: "year", label: "Year", icon: "event" }
             ]
             onPicked: id => SettingsService.set("dock.files.modified", id)
+        }
+    }
+
+    SectionCard {
+        title: "Stack folders"
+        icon: "folder_copy"
+
+        Text {
+            width: page.fullWidth
+            text: FilesStackService.folders.length + " folders. Click an icon to change it, the pencil to edit, or ↑ / ↓ to reorder. Removing a shortcut never deletes files."
+            color: page.mt.pInkSub
+            font.family: page.mt.fontFamily
+            font.pixelSize: 15
+            wrapMode: Text.WordWrap
+        }
+
+        Flow {
+            width: page.fullWidth
+            spacing: 10
+
+            Row {
+                height: 47
+                spacing: 6
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Shown at once"
+                    color: page.mt.pInk
+                    font.family: page.mt.fontFamily
+                    font.pixelSize: 15
+                    font.weight: Font.Bold
+                }
+
+                KeyRoundButton {
+                    icon: "remove"
+                    tip: "Show fewer folders"
+                    enabled: FilesStackService.placeSlots > 1
+                    opacity: enabled ? 1 : 0.35
+                    onClicked: SettingsService.set("dock.files.placeSlots", FilesStackService.placeSlots - 1)
+                }
+
+                Text {
+                    width: 24
+                    anchors.verticalCenter: parent.verticalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    text: FilesStackService.placeSlots
+                    color: page.mt.pInk
+                    font.family: page.mt.fontFamily
+                    font.pixelSize: 18
+                    font.weight: Font.Bold
+                }
+
+                KeyRoundButton {
+                    icon: "add"
+                    tip: "Show more folders"
+                    enabled: FilesStackService.placeSlots < 10
+                    opacity: enabled ? 1 : 0.35
+                    onClicked: SettingsService.set("dock.files.placeSlots", FilesStackService.placeSlots + 1)
+                }
+            }
+
+            SettingChip {
+                label: "Add folder"
+                icon: "create_new_folder"
+                capH: 36
+                fontSize: 15
+                enabled: !FilesStackService.folderPicking
+                onClicked: FilesStackService.pickFolder("add")
+            }
+
+            SettingChip {
+                label: "Replace list"
+                icon: "folder_open"
+                capH: 36
+                fontSize: 15
+                enabled: !FilesStackService.folderPicking
+                onClicked: FilesStackService.pickFolder("replace")
+            }
+
+            SettingChip {
+                label: "Defaults"
+                icon: "restore"
+                capH: 36
+                fontSize: 15
+                onClicked: FilesStackService.restoreDefaultFolders()
+            }
+
+            SettingChip {
+                label: "Clear"
+                icon: "playlist_remove"
+                capH: 36
+                fontSize: 15
+                enabled: FilesStackService.folders.length > 0
+                onClicked: FilesStackService.clearFolders()
+            }
+
+            SettingChip {
+                label: "Path…"
+                icon: "edit"
+                capH: 36
+                fontSize: 15
+                selected: page.showFilesFolderPath
+                onClicked: page.showFilesFolderPath = !page.showFilesFolderPath
+            }
+        }
+
+        Loader {
+            width: page.fullWidth
+            active: page.showFilesFolderPath
+            visible: active
+            sourceComponent: Component {
+                Column {
+                    width: page.fullWidth
+                    spacing: 10
+
+                    SettingText {
+                        width: parent.width
+                        label: "Folder path"
+                        value: page.newFilesFolder
+                        placeholder: "~/Projects or /mnt/server/media"
+                        onEdited: text => page.newFilesFolder = text
+                        onSubmitted: text => page.newFilesFolder = text
+                        onCleared: page.newFilesFolder = ""
+                    }
+
+                    Flow {
+                        width: parent.width
+                        spacing: 10
+
+                        SettingChip {
+                            label: "Add this folder"
+                            icon: "add"
+                            capH: 36
+                            fontSize: 15
+                            enabled: page.newFilesFolder.trim() !== ""
+                            onClicked: {
+                                FilesStackService.addFolder(page.newFilesFolder)
+                                page.newFilesFolder = ""
+                            }
+                        }
+
+                        SettingChip {
+                            label: "Use only this folder"
+                            icon: "folder"
+                            capH: 36
+                            fontSize: 15
+                            enabled: page.newFilesFolder.trim() !== ""
+                            onClicked: {
+                                FilesStackService.replaceFolders(page.newFilesFolder)
+                                page.newFilesFolder = ""
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Text {
+            visible: FilesStackService.folders.length === 0
+            width: page.fullWidth
+            text: "No folders selected. Choose a folder or enter a path above."
+            color: page.mt.pInkSub
+            font.family: page.mt.fontFamily
+            font.pixelSize: 15
+            wrapMode: Text.WordWrap
+        }
+
+        Text {
+            visible: FilesStackService.folderNote !== ""
+            width: page.fullWidth
+            text: FilesStackService.folderNote
+            textFormat: Text.PlainText
+            color: page.mt.pInkSub
+            font.family: page.mt.fontFamily
+            font.pixelSize: 15
+            wrapMode: Text.WordWrap
+        }
+
+        Repeater {
+            model: FilesStackService.allPlaces
+            delegate: FilesPlaceEditor {
+                required property var modelData
+                width: page.fullWidth
+                place: modelData
+            }
         }
     }
 
