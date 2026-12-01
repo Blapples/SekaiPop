@@ -77,6 +77,55 @@ printf '#!/bin/sh\nexit 0\n' > "$T/bin/hyprmon"
 check "a hyprmon apply that works is a success" env PATH="$T/bin:$PATH" sh "$S" apply Laptop
 rm -rf "$T/bin"
 
+# apply with a mirror whose source screen is on another connector now: hyprmon gets a copy
+# with the source renamed (from a private folder); the profile file is left alone
+mkdir -p "$T/bin"
+cat > "$T/bin/hyprctl" <<'EOF2'
+#!/bin/sh
+cat <<'J'
+[ { "name": "eDP-1", "make": "LG Display", "model": "0x06B3", "serial": "" },
+  { "name": "DP-7", "make": "Acme", "model": "Big", "serial": "7" },
+  { "name": "DP-2", "make": "Twin", "model": "T", "serial": "" },
+  { "name": "DP-1", "make": "Twin", "model": "T", "serial": "" } ]
+J
+EOF2
+cat > "$T/bin/hyprmon" <<EOF2
+#!/bin/sh
+# record the arguments, and the profile hyprmon would read
+echo "\$*" > "$T/hm-args"
+[ "\$1" = -cfg ] && cp "\$2/profiles/\$4.json" "$T/hm-got.json"
+exit 0
+EOF2
+chmod +x "$T/bin/hyprctl" "$T/bin/hyprmon"
+cat > "$P/Mirrored.json" <<'EOF2'
+{ "name": "Mirrored", "monitors": [
+  { "name": "eDP-1", "hardware_id": "LG Display/0x06B3", "Active": true, "IsMirrored": true, "MirrorSource": "DP-3" },
+  { "name": "DP-3", "hardware_id": "Acme/Big/7", "Active": true, "IsMirrored": false, "MirrorSource": "" } ] }
+EOF2
+orig=$(cat "$P/Mirrored.json")
+rm -f "$T/hm-got.json"
+check "apply with a moved mirror source" env PATH="$T/bin:$PATH" sh "$S" apply Mirrored
+same "hyprmon got the source renamed to where it is now" "$(jq -r '.monitors[0].MirrorSource' "$T/hm-got.json" 2>/dev/null)" "DP-7"
+same "the profile file is unchanged" "$(cat "$P/Mirrored.json")" "$orig"
+same "the private folder is gone afterwards" "$(ls -d "$(sed -E 's/^-cfg ([^ ]+) .*/\1/' "$T/hm-args")" 2>/dev/null | wc -l | tr -d ' ')" "0"
+# twins are told apart by connector name, as hyprmon does (DP-1 is /#1, DP-2 is /#2)
+cat > "$P/Twins.json" <<'EOF2'
+{ "name": "Twins", "monitors": [
+  { "name": "DP-9", "hardware_id": "Twin/T/#2", "Active": true, "IsMirrored": true, "MirrorSource": "DP-8" },
+  { "name": "DP-8", "hardware_id": "Twin/T/#1", "Active": true, "IsMirrored": false, "MirrorSource": "" } ] }
+EOF2
+check "apply twins" env PATH="$T/bin:$PATH" sh "$S" apply Twins
+same "twin source by its /#N id" "$(jq -r '.monitors[0].MirrorSource' "$T/hm-got.json")" "DP-1"
+# nothing to rename: hyprmon reads the real folder, no copy
+cat > "$P/Plain.json" <<'EOF2'
+{ "name": "Plain", "monitors": [
+  { "name": "eDP-1", "hardware_id": "LG Display/0x06B3", "Active": true, "IsMirrored": true, "MirrorSource": "DP-7" },
+  { "name": "DP-7", "hardware_id": "Acme/Big/7", "Active": true, "IsMirrored": false, "MirrorSource": "" } ] }
+EOF2
+check "apply with the source where it was" env PATH="$T/bin:$PATH" sh "$S" apply Plain
+same "no copy when nothing moved" "$(cat "$T/hm-args")" "-cfg $HYPRMON_CFG -profile Plain"
+rm -rf "$T/bin" "$P/Mirrored.json" "$P/Twins.json" "$P/Plain.json"
+
 # XDG_CONFIG_HOME does not move the folder (hyprmon ignores it): list reads ~/.config/hyprmon
 mkdir -p "$T/home/.config/hyprmon/profiles" "$T/xdg/hyprmon/profiles"
 cp "$P/Laptop.json" "$T/home/.config/hyprmon/profiles/AtHome.json"

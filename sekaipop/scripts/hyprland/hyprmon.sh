@@ -35,6 +35,29 @@ valid_name() {
     return 0
 }
 
+# `hyprctl -j monitors all` on stdin -> { "<hardware id>": "<connector>" }, ids built as
+# hyprmon builds them (make/model/serial trimmed; twins get /#1, /#2 by connector name).
+current_ids() {
+    jq -c '
+        def t: (. // "" | tostring | gsub("^\\s+|\\s+$"; ""));
+        map({ name, id: ((.make | t) as $mk | (.model | t) as $md | (.serial | t) as $sr
+              | if $mk == "" and $md == "" then "" elif $sr == "" then "\($mk)/\($md)" else "\($mk)/\($md)/\($sr)" end) })
+        | (map(select(.id != "")) | group_by(.id) | map(select(length > 1) | sort_by(.name) | to_entries
+              | map({ key: .value.name, value: "\(.value.id)/#\(.key + 1)" })) | add // [] | from_entries) as $twin
+        | map(.id = ($twin[.name] // .id)) | map(select(.id != "") | { key: .id, value: .name }) | from_entries'
+}
+
+# A profile on stdin, its mirror sources renamed to the connector their screen is on now
+# ($1: current_ids). A source whose screen is not plugged in is left as it is.
+remap_mirrors() {
+    jq -c --argjson now "$1" '
+        (.monitors | map({ key: .name, value: (.hardware_id // "") }) | from_entries) as $hw
+        | .monitors |= map(
+            if .IsMirrored and (.MirrorSource // "") != ""
+            then ($hw[.MirrorSource] // "") as $h | (if $h != "" and $now[$h] then .MirrorSource = $now[$h] else . end)
+            else . end)'
+}
+
 need_jq() {
     command -v jq >/dev/null 2>&1 || { echo "jq is not installed" >&2; exit 1; }
 }
@@ -93,6 +116,25 @@ case "$1" in
         valid_name "$2" || { echo "bad profile name" >&2; exit 2; }
         [ -f "$dir/$2.json" ] || { echo "no profile $2" >&2; exit 1; }
         command -v hyprmon >/dev/null 2>&1 || { echo "hyprmon is not installed" >&2; exit 1; }
+        # hyprmon finds each screen by its hardware id, but sends a mirror's source by the
+        # connector name saved in the profile: once that screen is on another connector
+        # (DP-3 today, DP-7 tomorrow) the mirror points at nothing. When that is the case,
+        # hyprmon is given a copy of the profile with the sources renamed, from a private
+        # folder made for this apply; the profile file itself is left as it is.
+        if command -v jq >/dev/null 2>&1 && command -v hyprctl >/dev/null 2>&1 \
+            && jq -e '[.monitors[]? | select(.IsMirrored and (.MirrorSource // "") != "")] | length > 0' "$dir/$2.json" >/dev/null 2>&1; then
+            now=$(hyprctl -j monitors all 2>/dev/null | current_ids) || now='{}'
+            fixed=$(remap_mirrors "$now" < "$dir/$2.json") || fixed=""
+            if [ -n "$fixed" ] && [ "$fixed" != "$(jq -c . "$dir/$2.json")" ]; then
+                tmpcfg=$(mktemp -d) || exit 1
+                trap 'rm -rf "$tmpcfg"' EXIT
+                mkdir -p "$tmpcfg/profiles" || exit 1
+                printf '%s\n' "$fixed" > "$tmpcfg/profiles/$2.json" || exit 1
+                [ -f "$cfg/settings.json" ] && cp -p "$cfg/settings.json" "$tmpcfg/"
+                hyprmon -cfg "$tmpcfg" -profile "$2" || exit 1
+                exit 0
+            fi
+        fi
         # hyprmon's own status: a failed apply must not read as one that worked
         hm -profile "$2" || exit 1
         ;;
