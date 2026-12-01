@@ -22,8 +22,9 @@ else
 end
 terminal = terminalName or (launch .. " 'foot' 'kitty' 'alacritty' 'wezterm' 'konsole' 'xterm'")
 
--- Apps (the first one installed is launched)
-fileManager = launch .. " 'dolphin' 'nautilus' 'nemo' 'thunar'"
+-- Folders follow the system default (Settings > General > Default apps).
+fileManager = "xdg-open \"$HOME\""
+-- Other app shortcuts (the first one installed is launched).
 browser = launch .. " 'google-chrome-stable' 'zen-browser' 'firefox' 'brave' 'chromium' 'microsoft-edge-stable' 'opera' 'librewolf'"
 codeEditor = launch .. " 'windsurf' 'antigravity' 'code' 'codium' 'cursor' 'zed' 'zeditor' 'kate' 'gnome-text-editor' 'emacs'"
 officeSoftware = launch .. " 'wps' 'onlyoffice-desktopeditors' 'libreoffice'"
