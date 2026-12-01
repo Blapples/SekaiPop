@@ -399,12 +399,6 @@ List the names with `gcalcli list`, then in `GoogleCalendarService.qml` set `gca
 - <b>FREE</b> -Practically yes for your use, but Google doesn't promise it will stay free forever:Either run the `init` command again, or open **Google Auth Platform → Audience** and publish the app to production (it stays "unverified", which is fine for personal use) so the login lasts.
 - Nothing shows and the error mentions a missing command: `gcalcli` isn't on the shell's PATH. Set `gcalcli: "/full/path/to/gcalcli"` in `GoogleCalendarService.qml`.
 
-<h3>Troubleshooting</h3>
-
-Browser doesn't open or the port is busy: run pkill -f gcalcli, which clears stuck gcalcli processes, then run the init command again. 
-ros
-Login stops working after about a week: this is likely because the consent screen is still in "Testing" mode, where Google expires logins quickly. I'm going from memory here, not from the pages I checked. In the consent screen settings, choose Publish app (or "In production"). Google will show an "unverified app" warning once when you sign in, which is fine because it's your own app. Then run init again.
-Nothing shows but no error: run the agenda --tsv command from Step 4 in a terminal. If it prints nothing, gcalcli has no events for that range, or --calendar is filtering them out.
 
 <img src="assets/divider.svg" alt="" width="100%">
 <h2 id="troubleshooting"><img src="assets/tag-troubleshooting.svg" alt="Troubleshooting" height="80"></h2>
