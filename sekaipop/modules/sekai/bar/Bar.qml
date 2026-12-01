@@ -381,9 +381,6 @@ PanelWindow {
     WeatherSource {
         id: weatherSource
     }
-    AqiSource {
-        id: airSource
-    }
     // Whether the battery / resource popup is open. Same pattern as
     // trayOpen above: owned here, the indicator asks to flip it, the
     // popup's own click-away sets it back to false. Opening one closes
@@ -773,7 +770,6 @@ PanelWindow {
             parentWindow: win
             anchorItem: statusBar.weatherToggle
             source: weatherSource
-            aqiSource: airSource
             onCloseRequested: win.weatherPopupOpen = false
         }
     }
