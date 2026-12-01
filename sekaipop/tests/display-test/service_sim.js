@@ -36,7 +36,7 @@ const saved = []
 const Hyprland = { workspaces: { values: [] }, monitors: { values: [] } }
 const sent = []
 const Quickshell = { execDetached: c => sent.push(c) }
-const HyprmonService = { active: "Desk", current: "Desk", profile: n => n === "Desk" ? { name: "Desk", monitors: [{ name: "HDMI-A-1", hardware_id: "Acme/Mon/7", Active: true, VRR: 2, alias: "Big one" }] } : null,
+const HyprmonService = { message: "", active: "Desk", current: "Desk", profile: n => n === "Desk" ? { name: "Desk", monitors: [{ name: "HDMI-A-1", hardware_id: "Acme/Mon/7", Active: true, VRR: 2, alias: "Big one" }] } : null,
     saveProfile: (n, m) => { saved.push([n, m]); return true } }
 const names = ["resetDraft", "item", "edit", "sizeOf", "rects", "settle", "resized", "setOn", "setMain", "setResolution", "setMode", "setScale", "setPosition", "setPlace", "unlinkedNames", "draftSpecs", "liveSpecs", "apply", "keep", "revert", "discard",
     "setTransform", "setVrr", "setBitDepth", "setColorMode", "setSdr", "setMirror", "mirrorSources", "hyprmonMonitors",
@@ -256,6 +256,11 @@ eq([mHdmi.hardware_id, mHdmi.alias, mHdmi.Scale, mHdmi.VRR, mHdmi.ColorMode, mHd
    ["Acme/Mon/7", "Big one", 1.25, 2, "hdr", 10, 0, 0], "monitor saved with its id, alias kept, settings")
 eq(saved[0][1].find(m => m.name === "eDP-1").hardware_id, "LG/Panel", "the laptop by its id")
 // no profile picked: the screens stay, nothing saved
+// a target that is no longer a profile (renamed or deleted meanwhile) is not made again
+root.setScale("HDMI-A-1", "1.5")
+root.apply(); root.saveTarget = "Gone"; root.keep()
+eq(saved.length, 1, "no save into a profile that is not there")
+eq(HyprmonService.message, "Not saved: there is no profile called Gone any more", "and it says so")
 root.setScale("HDMI-A-1", "1")
 root.apply(); root.saveTarget = ""; root.keep()
 root.setScale("HDMI-A-1", "1.25"); root.apply(); root.revert()

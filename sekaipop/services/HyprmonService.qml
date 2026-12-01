@@ -177,6 +177,10 @@ Singleton {
         return true
     }
 
+    // A profile was renamed / deleted from here (DisplayService follows its Keep target).
+    signal profileRenamed(string oldName, string newName)
+    signal profileRemoved(string name)
+
     // After switching to SekaiPop: the screens on now that its saved layout (monitors.lua)
     // does not know. Empty: nothing to ask.
     property var layoutMissing: []
@@ -277,6 +281,7 @@ Singleton {
             if (root.lastApplied === oldName)
                 root.lastApplied = newName
             root.saveState()
+            root.profileRenamed(oldName, newName)
         })
     }
 
@@ -291,6 +296,7 @@ Singleton {
             Object.keys(root.remembered).forEach(k => { if (root.remembered[k] !== name) next[k] = root.remembered[k] })
             root.remembered = next
             root.saveState()
+            root.profileRemoved(name)
         })
     }
 

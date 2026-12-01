@@ -60,6 +60,19 @@ Singleton {
     readonly property bool hyprmon: HyprmonService.on
     property string saveTarget: ""
 
+    // Keep follows a rename of its profile, and forgets one that was deleted.
+    Connections {
+        target: HyprmonService
+        function onProfileRenamed(oldName, newName) {
+            if (root.saveTarget === oldName)
+                root.saveTarget = newName
+        }
+        function onProfileRemoved(name) {
+            if (root.saveTarget === name)
+                root.saveTarget = ""
+        }
+    }
+
     // ===== reading =====
     function refresh() {
         if (!reader.running)
@@ -549,8 +562,12 @@ Singleton {
         root.dirty = false
         HyprmonService.held = false
         if (root.hyprmon) {
-            if (HM.validName(root.saveTarget))
+            // Only into a profile that is there: a name that went away (renamed or deleted
+            // elsewhere) is not made again.
+            if (HM.validName(root.saveTarget) && HyprmonService.profile(root.saveTarget))
                 HyprmonService.saveProfile(root.saveTarget, root.hyprmonMonitors(root.saveTarget))
+            else if (root.saveTarget !== "")
+                HyprmonService.message = "Not saved: there is no profile called " + root.saveTarget + " any more"
         } else {
             runner.exec(["sh", root.script, "save"].concat(root.draftSpecs()))
         }
