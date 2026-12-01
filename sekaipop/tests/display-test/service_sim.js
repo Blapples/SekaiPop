@@ -223,8 +223,12 @@ eq(root.item("HDMI-A-1").sdrSaturation, 0.9, "SDR saturation")
 
 // mirroring
 eq(root.mirrorSources("eDP-1"), ["HDMI-A-1"], "what the laptop may mirror")
+root.setMain("eDP-1")
 eq(root.setMirror("eDP-1", "HDMI-A-1"), true, "laptop mirrors the monitor")
 eq(root.rects().map(r => r.name), ["HDMI-A-1"], "a mirror takes no room in the layout")
+eq(root.mainName, "HDMI-A-1", "the main screen moves off a screen that starts mirroring")
+root.setMain("eDP-1")
+eq(root.mainName, "HDMI-A-1", "a mirroring screen can't be made main")
 eq(root.draftSpecs()[0].split("|").slice(-1)[0], "mirror=HDMI-A-1", "a mirror says only that")
 eq(root.setMirror("HDMI-A-1", "eDP-1"), false, "a circle is refused")
 eq(root.mirrorSources("HDMI-A-1"), [], "and not offered")

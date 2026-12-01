@@ -49,7 +49,9 @@ Singleton {
 
     readonly property var scales: DM.SCALES
     readonly property int enabledCount: root.draft.filter(d => d.on).length
-    readonly property var enabledNames: root.draft.filter(d => d.on).map(d => d.name)
+    // The screens that can be the main one: on, and showing their own picture (a mirror
+    // takes no room in the layout, so nothing could be placed next to it).
+    readonly property var enabledNames: root.draft.filter(d => d.on && !d.mirror).map(d => d.name)
 
     readonly property string script: Directories.script("hyprland/displays.sh")
 
@@ -165,7 +167,7 @@ Singleton {
     // While the card is on screen something keeps it fresh (see SettingsPageHyprland).
     function resetDraft() {
         const L = root.live
-        const main = L.find(m => m.on && m.x === 0 && m.y === 0) || L.find(m => m.on)
+        const main = L.find(m => m.on && !m.mirror && m.x === 0 && m.y === 0) || L.find(m => m.on && !m.mirror)
         const msz = main ? DM.logicalSize(main.w, main.h, main.scale, main.transform) : { w: 0, h: 0 }
         // An off screen has no place yet: it goes to the right of the screens that are on.
         let edge = 0
@@ -292,7 +294,7 @@ Singleton {
             })
         }
         if (!on && root.mainName === name) {
-            const other = root.draft.find(x => x.on && x.name !== name)
+            const other = root.draft.find(x => x.on && !x.mirror && x.name !== name)
             root.mainName = other ? other.name : ""
         } else if (on && root.mainName === "") {
             root.mainName = name
@@ -301,7 +303,8 @@ Singleton {
     }
 
     function setMain(name) {
-        if (root.mainName === name)
+        const d = root.item(name)
+        if (root.mainName === name || !d || !d.on || d.mirror)
             return
         root.mainName = name
         root.dirty = true
