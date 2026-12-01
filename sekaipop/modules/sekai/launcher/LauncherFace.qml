@@ -166,6 +166,7 @@ Item {
 
     // Back to how it opens: all apps, nothing typed, nothing picked.
     function reset() {
+        drawerWheel.cancel()
         input.text = ""
         keyNav = false
         drawerGrid.currentIndex = -1
@@ -266,6 +267,7 @@ Item {
 
     // New text: the pick starts on the first match.
     onQueryChanged: {
+        drawerWheel.cancel()
         face.keyNav = false
         drawerGrid.currentIndex = face.searching ? 0 : -1
         drawerGrid.positionViewAtBeginning()
@@ -566,15 +568,18 @@ Item {
         // Behind a card (or fading behind one) it takes no clicks.
         enabled: extrasLayer.cardK < 0.5
 
-             WheelScroll {
+        WheelScroll {
             id: drawerWheel
 
             scroller: drawerGrid
-            step: 60
-            pixelFactor: 6.5
-            smooth: true
-        }
 
+            step: Math.round(drawerGrid.cellHeight)   // one row of icons per notch
+            pixelFactor: 6
+
+            smooth: true
+            touchpadFlick: false
+            flickDuration: 1080
+        }
         GridView {
             id: drawerGrid
 
