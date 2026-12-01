@@ -40,10 +40,10 @@ const HyprmonService = { message: "", active: "Desk", current: "Desk", profile: 
     saveProfile: (n, m) => { saved.push([n, m]); return true } }
 const names = ["resetDraft", "item", "edit", "sizeOf", "rects", "settle", "resized", "setOn", "setMain", "setResolution", "setMode", "setScale", "setPosition", "setPlace", "unlinkedNames", "draftSpecs", "liveSpecs", "apply", "keep", "revert", "discard",
     "setTransform", "setVrr", "setBitDepth", "setColorMode", "setSdr", "setMirror", "mirrorSources", "hyprmonMonitors",
-    "workspacesOn", "park", "unpark", "vrrPolicy"]
+    "workspacesOn", "park", "unpark", "vrrPolicy", "readFinished"]
 const body = names.map(grab).join("\n")
 // the methods are written as "name(args) {...}", so an object literal takes them as they are
-root.parked = {}
+root.parked = {}; root.applyGen = 0; root.readGen = 0
 const methods = new Function("root", "DM", "HM", "HyprmonService", "Hyprland", "Quickshell", "runner", "countdown", "readAgain",
     "return {\n" + names.map(n => grab(n)).join(",\n") + "\n}")(root, DM, HM, HyprmonService, Hyprland, Quickshell, runner, countdown, readAgain)
 Object.assign(root, methods)
@@ -303,6 +303,28 @@ eq(root.draftSpecs(), ["S|on|1920x1080@60.00|992|0|1.00", "W|on|1920x1080@60.00|
 root.setMirror("S", "W")
 eq(root.draftSpecs().find(x => x.startsWith("W|")), "W|on|1920x1080@60.00|0|1080|1.00", "S mirrors: W does not move")
 root.revert(); root.confirming = false
+
+// a read started before Apply and finishing after it sees B as it was (own screen): it must
+// not take B as back and drop its note
+root.live = [
+    { name: "A", desc: "", on: true, w: 1920, h: 1080, hz: 60, x: 0, y: 0, scale: 1, transform: 0, modes: modesHdmi, mirror: "" },
+    { name: "B", desc: "", on: true, w: 1920, h: 1080, hz: 60, x: 1920, y: 0, scale: 1, transform: 0, modes: modesHdmi, mirror: "" }
+]
+Hyprland.workspaces.values = [ws(1, "A"), ws(2, "B")]
+root.dirty = false; root.confirming = false; root.parked = {}
+root.resetDraft()
+const genBefore = root.applyGen          // the read starts here...
+root.setMirror("B", "A"); root.apply()   // ...Apply happens while it runs...
+sent.length = 0
+root.readFinished(genBefore)             // ...and it finishes after
+eq([sent.length, Object.keys(root.parked)], [0, ["B"]], "a read from before Apply leaves the note alone")
+root.live[1].mirror = "A"
+root.readFinished(root.applyGen)
+eq(Object.keys(root.parked), ["B"], "a read after Apply, B mirroring: still noted")
+root.revert(); root.live[1].mirror = ""
+root.readFinished(root.applyGen)
+eq(sent.map(c => c[2]), ['hl.dsp.workspace.move({ workspace = 2, monitor = "B" })'], "after Go back a current read brings the workspace back")
+root.confirming = false
 
 // a screen unplugged while parked: forgotten, nothing moved
 root.parked = { C: { ids: [5], active: 5 } }; sent.length = 0; root.unpark()

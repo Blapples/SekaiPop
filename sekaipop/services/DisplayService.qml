@@ -75,8 +75,24 @@ Singleton {
 
     // ===== reading =====
     function refresh() {
-        if (!reader.running)
-            reader.running = true
+        if (reader.running)
+            return
+        root.readGen = root.applyGen
+        reader.running = true
+    }
+
+    // Each Apply starts a new generation; a read remembers the one it started in. A read
+    // started before an Apply sees the screens as they were, so it must not decide that a
+    // screen parked by that Apply is back (it would move its workspaces off the record).
+    property int applyGen: 0
+    property int readGen: 0
+
+    function readFinished(gen) {
+        // Never replace what you are in the middle of changing.
+        if (!root.dirty && !root.confirming)
+            root.resetDraft()
+        if (gen === root.applyGen)
+            root.unpark()
     }
 
     Process {
@@ -113,10 +129,7 @@ Singleton {
                     vrr: m.vrr === true ? 1 : 0,
                     mirror: m.mirrorOf && m.mirrorOf !== "none" ? String(m.mirrorOf) : ""
                 }))
-                // Never replace what you are in the middle of changing.
-                if (!root.dirty && !root.confirming)
-                    root.resetDraft()
-                root.unpark()
+                root.readFinished(root.readGen)
             }
         }
     }
@@ -542,6 +555,7 @@ Singleton {
         if (!root.dirty || root.confirming)
             return
         root.previous = root.liveSpecs()
+        root.applyGen += 1
         root.park()
         HyprmonService.held = true
         runner.exec(["sh", root.script, "apply"].concat(root.draftSpecs()))
