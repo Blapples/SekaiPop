@@ -68,12 +68,13 @@ case "$1" in
         names=$(cd "$dir" 2>/dev/null && ls -1 -- *.json 2>/dev/null | sed 's/\.json$//')
         ord=$(current_order)
         # profiles named in the order first, in that order, then the rest by name
-        printf '%s\n' "$names" | jq -R -s -c --argjson ord "$ord" '
+        # kept in a variable: no temporary file to guess or follow
+        ordered=$(printf '%s\n' "$names" | jq -R -s -c --argjson ord "$ord" '
             (split("\n") | map(select(length > 0))) as $all
-            | ($ord | map(select(. as $n | $all | index($n)))) + ($all - $ord | sort)' > "${TMPDIR:-/tmp}/hyprmon-names.$$"
+            | ($ord | map(select(. as $n | $all | index($n)))) + ($all - $ord | sort)')
         first=1
         printf '['
-        for n in $(jq -r '.[] | @base64' "${TMPDIR:-/tmp}/hyprmon-names.$$"); do
+        for n in $(printf '%s' "$ordered" | jq -r '.[] | @base64'); do
             name=$(printf '%s' "$n" | base64 -d)
             f="$dir/$name.json"
             jq -e . "$f" >/dev/null 2>&1 || continue
@@ -82,7 +83,6 @@ case "$1" in
             jq -c --arg n "$name" '{ name: $n, monitors: (.monitors // []), created_at, updated_at }' "$f"
         done
         printf ']\n'
-        rm -f "${TMPDIR:-/tmp}/hyprmon-names.$$"
         ;;
     active)
         command -v hyprmon >/dev/null 2>&1 || exit 1
