@@ -100,6 +100,19 @@ case "$1" in
     apply)
         shift
         command -v hyprctl >/dev/null 2>&1 || exit 1
+        # Check every spec before the first one is sent: a bad one further down must not
+        # leave the screens before it changed.
+        for spec in "$@"; do
+            IFS='|' read -r name state mode x y scale more <<EOF2
+$spec
+EOF2
+            case "$state" in
+                on) valid_on "$name" "$mode" "$x" "$y" "$scale" && extra_fields "$more" >/dev/null \
+                        || { echo "bad spec: $spec" >&2; exit 2; } ;;
+                off) valid_name "$name" || { echo "bad spec: $spec" >&2; exit 2; } ;;
+                *) echo "bad spec: $spec" >&2; exit 2 ;;
+            esac
+        done
         # Screens that come on first, then the ones that go off: never none.
         for pass in on off; do
             for spec in "$@"; do

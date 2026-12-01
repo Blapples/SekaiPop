@@ -60,6 +60,13 @@ try {
         assert.strictEqual(r.status, 2, "accepted a bad extra: " + extra)
         assert.ok(!fs.existsSync(log), "ran hyprctl for a bad extra: " + extra)
     }
+    // a good spec before a bad one: nothing runs at all (not the good one either)
+    for (const tail of ["DP-2|on|preferred|0|0|1|transform=8", "DP-2|sideways"]) {
+        fs.rmSync(log, { force: true })
+        const r = spawnSync("sh", [script, "apply", "DP-1|on|1920x1080@60.00|0|0|1", tail], { env: Object.assign({}, process.env, { PATH: bin + ":" + process.env.PATH }), encoding: "utf8" })
+        assert.strictEqual(r.status, 2, "accepted: " + tail)
+        assert.ok(!fs.existsSync(log), "the good screen before a bad one was changed: " + tail)
+    }
 } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
 }
