@@ -548,11 +548,16 @@ Item {
         results = out
     }
 
-    onResultsChanged: selected = 0
+    onResultsChanged: {
+        resultsWheel.cancel()
+        selected = 0
+        resultsFlick.contentY = 0
+    }
 
     function stepResult(d) {
         if (results.length === 0)
             return
+                resultsWheel.cancel()
         selected = Math.max(0, Math.min(results.length - 1, selected + d))
         const top = 18 + selected * 82
         if (top < resultsFlick.contentY)
@@ -722,8 +727,19 @@ Item {
             font.pixelSize: 20
             font.weight: Font.DemiBold
         }
+        WheelScroll {
+            id: resultsWheel
 
-        WheelScroll { scroller: resultsFlick }
+            scroller: resultsFlick
+
+            step: 164                // two result rows per notch (68 + 14 spacing = 82 each)
+            pixelFactor: 6
+
+            smooth: true
+            touchpadFlick: true
+            flickDuration: 420
+        }
+
         Flickable {
             id: resultsFlick
             anchors.fill: parent
@@ -793,7 +809,10 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onEntered: face.selected = row.index
+                            onEntered: {
+                                if (!resultsWheel.gliding && !resultsFlick.moving)
+                                    face.selected = row.index
+                            }
                             onClicked: face.openResult(row.modelData)
                         }
                     }
