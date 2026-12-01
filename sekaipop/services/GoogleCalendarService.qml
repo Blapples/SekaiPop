@@ -10,8 +10,9 @@ import "../modules/sekai/bar/CalendarMath.js" as CM
 // Google Calendar through gcalcli, shared by every calendar widget (the desktop card,
 // and the bar popup if you point it here too), so there is ONE fetch and ONE copy.
 //
-// One-time setup in a terminal: install gcalcli and run `gcalcli list` once; it opens
-// a browser to sign in to Google and remembers the login.
+// One-time setup in a terminal: install gcalcli, make your own free Google Cloud OAuth client
+// (Desktop app) and run `gcalcli --client-id=<id>.apps.googleusercontent.com init` once; it opens
+// a browser to sign in and gcalcli remembers the login. Steps are in the README under "Calendar".
 Singleton {
     id: root
 
