@@ -14,13 +14,34 @@ import Quickshell
 //   AqiService.aqi / .level.status / .level.color / .dominantInfo / .pollutants ...
 //   AqiService.refresh()   AqiService.refreshIfStale()
 //
-// The place: Aurangabad unless something sets latitude / longitude.
+// The place: Settings -> General -> Weather -> Air quality location (latitude / longitude,
+// keys aqi.latitude / aqi.longitude in SettingsService). A value that is empty, not a
+// number or out of range falls back to Aurangabad and `placeInvalid` turns true so the
+// settings page can say so.
+//
+// This is the ONLY air-quality implementation: the bar popup (WeatherPopup.qml ->
+// AqiPanel.qml) and the desktop weather card (WeatherCardWidget.qml) both read it.
 Singleton {
     id: root
 
-    // Aurangabad by default: bind these to the same place the weather uses.
-    property real latitude: 19.8762
-    property real longitude: 75.3433
+    // ---- the place (Settings) ----
+    readonly property real fallbackLatitude: 19.8762     // Aurangabad
+    readonly property real fallbackLongitude: 75.3433
+
+    // Typed in Settings as text (so a text field can hold it), parsed here.
+    readonly property real rawLatitude: parseFloat(String(SettingsService.get("aqi.latitude")).trim().replace(",", "."))
+    readonly property real rawLongitude: parseFloat(String(SettingsService.get("aqi.longitude")).trim().replace(",", "."))
+    readonly property bool latitudeValid: isFinite(root.rawLatitude) && root.rawLatitude >= -90 && root.rawLatitude <= 90
+    readonly property bool longitudeValid: isFinite(root.rawLongitude) && root.rawLongitude >= -180 && root.rawLongitude <= 180
+    readonly property bool placeInvalid: !root.latitudeValid || !root.longitudeValid
+
+    readonly property real latitude: root.latitudeValid ? root.rawLatitude : root.fallbackLatitude
+    readonly property real longitude: root.longitudeValid ? root.rawLongitude : root.fallbackLongitude
+
+    // "19.88°N, 75.34°E": what AqiPanel shows under the numeral.
+    readonly property string placeLabel: Math.abs(root.latitude).toFixed(2) + "\u00b0" + (root.latitude >= 0 ? "N" : "S")
+                                         + ", " + Math.abs(root.longitude).toFixed(2) + "\u00b0" + (root.longitude >= 0 ? "E" : "W")
+
     property int refreshMinutes: 30
     // How many views are showing air quality right now (see AqiDemand.qml).
     property int watchers: 0
@@ -95,19 +116,39 @@ Singleton {
         return null
     }
 
-    function refresh() {
-        if (root.loading)
+    // Each request carries a number; only the newest one may write the result, so a
+    // change of place while a request is in flight is never answered by the old place.
+    property int seq: 0
+    property var inflight: null
+
+    function refresh(force) {
+        if (root.loading && force !== true)
             return
+        if (root.inflight) {
+            const old = root.inflight
+            root.inflight = null
+            root.seq++
+            old.abort()
+        }
         root.loading = true
+        const id = ++root.seq
         const q = root.keys.concat(root.keys.map(k => "us_aqi_" + k)).concat(["us_aqi"]).join(",")
         const url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + root.latitude
                   + "&longitude=" + root.longitude + "&current=" + q + "&timezone=auto"
         const xhr = new XMLHttpRequest()
         xhr.timeout = 15000
-        xhr.ontimeout = function () { root.loading = false; root.error = "Timed out" }
-        xhr.onreadystatechange = function () {
-            if (xhr.readyState !== XMLHttpRequest.DONE)
+        root.inflight = xhr
+        xhr.ontimeout = function () {
+            if (id !== root.seq)
                 return
+            root.inflight = null
+            root.loading = false
+            root.error = "Timed out"
+        }
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE || id !== root.seq)
+                return
+            root.inflight = null
             root.loading = false
             if (xhr.status !== 200) {
                 if (xhr.status !== 0 || root.error === "")
@@ -155,6 +196,26 @@ Singleton {
         onTriggered: root.refresh()
     }
 
-    onLatitudeChanged: if (root.ready && root.watchers > 0) root.refresh()
-    onLongitudeChanged: if (root.ready && root.watchers > 0) root.refresh()
+    // A new place: forget the old reading (it is for somewhere else) and look again.
+    // Latitude and longitude usually change one after the other, so look once, a moment
+    // later, with both.
+    function placeChanged() {
+        root.ready = false
+        root.aqi = 0
+        root.dominant = ""
+        root.pollutants = []
+        root.lastFetch = 0
+        root.error = ""
+        if (root.watchers > 0)
+            placeDebounce.restart()
+    }
+
+    Timer {
+        id: placeDebounce
+        interval: 400
+        onTriggered: root.refresh(true)
+    }
+
+    onLatitudeChanged: root.placeChanged()
+    onLongitudeChanged: root.placeChanged()
 }
