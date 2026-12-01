@@ -174,11 +174,9 @@ Singleton {
                 edge = Math.max(edge, m.x + DM.logicalSize(m.w, m.h, m.scale, m.transform).w)
         })
         // Hyprland only says whether VRR is on; the profile in use says "fullscreen only".
-        const prof = root.hyprmon ? HyprmonService.profile(HyprmonService.current) : null
-        const ids = HM.hardwareIds(L)
+        const vrrOf = root.vrrPolicy()
         const next = L.map(m => {
             const sz = DM.logicalSize(m.w, m.h, m.scale, m.transform)
-            const pm = prof ? HM.findMonitor(prof, ids[m.name], m.name) : null
             return {
                 name: m.name,
                 desc: m.desc,
@@ -197,7 +195,7 @@ Singleton {
                 cm: m.cm || "srgb",
                 sdrBrightness: m.sdrBrightness || 1,
                 sdrSaturation: m.sdrSaturation || 1,
-                vrr: m.vrr && pm && pm.VRR === 2 ? 2 : (m.vrr | 0),
+                vrr: vrrOf(m),
                 mirror: m.mirror || ""
             }
         })
@@ -484,10 +482,23 @@ Singleton {
 
     // The screens as they are now, to go back to.
     function liveSpecs() {
+        const vrrOf = root.vrrPolicy()
         return root.live.map(m => {
             const s = DM.spec(m.name, m.on, DM.matchMode(m.modes, m.w, m.h, m.hz), m.on ? m.x : undefined, m.on ? m.y : undefined, m.scale)
-            return root.hyprmon && m.on ? s + "|" + HM.extras(m, true).join(",") : s
+            return root.hyprmon && m.on ? s + "|" + HM.extras(Object.assign({}, m, { vrr: vrrOf(m) }), true).join(",") : s
         })
+    }
+
+    // Hyprland only says whether VRR is on now (true / false); the profile in use says
+    // whether that is "on" (1) or "fullscreen only" (2). Returns screen -> 0 / 1 / 2, for
+    // the draft and for the snapshot Go back restores (so it does not turn 2 into 1).
+    function vrrPolicy() {
+        const prof = root.hyprmon ? HyprmonService.profile(HyprmonService.current) : null
+        const ids = HM.hardwareIds(root.live)
+        return m => {
+            const pm = prof ? HM.findMonitor(prof, ids[m.name], m.name) : null
+            return m.vrr && pm && pm.VRR === 2 ? 2 : (m.vrr | 0)
+        }
     }
 
     // The draft in hyprmon's profile shape (HM.toProfileMonitor), positions shifted so

@@ -40,7 +40,7 @@ const HyprmonService = { active: "Desk", current: "Desk", profile: n => n === "D
     saveProfile: (n, m) => { saved.push([n, m]); return true } }
 const names = ["resetDraft", "item", "edit", "sizeOf", "rects", "settle", "resized", "setOn", "setMain", "setResolution", "setMode", "setScale", "setPosition", "setPlace", "unlinkedNames", "draftSpecs", "liveSpecs", "apply", "keep", "revert", "discard",
     "setTransform", "setVrr", "setBitDepth", "setColorMode", "setSdr", "setMirror", "mirrorSources", "hyprmonMonitors",
-    "workspacesOn", "park", "unpark"]
+    "workspacesOn", "park", "unpark", "vrrPolicy"]
 const body = names.map(grab).join("\n")
 // the methods are written as "name(args) {...}", so an object literal takes them as they are
 root.parked = {}
@@ -208,8 +208,8 @@ eq(root.item("HDMI-A-1").cm, "hdr", "colour mode carried into the draft")
 eq(root.draftSpecs(), ["eDP-1|on|1920x1080@60.00|1920|0|1.00|mirror=none,transform=0,vrr=0,bitdepth=8,cm=srgb",
                        "HDMI-A-1|on|1920x1080@144.00|0|0|1.00|mirror=none,transform=0,vrr=2,bitdepth=10,cm=hdr,sdrbrightness=1.20,sdrsaturation=1.00"],
    "hyprmon specs carry every setting, defaults too")
-eq(root.liveSpecs()[1], "HDMI-A-1|on|1920x1080@144.00|0|0|1.00|mirror=none,transform=0,vrr=1,bitdepth=10,cm=hdr,sdrbrightness=1.20,sdrsaturation=1.00",
-   "live specs too: going back says transform=0, so a rotation is undone")
+eq(root.liveSpecs()[1], "HDMI-A-1|on|1920x1080@144.00|0|0|1.00|mirror=none,transform=0,vrr=2,bitdepth=10,cm=hdr,sdrbrightness=1.20,sdrsaturation=1.00",
+   "live specs too: going back says transform=0 (a rotation is undone) and keeps VRR fullscreen-only (2), not on (1)")
 
 root.setTransform("eDP-1", 1)
 eq(root.draftSpecs()[0], "eDP-1|on|1920x1080@60.00|1920|0|1.00|mirror=none,transform=1,vrr=0,bitdepth=8,cm=srgb", "rotated")
