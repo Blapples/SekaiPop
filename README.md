@@ -330,9 +330,14 @@ Volume and brightness keys go through the shell's on-screen display.
 <img src="assets/divider.svg" alt="" width="100%">
 <h2 id="Config calendar"><img src="assets/tag-google-calendar-weather.svg" alt="Troubleshooting" height="90"></h2>
 <h3>Weather AQI</h3>
-Simply check online Latitude and Longitude of your location .
-add it to (~/.config/quickshell/sekaipop/modules/sekai/bar/AqiSource.qml) and (~/.config/quickshell/sekaipop/service/AqiService.qml) .
+Air quality is read for a latitude and longitude that you set in Settings. 
 
+1.Simply check online Latitude and Longitude of your location .
+
+2.Open <b>Settings > General > Weather</b> and fill in <b>Air quality latitude and Air quality longitude</b>.
+
+The bar's weather popup (Air quality tab) and the desktop weather card both use the same reading, so you only set it once.
+The same keys can be set from a script: `qs -c sekaipop ipc call options set aqi.latitude 19.8762` (and `aqi.longitude`).
 
 <h3>Calendar</h3>
 Step 1: Install gcalcli
