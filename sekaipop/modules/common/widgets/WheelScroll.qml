@@ -27,9 +27,10 @@ import qs.modules.common
 Item {
     id: root
 
+ 
     property Flickable scroller: null
     property int step: Theme.wheelStep
-    property real pixelFactor: 2
+    property real pixelFactor: 1
     property int orientation: Qt.Vertical
 
     // Mouse notches glide to their target instead of jumping.
@@ -39,13 +40,13 @@ Item {
     // Touchpad momentum.
     property bool touchpadFlick: false
     // Longest / shortest momentum glide, in ms.
-    property int flickDuration: 820
+    property int flickDuration: 420
     property int flickMinDuration: 200
     // Glide distance = release velocity (px/ms) * flickReach, capped at flickMaxDistance.
     property real flickReach: 380
-    property real flickMaxDistance: 600
+    property real flickMaxDistance: 1200
     // Below this release velocity (px/ms) there is no momentum.
-    property real flickMinVelocity: 0.1
+    property real flickMinVelocity: 0.2
     // 0..1; higher follows the newest events more closely, lower is steadier.
     property real velocitySmoothing: 0.35
     // Silence (ms) after which the next pixel event starts a new gesture.
