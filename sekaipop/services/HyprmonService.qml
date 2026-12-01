@@ -372,10 +372,23 @@ Singleton {
                 return
             if (String(event.data).indexOf("FALLBACK") >= 0 || String(event.data).indexOf("HEADLESS") >= 0)
                 return
-            if (Date.now() < root.quietUntil)
+            // During the quiet time after one of our own applies, look once it is over
+            // rather than dropping the event: a real unplug may be among them. Since only a
+            // choice marks the screens as handled (topologyStep), our own reload's events
+            // then find the same screens and do nothing.
+            const left = root.quietUntil - Date.now()
+            if (left > 0) {
+                afterQuiet.interval = left + settle.interval
+                afterQuiet.restart()
                 return
+            }
             settle.restart()
         }
+    }
+
+    Timer {
+        id: afterQuiet
+        onTriggered: root.checkSoon(root.autoSwitch ? "choose" : "guard")
     }
 
     Timer {
