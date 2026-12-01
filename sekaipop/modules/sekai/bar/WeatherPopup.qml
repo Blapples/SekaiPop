@@ -32,8 +32,8 @@ import qs.modules.common.widgets
 //                  the details.
 //   Tabs           a switch at the very top picks what the card shows: Weather
 //                  (everything above) or Air quality (AqiPanel.qml, fed by
-//                  `aqiSource`, an AqiSource). Without an aqiSource there is no
-//                  switch and the card is the weather card alone.
+//                  `aqiSource`, which is AqiService unless a caller passes its own
+//                  object of the same shape).
 //   Nothing runs on its own: the pop-ins play when the card opens or the view
 //   changes, the rest answers the pointer. (The refresh arrow spins while it
 //   loads.)
@@ -41,7 +41,7 @@ SekaiPopup {
     id: root
 
     property var source: null          // WeatherSource
-    property var aqiSource: null       // AqiSource (optional: adds the Air quality tab)
+    property var aqiSource: AqiService // the one air-quality reading (services/AqiService.qml)
 
     // What the card shows: "weather" or "air". Set it from outside to open on a tab
     // (the AQI pill in the bar can do `popup.tab = "air"`).
@@ -64,6 +64,9 @@ SekaiPopup {
 
     contentWidth: root.innerW + 2 * root.pad
     contentHeight: stack.implicitHeight + 2 * root.pad - 2
+
+    // Counts this card in AqiService (which only polls while somebody is looking).
+    AqiDemand { active: root.open && root.airTab }
 
     onOpenChanged: {
         if (open && root.source)
@@ -1150,7 +1153,9 @@ SekaiPopup {
             id: airView
             visible: root.airTab
             source: root.aqiSource
-            placeText: root.source ? root.source.areaText : ""
+            // The place air quality is read for (Settings -> Weather -> Air quality); it can
+            // differ from the weather's, so the panel shows its own coordinates.
+            placeText: root.aqiSource ? root.aqiSource.placeLabel : ""
             active: root.open && root.airTab
             reveal: root.reveal
         }
