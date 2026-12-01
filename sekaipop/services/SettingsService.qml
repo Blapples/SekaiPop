@@ -159,8 +159,8 @@ Singleton {
         "weather.view": "days",         // the popup's second row: days | hourly
         // Air quality (services/AqiService.qml): where to read it. Text, so a text field can hold it.
         // Plain degrees: latitude -90..90 (north +), longitude -180..180 (east +).
-        "aqi.latitude": "19.8762",      // default: Aurangabad
-        "aqi.longitude": "75.3433",
+        "aqi.latitude": "40.71",      // default: new york
+        "aqi.longitude": "74.01",
         // Stars stuck on days in the calendar popup: "2026-10-09:2,..." (date : attribute colour 1-5).
         "calendar.marks": "",
         // ===== Desktop =====
