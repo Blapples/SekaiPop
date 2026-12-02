@@ -67,6 +67,7 @@ Item {
         "hyprland": "grid_view", "aqua": "desktop_mac", "typography & fonts": "font_download",
         "window manager": "select_window", "tiling & yabai": "grid_view", "macos desktop": "desktop_windows",
         "display & color profiles": "palette", "color profiles": "palette",
+        "app icons": "apps",
         "menu bar & tray": "view_agenda",
         "this shell": "info", "update": "system_update_alt",
         "what's new": "campaign", "credits": "favorite"

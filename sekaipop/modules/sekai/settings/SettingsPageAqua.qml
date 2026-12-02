@@ -10,6 +10,41 @@ import qs.modules.sekai.quickPanel
 SettingsPage {
     id: page
 
+    readonly property string appIconStyle: SettingsService.get("appearance.appIconStyle") || "system"
+    readonly property string appIconAppearance: SettingsService.get("appearance.appIconAppearance") || "auto"
+    readonly property string appIconTintSource: SettingsService.get("appearance.appIconTintSource") || "theme"
+    readonly property string appIconTintColor: SettingsService.get("appearance.appIconTintColor") || ""
+    readonly property string appIconPreviewApp: Cocoa.AppIcons.exists("Safari") ? "Safari" : "Finder"
+    readonly property bool appIconToneRelevant: page.appIconStyle === "clear"
+        || page.appIconStyle === "tinted"
+        || (page.appIconStyle === "system" && (Cocoa.AppIcons.systemMode === "clear" || Cocoa.AppIcons.systemMode === "tinted"))
+    readonly property string appIconPreviewTone: page.appIconAppearance === "auto"
+        ? (ThemeService.dark ? "dark" : "light")
+        : page.appIconAppearance
+    readonly property color appIconResolvedTint: {
+        if (page.appIconTintSource === "system")
+            return Cocoa.AppIcons.systemTintColor
+        if (page.appIconTintSource === "matugen")
+            return ThemeService.matugenPalette ? Qt.color(ThemeService.matugenPalette.A) : Theme.accentCyan
+        if (page.appIconTintSource === "custom" && /^#[0-9a-fA-F]{6}$/.test(page.appIconTintColor))
+            return Qt.color(page.appIconTintColor)
+        return Theme.accentCyan
+    }
+
+    Process {
+        id: iconTintPicker
+        command: ["/usr/bin/swift", Directories.script("macos/colorpicker.swift")]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const hex = text.trim()
+                if (/^#[0-9a-fA-F]{6}$/.test(hex)) {
+                    SettingsService.set("appearance.appIconTintSource", "custom")
+                    SettingsService.set("appearance.appIconTintColor", hex)
+                }
+            }
+        }
+    }
+
     SectionCard {
         title: "Typography & fonts"
 
@@ -125,6 +160,177 @@ SettingsPage {
             label: "macOS Display settings"
             detail: "Open system Displays & Color Profiles settings"
             onActivated: Quickshell.execDetached(["open", "x-apple.systempreferences:com.apple.Displays-Settings.extension"])
+        }
+    }
+
+    SectionCard {
+        title: "App icons"
+
+        Text {
+            width: page.fullWidth
+            text: Cocoa.AppIcons.supported
+                ? "Render Dock, Launcher, Overview, and notification app icons in macOS 26+ Default, Dark, Clear glass, or Tinted styles (synced with macOS, your shell theme, or Matugen wallpaper colours)."
+                : "Custom app icon appearance styles (Default, Dark, Clear, Tinted) require macOS 26 or later."
+            color: Theme.pInkSub
+            font.family: Theme.fontFamily
+            font.pixelSize: 15
+            wrapMode: Text.WordWrap
+        }
+
+        Row {
+            visible: Cocoa.AppIcons.supported
+            width: page.fullWidth
+            spacing: 12
+
+            Repeater {
+                model: [
+                    { id: "default", label: "Default" },
+                    { id: "dark", label: "Dark" },
+                    { id: "clear", label: "Clear" },
+                    { id: "tinted", label: "Tinted" }
+                ]
+
+                delegate: Item {
+                    id: previewTile
+                    required property var modelData
+                    readonly property bool selected: page.appIconStyle === modelData.id
+                        || (page.appIconStyle === "system" && Cocoa.AppIcons.effectiveMode === modelData.id)
+
+                    width: Math.floor((page.fullWidth - 36) / 4)
+                    height: 92
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 16
+                        color: previewTile.selected
+                            ? Qt.rgba(Theme.accentCyan.r, Theme.accentCyan.g, Theme.accentCyan.b, 0.22)
+                            : (previewArea.containsMouse ? Theme.pSurfaceHover : Theme.pSurface)
+                        border.width: previewTile.selected ? 2.5 : 1.5
+                        border.color: previewTile.selected ? Theme.accentCyan : Theme.pLine
+                        antialiasing: true
+                    }
+
+                    Image {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 10
+                        width: 48
+                        height: 48
+                        asynchronous: true
+                        smooth: true
+                        mipmap: true
+                        fillMode: Image.PreserveAspectFit
+                        sourceSize: Qt.size(96, 96)
+                        source: Cocoa.AppIcons.supported
+                            ? Cocoa.AppIcons.urlFor(
+                                page.appIconPreviewApp,
+                                previewTile.modelData.id,
+                                previewTile.modelData.id === "dark" ? "dark"
+                                    : (previewTile.modelData.id === "default" ? "light" : page.appIconPreviewTone),
+                                page.appIconResolvedTint
+                            )
+                            : ""
+                    }
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 64
+                        text: previewTile.modelData.label
+                        color: Theme.pInk
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 13
+                        font.weight: previewTile.selected ? Font.ExtraBold : Font.DemiBold
+                    }
+
+                    MouseArea {
+                        id: previewArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: SettingsService.set("appearance.appIconStyle", previewTile.modelData.id)
+                    }
+                }
+            }
+        }
+
+        SettingChoice {
+            visible: Cocoa.AppIcons.supported
+            label: "Icon style"
+            sublabel: page.appIconStyle === "system"
+                ? "Following macOS (" + Cocoa.AppIcons.systemMode + ")"
+                : "Active: " + Cocoa.AppIcons.effectiveMode
+            current: page.appIconStyle
+            options: [
+                { id: "system", label: "System", icon: "desktop_windows" },
+                { id: "default", label: "Default", icon: "apps" },
+                { id: "dark", label: "Dark", icon: "dark_mode" },
+                { id: "clear", label: "Clear", icon: "blur_on" },
+                { id: "tinted", label: "Tinted", icon: "palette" }
+            ]
+            onPicked: id => SettingsService.set("appearance.appIconStyle", id)
+        }
+
+        SettingChoice {
+            visible: Cocoa.AppIcons.supported && page.appIconToneRelevant
+            label: "Glass tone"
+            sublabel: "Light or dark glass for Clear & Tinted icons"
+            current: page.appIconAppearance
+            options: [
+                { id: "auto", label: page.appIconStyle === "system" ? "Auto (macOS)" : "Auto (Theme)", icon: "auto_awesome" },
+                { id: "light", label: "Light", icon: "light_mode" },
+                { id: "dark", label: "Dark", icon: "dark_mode" }
+            ]
+            onPicked: id => SettingsService.set("appearance.appIconAppearance", id)
+        }
+
+        SettingChoice {
+            visible: Cocoa.AppIcons.supported && page.appIconStyle === "tinted"
+            label: "Tint color"
+            sublabel: page.appIconTintSource === "matugen"
+                ? (ThemeService.matugenBusy ? "Extracting wallpaper colours…"
+                    : (ThemeService.matugenPalette ? "Following wallpaper (matugen)"
+                        : (ThemeService.matugenInstalled ? "Waiting for wallpaper palette" : "matugen not installed — using theme accent")))
+                : "Accent color applied to Tinted icons"
+            current: page.appIconTintSource
+            options: [
+                { id: "theme", label: "Theme", swatch: [Theme.accentCyan, Theme.accentMint] },
+                {
+                    id: "matugen",
+                    label: "Wallpaper (matugen)",
+                    swatch: [
+                        ThemeService.matugenPalette ? ThemeService.matugenPalette.A : Theme.accentCyan,
+                        ThemeService.matugenPalette ? ThemeService.matugenPalette.B : Theme.accentMint
+                    ]
+                },
+                { id: "system", label: "macOS accent", swatch: [Cocoa.AppIcons.systemTintColor] },
+                { id: "custom", label: "Custom", icon: "colorize" }
+            ]
+            onPicked: id => SettingsService.set("appearance.appIconTintSource", id)
+        }
+
+        SettingText {
+            visible: Cocoa.AppIcons.supported && page.appIconStyle === "tinted" && page.appIconTintSource === "custom"
+            label: "Custom tint"
+            sublabel: "Hex colour (#rrggbb)"
+            value: page.appIconTintColor
+            placeholder: "#04feee"
+            onSubmitted: text => {
+                const hex = text.startsWith("#") ? text : ("#" + text)
+                if (/^#[0-9a-fA-F]{6}$/.test(hex)) {
+                    SettingsService.set("appearance.appIconTintColor", hex)
+                } else {
+                    reset()
+                }
+            }
+            onCleared: SettingsService.set("appearance.appIconTintColor", "")
+        }
+
+        SettingAction {
+            visible: Cocoa.AppIcons.supported && page.appIconStyle === "tinted" && page.appIconTintSource === "custom"
+            icon: "colorize"
+            label: "Pick tint from screen"
+            detail: page.appIconTintColor !== "" ? "Current: " + page.appIconTintColor : "Sample any pixel on your display"
+            busy: iconTintPicker.running
+            onActivated: if (!iconTintPicker.running) iconTintPicker.running = true
         }
     }
 

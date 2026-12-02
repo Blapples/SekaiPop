@@ -1154,6 +1154,7 @@ SettingsPage {
         }
 
         SettingChoice {
+            visible: Qt.platform.os !== "osx"
             label: "Icon theme"
             sublabel: IconCursorService.iconThemes.length === 0
                       ? "No icon themes found"
@@ -1165,6 +1166,7 @@ SettingsPage {
         }
 
         SettingChoice {
+            visible: Qt.platform.os !== "osx"
             label: "Cursor theme"
             sublabel: IconCursorService.cursorThemes.length === 0
                       ? "No cursor themes found" : "Wayland and XWayland"
@@ -1174,6 +1176,7 @@ SettingsPage {
         }
 
         SettingStepper {
+            visible: Qt.platform.os !== "osx"
             icon: "format_size"
             label: "Cursor size"
             from: 16
@@ -1185,6 +1188,7 @@ SettingsPage {
         }
 
         SettingAction {
+            visible: Qt.platform.os !== "osx"
             icon: "refresh"
             label: "Rescan themes"
             detail: IconCursorService.iconThemes.length + " icon, "
@@ -1194,6 +1198,7 @@ SettingsPage {
         }
 
         SettingAction {
+            visible: Qt.platform.os !== "osx"
             icon: "upload_file"
             label: "Import Windows cursors"
             detail: IconCursorService.importNote !== "" ? IconCursorService.importNote
@@ -1203,10 +1208,21 @@ SettingsPage {
         }
 
         SettingAction {
+            visible: Qt.platform.os !== "osx"
             icon: "undo"
             label: "Use the system's"
             detail: "Stop restoring the cursor at start"
             onActivated: IconCursorService.forgetChoice()
+        }
+
+        Text {
+            visible: Qt.platform.os === "osx"
+            width: page.fullWidth
+            text: "macOS app icon styles (Default, Dark, Clear, Tinted) live under Aqua -> App icons."
+            color: Theme.pInkSub
+            font.family: Theme.fontFamily
+            font.pixelSize: 15
+            wrapMode: Text.WordWrap
         }
     }
 

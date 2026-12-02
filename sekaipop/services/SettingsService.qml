@@ -282,6 +282,10 @@ Singleton {
         // "" = the shell's own, Google Sans Flex; a font that isn't installed falls back to it.
         "appearance.shellFont": "",
         "appearance.nativeTextRendering": Qt.platform.os === "osx",
+        "appearance.appIconStyle": "system",
+        "appearance.appIconAppearance": "auto",
+        "appearance.appIconTintSource": "theme",
+        "appearance.appIconTintColor": "",
         "aqua.smoothing": 2,
         "aqua.yabaiLayout": "bsp",
         "aqua.windowGap": 16,
