@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Widgets
 import qs.services
@@ -286,6 +287,8 @@ Item {
     // header, clock + date + speed, changes its ink with the picture instead, like the
     // Quick screen's.)
     readonly property bool lcdOn: face.lcdPath !== ""
+    readonly property bool clearGlassOn: face.lcdOn && IconCursorService.clearActive
+    readonly property bool clearDark: IconCursorService.clearDark
 
     LauncherLcd {
         id: lcdLayer
@@ -301,6 +304,36 @@ Item {
         renderScale: face.renderScale
         // Only decoded while this screen is the one showing.
         active: face.visible
+    }
+
+    // One static blurred copy of lcdLayer shared by all Clear Liquid Glass tiles.
+    Item {
+        id: lcdBlurItem
+
+        visible: false
+        x: lcdLayer.x
+        y: lcdLayer.y
+        width: lcdLayer.width
+        height: lcdLayer.height
+
+        MultiEffect {
+            anchors.fill: parent
+            source: lcdLayer
+            blurEnabled: face.clearGlassOn
+            blur: 0.78
+            blurMax: 44
+            autoPaddingEnabled: false
+        }
+    }
+
+    ShaderEffectSource {
+        id: lcdBlurSource
+
+        visible: false
+        sourceItem: face.clearGlassOn ? lcdBlurItem : null
+        live: face.visible && face.clearGlassOn
+        hideSource: false
+        smooth: true
     }
 
     // ===== top strip: clock + date + internet speed =====
@@ -728,6 +761,8 @@ Item {
             // every tile that is built. Empty = the app has no icon (or the theme has
             // none by that name): the placeholder below stands in for it.
             readonly property string iconPath: face.source ? face.source.iconFor(tile.modelData.icon) : ""
+            readonly property string clearMaskPath: face.clearGlassOn ? IconCursorService.clearMaskFor(tile.modelData.icon) : ""
+            readonly property bool useClearShader: face.clearGlassOn && tile.clearMaskPath !== "" && clearMaskImg.status === Image.Ready
             readonly property bool noIcon: tile.iconPath === "" || appIcon.status === Image.Error
 
             IconImage {
@@ -737,10 +772,47 @@ Item {
                 y: tile.iconY + Math.round((tile.iconBox - implicitHeight) / 2)
                 implicitSize: 72
                 asynchronous: true
-                visible: !tile.noIcon
+                visible: !tile.noIcon && !tile.useClearShader
                 transformOrigin: Item.Center
                 scale: (1 + 0.10 * tile.litP) * (1 - 0.08 * tile.pressP)
                 source: tile.iconPath
+            }
+
+            Image {
+                id: clearMaskImg
+                visible: false
+                width: 72
+                height: 72
+                asynchronous: true
+                sourceSize: Qt.size(144, 144)
+                source: tile.clearMaskPath
+            }
+
+            ShaderEffect {
+                id: clearGlassEffect
+                x: appIcon.x
+                y: appIcon.y
+                width: appIcon.width
+                height: appIcon.height
+                visible: tile.useClearShader && !tile.noIcon
+                transformOrigin: Item.Center
+                scale: appIcon.scale
+
+                readonly property var maskTex: clearMaskImg
+                readonly property var bgTex: lcdBlurSource
+                readonly property real iconVisW: width * scale
+                readonly property real iconVisH: height * scale
+                readonly property real iconFaceX: drawerPage.x + tile.x - drawerGrid.contentX + x - (iconVisW - width) * 0.5
+                readonly property real iconFaceY: drawerPage.y + tile.y - drawerGrid.contentY + y - (iconVisH - height) * 0.5
+                readonly property vector4d uvRect: Qt.vector4d(
+                    (iconFaceX - lcdLayer.x) / Math.max(1, lcdLayer.width),
+                    (iconFaceY - lcdLayer.y) / Math.max(1, lcdLayer.height),
+                    iconVisW / Math.max(1, lcdLayer.width),
+                    iconVisH / Math.max(1, lcdLayer.height)
+                )
+                readonly property real darkMode: face.clearDark ? 1.0 : 0.0
+
+                fragmentShader: Directories.shader("clear_glass.frag.qsb")
             }
 
             // An app with no icon: a coloured key with its first letter (AppPlaceholder.qml),

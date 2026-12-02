@@ -209,6 +209,12 @@ ShellRoot {
         source: Qt.platform.os === "osx" ? Qt.resolvedUrl("modules/sekai/settings/MacColorProfile.qml") : ""
     }
 
+    // On macOS 26+, sync app icon rendering style (Default | Dark | Clear | Tinted) and expose IPC.
+    Loader {
+        active: Qt.platform.os === "osx"
+        source: Qt.platform.os === "osx" ? Qt.resolvedUrl("modules/sekai/settings/MacAppIcons.qml") : ""
+    }
+
     // "● REC" in the top-right corner while the screen is being recorded
     // (RecordingIndicator.qml); click it to stop.
     RecordingIndicator {}
