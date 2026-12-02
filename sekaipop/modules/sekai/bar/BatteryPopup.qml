@@ -46,9 +46,20 @@ SekaiPopup {
     readonly property bool low: root.percentage <= 20 && !root.charging
     readonly property int minutes: BM.parseMins(root.timeRemaining)
 
-    // Bluetooth devices panel
-    property bool devicesOpen: false
+
+    // Bluetooth devices panel: open automatically while a device is connected,
+    // but allow the user to override the state manually until the connection
+    // list changes again.
+    property bool devicesManuallyToggled: false
+    property bool manualDevicesOpen: false
     readonly property var btConnected: Bluetooth.devices.values.filter(d => d.connected)
+    readonly property bool devicesOpen: root.devicesManuallyToggled
+    ? root.manualDevicesOpen
+    : root.btConnected.length > 0
+
+    readonly property int btCount: root.btConnected.length
+
+    onBtCountChanged: root.devicesManuallyToggled = false
 
     function btIcon(d) {
         const i = (d.icon || "").toLowerCase()
@@ -137,15 +148,16 @@ SekaiPopup {
     onOpenChanged: {
         // Pressed again while the card was still going away: it turns round
         // instead of replaying the fill-in.
+        root.devicesManuallyToggled = false
+
         if (open && root.reveal < 0.35) {
             fillAnim.restart()
             if (root.low)
                 shakeAnim.restart()
-            if (root.tierIdx === 0)
-                celebrate.restart()
+                if (root.tierIdx === 0)
+                    celebrate.restart()
         }
     }
-
     onTierIdxChanged: stampPop.restart()
 
     Gradient {
@@ -321,15 +333,15 @@ SekaiPopup {
         Item {
             id: gaugeHead
             width: root.innerW
-            height: 24
+            height: 28
 
             SectionTab {
                 text: "Life gauge"
             }
 
             Text {
-                anchors.right: parent.right
-                anchors.rightMargin: 4
+                anchors.right: btButton.left
+                anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 text: "slide along it to forecast"
                 color: mt.inkSub
@@ -364,7 +376,10 @@ SekaiPopup {
                 id: btArea
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
-                onClicked: root.devicesOpen = !root.devicesOpen
+                onClicked: {
+                    root.devicesManuallyToggled = true
+                    root.manualDevicesOpen = !root.devicesOpen
+                }
             }
         }
     }
