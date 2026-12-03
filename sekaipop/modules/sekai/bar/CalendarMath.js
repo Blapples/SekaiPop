@@ -175,3 +175,108 @@ function outBack(t, s) {
     var u = t - 1;
     return 1 + (c + 1) * u * u * u + c * u * u;
 }
+// ===== events (from `gcalcli agenda --tsv`) =====
+// Each line is: start_date, start_time, end_date, end_time, title. An
+// all-day event has an empty start_time and an end_date that is the day
+// AFTER its last day (Google's convention).
+
+function parseKey(s) {
+    var p = s.split("-");
+    return new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+}
+
+// Turns the tsv text into { "2026-11-12": [ {title, time, end, allDay}, ... ] },
+// one entry per day an event touches, all-day ones first, then by time.
+function parseAgenda(text) {
+    var out = {};
+    var lines = String(text || "").split("\n");
+    var dateRe = /^\d{4}-\d{2}-\d{2}$/;
+    for (var i = 0; i < lines.length; i++) {
+        var c = lines[i].replace(/\r$/, "").split("\t");
+        if (c.length < 5 || !dateRe.test(c[0]) || !dateRe.test(c[2]))
+            continue;
+        var start = parseKey(c[0]);
+        var endD = parseKey(c[2]);
+        var allDay = c[1] === "";
+        var span = Math.round((Date.UTC(endD.getFullYear(), endD.getMonth(), endD.getDate())
+        - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 86400000);
+        // The end day is exclusive for all-day events, and for a timed one that
+        // ends exactly at midnight.
+        if (span > 0 && (allDay || c[3] === "00:00"))
+            span -= 1;
+        span = Math.max(0, Math.min(span, 60));
+        for (var k = 0; k <= span; k++) {
+            var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + k);
+            var key = dayKey(d.getFullYear(), d.getMonth(), d.getDate());
+            if (!out[key])
+                out[key] = [];
+            out[key].push({ title: c[4] || "(no title)", time: c[1], end: c[3], allDay: allDay });
+        }
+    }
+    Object.keys(out).forEach(function (k) {
+        out[k].sort(function (a, b) {
+            if (a.allDay !== b.allDay)
+                return a.allDay ? -1 : 1;
+            return a.time < b.time ? -1 : (a.time > b.time ? 1 : 0);
+        });
+    });
+    return out;
+}
+
+// ===== Google events in the desktop card's own entry shape =====
+// Turns parseAgenda()'s { "2026-11-12": [ {title, time, end, allDay} ] } into a flat
+// list shaped like the card's own entries ({id, title, date, time, note, color,
+// kind, done}) so EventMath.js (monthSummary, upcoming, dayMarks ...) treats them
+// like any other. `google: true` marks them read-only. An empty time = all day.
+function googleEntries(agenda, color) {
+    var out = [];
+    var keys = Object.keys(agenda || {});
+    for (var i = 0; i < keys.length; i++) {
+        var list = agenda[keys[i]];
+        for (var j = 0; j < list.length; j++) {
+            var e = list[j];
+            out.push({
+                id: "g:" + keys[i] + ":" + j,
+                title: e.title,
+                date: keys[i],
+                time: e.allDay ? "" : e.time,
+                note: (!e.allDay && e.end) ? "until " + e.end : "",
+                     color: color,
+                     kind: "event",
+                     done: false,
+                     google: true
+            });
+        }
+    }
+    return out;
+}
+
+// ===== the desktop card's own entries, shown in the popup too =====
+// `agenda` is parseAgenda()'s map; `entries` is CalendarCardService.events (your own
+// entries: {title, date, time, done ...}). Returns a new map in the same shape
+// with the entries added (done ones left out), all-day first and then by time.
+function mergeLocal(agenda, entries) {
+    var out = {};
+    var keys = Object.keys(agenda || {});
+    for (var i = 0; i < keys.length; i++)
+        out[keys[i]] = agenda[keys[i]].slice();
+    var dateRe = /^\d{4}-\d{2}-\d{2}$/;
+    var touched = {};
+    for (var j = 0; j < (entries || []).length; j++) {
+        var e = entries[j];
+        if (!e || e.google || e.done || !dateRe.test(e.date))
+            continue;
+        if (!out[e.date])
+            out[e.date] = [];
+        out[e.date].push({ title: e.title || "(no title)", time: e.time || "", end: "", allDay: !e.time });
+        touched[e.date] = true;
+    }
+    Object.keys(touched).forEach(function (k) {
+        out[k].sort(function (a, b) {
+            if (a.allDay !== b.allDay)
+                return a.allDay ? -1 : 1;
+            return a.time < b.time ? -1 : (a.time > b.time ? 1 : 0);
+        });
+    });
+    return out;
+}

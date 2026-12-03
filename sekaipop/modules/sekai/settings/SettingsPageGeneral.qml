@@ -90,6 +90,28 @@ SettingsPage {
             onCleared: SettingsService.set("weather.location", "")
         }
 
+        SettingText {
+            label: "Air quality latitude"
+            sublabel: AqiService.placeInvalid && !AqiService.latitudeValid
+                ? "Not a number from -90 to 90, so Aurangabad's is used"
+                : "Degrees, north is positive. Aurangabad is 19.8762"
+            value: SettingsService.get("aqi.latitude")
+            placeholder: "19.8762"
+            onSubmitted: text => SettingsService.set("aqi.latitude", text.trim())
+            onCleared: SettingsService.set("aqi.latitude", SettingsService.defaults["aqi.latitude"])
+        }
+
+        SettingText {
+            label: "Air quality longitude"
+            sublabel: AqiService.placeInvalid && !AqiService.longitudeValid
+                ? "Not a number from -180 to 180, so Aurangabad's is used"
+                : "Degrees, east is positive. Aurangabad is 75.3433"
+            value: SettingsService.get("aqi.longitude")
+            placeholder: "75.3433"
+            onSubmitted: text => SettingsService.set("aqi.longitude", text.trim())
+            onCleared: SettingsService.set("aqi.longitude", SettingsService.defaults["aqi.longitude"])
+        }
+
         SettingChoice {
             label: "Popup shows"
             sublabel: "The row under the details"

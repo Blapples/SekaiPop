@@ -1,4 +1,5 @@
 import Quickshell.Services.UPower
+import Quickshell.Bluetooth
 import QtQuick
 import "BatteryMath.js" as BM
 import qs.services
@@ -44,6 +45,32 @@ SekaiPopup {
     readonly property bool plugged: root.charging || root.full || root.statusLabel === "Plugged in"
     readonly property bool low: root.percentage <= 20 && !root.charging
     readonly property int minutes: BM.parseMins(root.timeRemaining)
+
+
+    // Bluetooth devices panel: open automatically while a device is connected,
+    // but allow the user to override the state manually until the connection
+    // list changes again.
+    property bool devicesManuallyToggled: false
+    property bool manualDevicesOpen: false
+    readonly property var btConnected: Bluetooth.devices.values.filter(d => d.connected)
+    readonly property bool devicesOpen: root.devicesManuallyToggled
+    ? root.manualDevicesOpen
+    : root.btConnected.length > 0
+
+    readonly property int btCount: root.btConnected.length
+
+    onBtCountChanged: root.devicesManuallyToggled = false
+
+    function btIcon(d) {
+        const i = (d.icon || "").toLowerCase()
+        if (i.indexOf("headset") >= 0 || i.indexOf("headphone") >= 0) return "headphones"
+            if (i.indexOf("mouse") >= 0) return "mouse"
+                if (i.indexOf("keyboard") >= 0) return "keyboard"
+                    if (i.indexOf("phone") >= 0) return "smartphone"
+                        if (i.indexOf("gamepad") >= 0 || i.indexOf("joystick") >= 0) return "sports_esports"
+                            return "bluetooth"
+    }
+
 
     // What the pointer is doing on the gauge.
     readonly property bool scrubbing: scrub.containsMouse
@@ -121,15 +148,16 @@ SekaiPopup {
     onOpenChanged: {
         // Pressed again while the card was still going away: it turns round
         // instead of replaying the fill-in.
+        root.devicesManuallyToggled = false
+
         if (open && root.reveal < 0.35) {
             fillAnim.restart()
             if (root.low)
                 shakeAnim.restart()
-            if (root.tierIdx === 0)
-                celebrate.restart()
+                if (root.tierIdx === 0)
+                    celebrate.restart()
         }
     }
-
     onTierIdxChanged: stampPop.restart()
 
     Gradient {
@@ -305,15 +333,15 @@ SekaiPopup {
         Item {
             id: gaugeHead
             width: root.innerW
-            height: 24
+            height: 28
 
             SectionTab {
                 text: "Life gauge"
             }
 
             Text {
-                anchors.right: parent.right
-                anchors.rightMargin: 4
+                anchors.right: btButton.left
+                anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 text: "slide along it to forecast"
                 color: mt.inkSub
@@ -321,7 +349,40 @@ SekaiPopup {
                 font.pixelSize: 10
                 font.weight: Font.DemiBold
             }
+        // Opens / closes the Bluetooth devices panel.
+        Pill {
+            id: btButton
+            width: 32
+            height: 26
+            anchors.right: parent.right
+            anchors.rightMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            shadowDy: 2
+            cornerRadius: 9
+            ringWidth: 3
+            pressed: btArea.pressed || root.devicesOpen
+            fillColor: root.devicesOpen ? mt.accentMint : mt.chipFill
+
+            MaterialIcon {
+                anchors.centerIn: parent
+                name: "bluetooth"
+                fill: 0
+                size: 16
+                weight: 600
+                color: root.devicesOpen ? mt.colBorder : mt.chipInk
+            }
+
+            MouseArea {
+                id: btArea
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    root.devicesManuallyToggled = true
+                    root.manualDevicesOpen = !root.devicesOpen
+                }
+            }
         }
+    }
 
         Rectangle {
             id: track
@@ -634,6 +695,121 @@ SekaiPopup {
                     color: mt.inkSub
                     font.family: mt.fontFamily
                     font.pixelSize: 12
+                }
+            }
+        }
+
+        // ===== bluetooth devices =====
+        Column {
+            id: devicesPanel
+            width: root.innerW
+            spacing: 6
+            visible: root.devicesOpen
+            clip: true
+
+            SectionTab {
+                text: "Devices"
+            }
+
+            Text {
+                visible: root.btConnected.length === 0
+                width: parent.width
+                text: Bluetooth.defaultAdapter && !Bluetooth.defaultAdapter.enabled
+                ? "Bluetooth is off"
+                : "No connected devices"
+                color: mt.inkSub
+                font.family: mt.fontFamily
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+                leftPadding: 4
+            }
+
+            Repeater {
+                model: root.btConnected
+
+                delegate: Rectangle {
+                    id: devRow
+                    required property var modelData
+                    readonly property bool hasBattery: devRow.modelData.batteryAvailable
+                    readonly property int pct: Math.round(devRow.modelData.battery * 100)
+
+                    width: root.innerW
+                    height: 44
+                    radius: 14
+                    color: mt.surfaceHover
+                    border.width: 3
+                    border.color: mt.line
+                    antialiasing: true
+
+                    MaterialIcon {
+                        id: devIcon
+                        x: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: root.btIcon(devRow.modelData)
+                        fill: 0
+                        size: 20
+                        weight: 600
+                        color: mt.ink
+                    }
+
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: devIcon.x + 20 + 10
+                        width: parent.width - x - 64
+                        spacing: 3
+
+                        Text {
+                            width: parent.width
+                            elide: Text.ElideRight
+                            text: devRow.modelData.name || devRow.modelData.deviceName
+                            color: mt.ink
+                            font.family: mt.fontFamily
+                            font.pixelSize: 12
+                            font.weight: Font.ExtraBold
+                            font.styleName: mt.fontStyleBold
+                        }
+
+                        // mini gauge
+                        Rectangle {
+                            visible: devRow.hasBattery
+                            width: parent.width
+                            height: 7
+                            radius: 3.5
+                            color: Qt.rgba(mt.colBorder.r, mt.colBorder.g, mt.colBorder.b, 0.28)
+
+                            Rectangle {
+                                width: Math.max(7, parent.width * devRow.pct / 100)
+                                height: parent.height
+                                radius: 3.5
+                                color: devRow.pct <= 20 ? "#e0575b" : "transparent"
+                                gradient: devRow.pct <= 20 ? null : accentGradient
+                                Behavior on width {
+                                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: !devRow.hasBattery
+                            text: "No battery info"
+                            color: mt.inkSub
+                            font.family: mt.fontFamily
+                            font.pixelSize: 10
+                        }
+                    }
+
+                    Text {
+                        visible: devRow.hasBattery
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: devRow.pct + "%"
+                        color: devRow.pct <= 20 ? "#e0575b" : mt.ink
+                        font.family: mt.fontFamily
+                        font.pixelSize: 14
+                        font.weight: Font.ExtraBold
+                        font.styleName: mt.fontStyleBold
+                    }
                 }
             }
         }

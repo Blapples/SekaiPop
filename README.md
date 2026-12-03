@@ -328,7 +328,79 @@ To change one, open **Settings > Hyprland > Keybinds** (or `qs -c sekaipop ipc c
 Volume and brightness keys go through the shell's on-screen display.
 
 <img src="assets/divider.svg" alt="" width="100%">
+<h2 id="Config calendar"><img src="assets/tag-google-calendar-weather.svg" alt="Troubleshooting" height="90"></h2>
+<h3>Weather AQI</h3>
+Air quality is read for a latitude and longitude that you set in Settings. 
 
+1.Simply check online Latitude and Longitude of your location .
+
+2.Open <b>Settings > General > Weather</b> and fill in <b>Air quality latitude and Air quality longitude</b>.
+
+The bar's weather popup (Air quality tab) and the desktop weather card both use the same reading, so you only set it once.
+The same keys can be set from a script: `qs -c sekaipop ipc call options set aqi.latitude 19.8762` (and `aqi.longitude`).
+
+<h3>Calendar</h3>
+
+The calendar widgets read Google Calendar through [gcalcli](https://github.com/insanum/gcalcli). Setup takes about ten minutes and costs nothing (no billing account or card needed).
+
+**Step 1: Install gcalcli**
+
+- Arch: `sudo pacman -S gcalcli`, or `yay -S gcalcli` if it isn't in your repos.
+- Any distro: `pipx install gcalcli` (or `pip install gcalcli`).
+- Check it with `gcalcli --version`.
+
+**Step 2: Make your own Google API credentials**
+
+gcalcli has no built-in key you can use, so you create your own OAuth client in a free Google Cloud project.
+
+1. Open https://console.cloud.google.com/ and create a project, for example `gcalcli-personal`.
+2. Go to **APIs & Services → Library**, search for "Google Calendar API" and click **Enable**.
+3. Set up the OAuth consent screen (now under **Google Auth Platform**):
+   - Choose **External**.
+   - Fill in an app name and your email. The other fields don't matter.
+   - Add your own Gmail address as a **test user**.
+4. Go to **APIs & Services → Credentials → Create Credentials → OAuth client ID**.
+5. Set the application type to **Desktop app**, name it `gcalcli`, and click **Create**.
+6. Copy the **Client ID** and **Client secret**.
+
+**Step 3: Sign in once**
+
+```sh
+gcalcli --client-id=YOUR_ID.apps.googleusercontent.com init
+```
+
+Enter the client secret when prompted and follow the permission flow in the browser. Google may say "hasn't verified this app": that is normal for your own project, so choose to continue. The login token is saved in an `oauth` file in gcalcli's data directory (on Linux, `~/.local/share/gcalcli/oauth`).
+
+**Step 4: Test it**
+
+```sh
+gcalcli list
+gcalcli --nocolor agenda --tsv 2026-12-01 2026-12-31
+```
+
+The second command is almost exactly what `GoogleCalendarService` runs (use any two dates). You should see tab-separated lines with dates, times and titles.
+
+**Step 5: Restart the shell**
+
+```sh
+qs kill -c sekaipop; qs -c sekaipop
+```
+
+The sync key on the card should spin once, then your events appear. If it fails, the first line of the error shows in coral under "Events".
+
+**Choosing calendars**
+
+List the names with `gcalcli list`, then in `GoogleCalendarService.qml` set `gcalcliArgs: ["--calendar", "Name"]`. Repeat the flag to include several.
+
+**Troubleshooting**
+
+- *"Access blocked"* when signing in: your Gmail address isn't in the consent screen's test users. Add it, wait 2-3 minutes and try again.
+- *Events stop syncing after about a week*: while the consent screen is in "Testing",Google expires the login every 7 days. 
+- <b>FREE</b> -Practically yes for your use, but Google doesn't promise it will stay free forever:Either run the `init` command again, or open **Google Auth Platform → Audience** and publish the app to production (it stays "unverified", which is fine for personal use) so the login lasts.
+- Nothing shows and the error mentions a missing command: `gcalcli` isn't on the shell's PATH. Set `gcalcli: "/full/path/to/gcalcli"` in `GoogleCalendarService.qml`.
+
+
+<img src="assets/divider.svg" alt="" width="100%">
 <h2 id="troubleshooting"><img src="assets/tag-troubleshooting.svg" alt="Troubleshooting" height="80"></h2>
 
 | Problem | Try |

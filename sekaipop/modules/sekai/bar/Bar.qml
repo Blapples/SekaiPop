@@ -381,7 +381,6 @@ PanelWindow {
     WeatherSource {
         id: weatherSource
     }
-
     // Whether the battery / resource popup is open. Same pattern as
     // trayOpen above: owned here, the indicator asks to flip it, the
     // popup's own click-away sets it back to false. Opening one closes
@@ -759,15 +758,12 @@ PanelWindow {
     // The weather card under the weather pill.
     LazyLoader {
         id: weatherPopupLazy
-        // Built the first time it is asked for (not at start-up on every monitor), then kept.
         property bool want: win.weatherPopupOpen
         property bool seen: false
         onWantChanged: if (want) seen = true
         active: seen
 
         WeatherPopup {
-            // Starts closed and opens a beat later, so its open-handlers (focus grab,
-            // refresh, ...) run exactly as they do when the button is clicked.
             property bool ready: false
             Component.onCompleted: Qt.callLater(() => ready = true)
             open: weatherPopupLazy.want && ready
@@ -777,7 +773,6 @@ PanelWindow {
             onCloseRequested: win.weatherPopupOpen = false
         }
     }
-
     LazyLoader {
         id: resourcePopupLazy
         // Built the first time it is asked for (not at start-up on every monitor), then kept.

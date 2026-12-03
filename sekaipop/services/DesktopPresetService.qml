@@ -141,6 +141,8 @@ Singleton {
         "battery.alerts",      // and whether the low-battery warnings are on
         "weather.fahrenheit",
         "weather.location",
+        "aqi.latitude",        // where air quality is read is the person's, like the weather's place
+        "aqi.longitude",
         "calendar.marks",
         "dock.filesCommand",
         "dock.filesMode",
