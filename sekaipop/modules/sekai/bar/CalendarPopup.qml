@@ -141,7 +141,11 @@ SekaiPopup {
             return ["Back to today", CM.longDay(root.today.getFullYear(), root.today.getMonth(), root.today.getDate())]
         if (root.focusCell) {
             const m = root.marks[root.focusCell.key] || 0
+            const evs = root.events[root.focusCell.key] || []
             let hint = ""
+       if (evs.length > 0)
+            hint = "  ·  " + (evs[0].allDay ? "" : evs[0].time + " ") + evs[0].title
+                           + (evs.length > 1 ? "  +" + (evs.length - 1) : "")
             if (!root.focusCell.inMonth)
                 hint = "  ·  click to turn the page"
             else if (m > 0)
@@ -579,6 +583,7 @@ SekaiPopup {
 
                         readonly property bool raised: modelData.isToday || (hit.containsMouse && modelData.inMonth)
                         readonly property int mark: root.marks[modelData.key] || 0
+                        readonly property int evCount: (root.events[modelData.key] || []).length
 
                         // This key's turn in the cascade.
                         readonly property real t: Math.max(0, Math.min(1,
