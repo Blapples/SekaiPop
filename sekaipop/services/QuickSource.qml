@@ -1763,6 +1763,8 @@ Scope {
     }
 
     function connectBluetoothDevice(address) {
+        if (bluetoothConnectAction.running || bluetoothDisconnectAction.running)
+            return
         actionGen++
         bluetoothConnectError = ""
         bluetoothConnectingAddress = address
@@ -1771,6 +1773,8 @@ Scope {
     }
 
     function disconnectBluetoothDevice(address) {
+        if (bluetoothConnectAction.running || bluetoothDisconnectAction.running)
+            return
         actionGen++
         bluetoothConnectError = ""
         bluetoothConnectingAddress = address
