@@ -58,42 +58,64 @@ Item {
         width: ink.implicitWidth
         height: ink.implicitHeight
 
-        // the hard shadow
-        Repeater {
-            model: 4
+        // Cache the 13 static shadow, outline, and base ink glyphs into one texture per word.
+        Item {
+            id: baseLayer
+            x: -root.edge
+            y: -root.edge
+            width: root.implicitWidth
+            height: root.implicitHeight
+            layer.enabled: width > 0 && height > 0
+            layer.smooth: true
+            layer.textureSize: Qt.size(
+                Math.ceil(width * Math.max(2, Math.ceil(Screen.devicePixelRatio || 2))),
+                Math.ceil(height * Math.max(2, Math.ceil(Screen.devicePixelRatio || 2)))
+            )
 
-            Glyphs {
-                required property int index
-                x: root.shadowDx + (index % 2 === 0 ? -1 : 1) * root.outline * 0.7
-                y: root.shadowDy + (index < 2 ? -1 : 1) * root.outline * 0.7
-                color: root.outlineColor
+            Item {
+                x: root.edge
+                y: root.edge
+                width: box.width
+                height: box.height
+
+                // the hard shadow
+                Repeater {
+                    model: 4
+
+                    Glyphs {
+                        required property int index
+                        x: root.shadowDx + (index % 2 === 0 ? -1 : 1) * root.outline * 0.7
+                        y: root.shadowDy + (index < 2 ? -1 : 1) * root.outline * 0.7
+                        color: root.outlineColor
+                    }
+                }
+
+                // the outline
+                Repeater {
+                    model: 8
+
+                    Glyphs {
+                        required property int index
+                        x: Math.cos(index * Math.PI / 4) * root.outline
+                        y: Math.sin(index * Math.PI / 4) * root.outline
+                        color: root.outlineColor
+                    }
+                }
+
+                // the colour
+                Glyphs {
+                    id: ink
+                    color: root.fillColor
+                }
             }
         }
 
-        // the outline
-        Repeater {
-            model: 8
-
-            Glyphs {
-                required property int index
-                x: Math.cos(index * Math.PI / 4) * root.outline
-                y: Math.sin(index * Math.PI / 4) * root.outline
-                color: root.outlineColor
-            }
-        }
-
-        // the colour
-        Glyphs {
-            id: ink
-            color: root.fillColor
-        }
-
-        // the sung colour, swept in from the left
+        // the sung colour, swept in from the left (clip only while mid-sweep so finished words batch)
         Item {
             visible: root.withFill && root.sung > 0.001
-            width: Math.round(box.width * Math.max(0, Math.min(1, root.sung)))
+            width: root.sung >= 0.999 ? box.width : Math.round(box.width * Math.max(0, Math.min(1, root.sung)))
             height: box.height
-            clip: true
+            clip: root.sung < 0.999
 
             Glyphs {
                 color: root.litColor
