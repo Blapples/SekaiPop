@@ -53,6 +53,71 @@ Scope {
     readonly property string bluetoothScript: Directories.script("macos/bluetooth.py")
     readonly property string colorPickerScript: Directories.script("macos/colorpicker.swift")
 
+    property var macStatus: null
+    property bool macStatusFailed: false
+    property var macBrightness: null
+    property bool macBrightnessFailed: false
+
+    function ensureMacCocoa() {
+        if (!root.isMac)
+            return
+        if (!root.macStatus && !root.macStatusFailed) {
+            try {
+                const box = Qt.createQmlObject('import QtQuick; import Quickshell.Cocoa as Cocoa; QtObject { readonly property var status: Cocoa.SystemStatus }', root, "QuickMacStatus")
+                if (box && box.status)
+                    root.macStatus = box.status
+                else
+                    root.macStatusFailed = true
+            } catch (e) {
+                root.macStatusFailed = true
+            }
+        }
+        if (!root.macBrightness && !root.macBrightnessFailed) {
+            try {
+                const bBox = Qt.createQmlObject('import QtQuick; import Quickshell.Cocoa as Cocoa; QtObject { readonly property var br: Cocoa.Brightness }', root, "QuickMacBrightness")
+                if (bBox && bBox.br && bBox.br.supported)
+                    root.macBrightness = bBox.br
+                else
+                    root.macBrightnessFailed = true
+            } catch (e) {
+                root.macBrightnessFailed = true
+            }
+        }
+    }
+
+    function syncMacStatus() {
+        if (!root.macStatus)
+            return
+        root.wifiOn = root.macStatus.wifiOn
+        root.wifiName = root.macStatus.wifiSsid
+        root.ethernetName = root.macStatus.ethernetConnected ? "connected" : ""
+        root.bluetoothOn = root.macStatus.bluetoothOn
+        root.bluetoothDevice = root.macStatus.bluetoothOn ? root.macStatus.bluetoothDevice : ""
+    }
+
+    Connections {
+        target: root.isMac ? root.macStatus : null
+        function onNetworkChanged() { root.syncMacStatus() }
+        function onBluetoothChanged() { root.syncMacStatus() }
+    }
+
+    Connections {
+        target: root.isMac ? root.macBrightness : null
+        function onBrightnessChanged() {
+            if (root.macBrightness && !settleBrightness.running) {
+                root.brightnessRawMax = 100
+                root.brightness = Math.round(root.macBrightness.brightness * 100)
+            }
+        }
+    }
+
+    Binding {
+        target: root.macBrightness
+        property: "watching"
+        value: root.isMac && root.active
+        when: root.macBrightness !== null
+    }
+
     readonly property var sinkAudio: Pipewire.defaultAudioSink?.audio ?? null
     readonly property var sourceAudio: Pipewire.defaultAudioSource?.audio ?? null
 
@@ -232,14 +297,17 @@ Scope {
 
     onActiveChanged: {
         if (active) {
-            refresh()
             if (root.isMac) {
+                root.ensureMacCocoa()
                 root.syncMacAudio()
                 root.syncMacAudioDevices()
+                netWarmShot.restart()
             } else if (!ddcDetected) {
                 ddcDetectProc.running = true
             }
+            refresh()
         } else {
+            netWarmShot.stop()
             // Forget the last sample so reopening the panel doesn't spread
             // one giant delta over however long it was closed.
             netLastRx = -1
@@ -263,10 +331,17 @@ Scope {
     }
 
     function refresh() {
-        if (poll.running)
-            return
-        pollGen = actionGen
-        poll.running = true
+        if (root.isMac) {
+            root.ensureMacCocoa()
+            if (root.macStatus) {
+                root.macStatus.refreshAll()
+                root.syncMacStatus()
+            }
+        }
+        if (!poll.running) {
+            pollGen = actionGen
+            poll.running = true
+        }
         KeyboardService.refresh()
         refreshBrightness()
         refreshWarp()
@@ -339,9 +414,15 @@ Scope {
         "printf 'wifi=%s\\nssid=%s\\neth=%s\\nbt=%s\\nbtdev=%s\\nsinkmuted=%s\\nsrcmuted=%s\\nsinkvol=%s\\nsrcvol=%s\\nnl=%s\\ngg=%s\\ngm=%s\\ngmm=%s\\nee=%s\\naf=%s\\n' \"$w\" \"$s\" \"$e\" \"$b\" \"$d\" \"$sm\" \"$mm\" \"$sv\" \"$mv\" \"$nl\" \"$gg\" \"$gm\" \"$gmm\" \"$ee\" \"$af\""
     ].join("\n")
 
+    readonly property string macNightlightScript: [
+        "nl=$(which nightlight >/dev/null && nightlight status 2>/dev/null | grep -q 'on' && echo 4000 || echo 6000)",
+        "gg=$(which nightlight >/dev/null && nightlight temp 2>/dev/null || echo 100)",
+        "printf 'nl=%s\\ngg=%s\\n' \"$nl\" \"$gg\""
+    ].join("\n")
+
     Process {
         id: poll
-        command: ["sh", "-c", root.script]
+        command: ["sh", "-c", (root.isMac && root.macStatus) ? root.macNightlightScript : root.script]
         stdout: StdioCollector {
             onStreamFinished: root.apply(text)
         }
@@ -359,11 +440,13 @@ Scope {
             if (i > 0)
                 kv[line.slice(0, i)] = line.slice(i + 1)
         }
-        wifiOn = kv.wifi === "enabled"
-        wifiName = kv.ssid || ""
-        ethernetName = kv.eth || ""
-        bluetoothOn = (kv.bt || "").trim() === "yes"
-        bluetoothDevice = kv.btdev || ""
+        if (!root.isMac || !root.macStatus) {
+            wifiOn = kv.wifi === "enabled"
+            wifiName = kv.ssid || ""
+            ethernetName = kv.eth || ""
+            bluetoothOn = (kv.bt || "").trim() === "yes"
+            bluetoothDevice = kv.btdev || ""
+        }
         if (!root.isMac) {
             speakerOn = kv.sinkmuted === "0"
             microphoneOn = kv.srcmuted === "0"
@@ -412,14 +495,30 @@ Scope {
     property double netLastMs: 0
 
     Timer {
+        id: netWarmShot
+        interval: 250
+        repeat: false
+        onTriggered: {
+            if (root.active && root.isMac && root.macStatus) {
+                const nb = root.macStatus.readNetBytes()
+                root.recordNetSample(nb.rx || 0, nb.tx || 0)
+            }
+        }
+    }
+
+    Timer {
         interval: 1000
         repeat: true
         running: root.active
         triggeredOnStart: true
         onTriggered: {
             if (root.isMac) {
-                if (!macNetProc.running)
+                if (root.macStatus) {
+                    const nb = root.macStatus.readNetBytes()
+                    root.recordNetSample(nb.rx || 0, nb.tx || 0)
+                } else if (!macNetProc.running) {
                     macNetProc.running = true
+                }
             } else {
                 netDev.reload()
                 root.applyNet(netDev.text())
@@ -429,7 +528,7 @@ Scope {
 
     FileView {
         id: netDev
-        path: "/proc/net/dev"
+        path: root.isMac ? "" : "/proc/net/dev"
     }
 
     Process {
@@ -551,6 +650,13 @@ Scope {
 
     function refreshBrightness() {
         if (root.isMac) {
+            root.ensureMacCocoa()
+            if (root.macBrightness) {
+                root.macBrightness.refresh()
+                root.brightnessRawMax = 100
+                root.brightness = Math.round(root.macBrightness.brightness * 100)
+                return
+            }
             if (brightnessPoll.running)
                 return
             root.brightnessPollGen = root.actionGen
@@ -638,6 +744,10 @@ Scope {
         id: settleBrightness
         interval: 80
         onTriggered: {
+            if (root.isMac && root.macBrightness) {
+                root.macBrightness.brightness = root.brightness / 100
+                return
+            }
             if (brightnessAction.running)
                 settleBrightness.restart()
             else
@@ -693,12 +803,20 @@ Scope {
     function toggleNetwork() {
         actionGen++
         wifiOn = !wifiOn
+        if (root.isMac && root.macStatus) {
+            root.macStatus.setWifiPower(wifiOn)
+            return
+        }
         wifiAction.running = true
     }
 
     function toggleBluetooth() {
         actionGen++
         bluetoothOn = !bluetoothOn
+        if (root.isMac && root.macStatus) {
+            root.macStatus.setBluetoothPower(bluetoothOn)
+            return
+        }
         bluetoothAction.running = true
     }
 
@@ -1310,7 +1428,18 @@ Scope {
 
     onTilesChanged: root.reportTiles()
     onTileColumnsChanged: root.reportTiles()
-    Component.onCompleted: root.reportTiles()
+    Component.onCompleted: {
+        root.reportTiles()
+        if (root.isMac) {
+            root.ensureMacCocoa()
+            root.syncMacStatus()
+            root.syncMacAudio()
+            if (root.macBrightness) {
+                root.brightnessRawMax = 100
+                root.brightness = Math.round(root.macBrightness.brightness * 100)
+            }
+        }
+    }
 
     Connections {
         target: DesktopPresetService
