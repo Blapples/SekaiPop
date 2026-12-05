@@ -6,7 +6,7 @@ if [ -z "$QSB" ]; then
     exit 1
 fi
 status=0
-for f in tide ribbons scope pulse; do
+for f in tide ribbons scope pulse sekai_keybed; do
     [ -f "$f.frag" ] || continue
     # Same targets as the other visualizer shaders. Keep these sources free of int
     # min/max/clamp: GLSL ES 1.00 has no int overloads, and NVIDIA's GLES driver (which Qt
