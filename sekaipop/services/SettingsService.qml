@@ -177,6 +177,8 @@ Singleton {
         // off by default because they change how the desktop behaves, not how it looks: widget windows are
         // boxes around their cards, hidden widgets are freed, a video wallpaper pauses while a window is open.
         "perf.lowEnd": false,
+        // Release the Quick Panel / Settings window and its heavy page trees after sitting closed (also on with perf.lowEnd).
+        "perf.unloadPhone": false,
         // Which overview `ipc call overview ...` opens: "board" (this shell's film strip)
         // or "scroll" (the ScrollOverview Hyprland plugin, niri-style; see ScrollOverviewService.qml).
         "overview.style": "board",
