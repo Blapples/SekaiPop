@@ -15,6 +15,26 @@ Singleton {
 
     readonly property bool isMac: Qt.platform.os === "osx"
     readonly property string brightnessScript: Directories.script("macos/brightness.py")
+    property var macBrightness: null
+    property bool macBrightnessFailed: false
+
+    function ensureMacBrightness() {
+        if (!root.isMac || root.macBrightnessFailed)
+            return false
+        if (root.macBrightness)
+            return true
+        try {
+            const box = Qt.createQmlObject('import QtQuick; import Quickshell.Cocoa as Cocoa; QtObject { readonly property var br: Cocoa.Brightness }', root, "OsdMacBrightness")
+            if (box && box.br && box.br.supported) {
+                root.macBrightness = box.br
+                return true
+            }
+            root.macBrightnessFailed = true
+        } catch (e) {
+            root.macBrightnessFailed = true
+        }
+        return false
+    }
 
     // ===== what's showing =====
     property bool open: false
@@ -194,6 +214,15 @@ Singleton {
     // (brightnessRead is async — ddcutil especially takes a moment),
     // calls `then`. Pass no argument to just refresh in the background.
     function refreshBrightness(then) {
+        if (root.isMac && root.ensureMacBrightness()) {
+            root.macBrightness.refresh()
+            root.brightnessRawMax = 100
+            root.brightness = Math.round(root.macBrightness.brightness * 100)
+            root.brightnessSynced = true
+            if (then)
+                then()
+            return
+        }
         brightnessRead.pendingCallback = then || null
         if (root.isMac) {
             brightnessRead.command = ["python3", root.brightnessScript, "get-raw"]
@@ -237,6 +266,10 @@ Singleton {
         id: settleBrightness
         interval: 80
         onTriggered: {
+            if (root.isMac && root.ensureMacBrightness()) {
+                root.macBrightness.brightness = root.brightness / 100
+                return
+            }
             if (brightnessSet.running)
                 settleBrightness.restart()
             else
@@ -263,6 +296,16 @@ Singleton {
     // jump straight to `absolute` when that's set instead) on top of it.
     function withRealBrightness(delta, absolute) {
         root.resolveBackend()
+        if (root.isMac && root.ensureMacBrightness()) {
+            if (!settleBrightness.running) {
+                root.macBrightness.refresh()
+                root.brightnessRawMax = 100
+                root.brightness = Math.round(root.macBrightness.brightness * 100)
+                root.brightnessSynced = true
+            }
+            root.applyBrightness(absolute !== undefined ? absolute : root.brightness + delta)
+            return
+        }
         if (root.brightnessSynced) {
             root.applyBrightness(absolute !== undefined ? absolute : root.brightness + delta)
             return

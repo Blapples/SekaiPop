@@ -10,7 +10,7 @@ const read = f => fs.readFileSync(path.join(root, f), "utf8")
 const qs = read("services/QuickSource.qml")
 assert.ok(/command:\s*\["\/usr\/sbin\/netstat",\s*"-b",\s*"-i",\s*"-n"\]/.test(qs), "QuickSource declares macNetProc with /usr/sbin/netstat -b -i -n")
 assert.ok(/id:\s*macNetProc/.test(qs), "QuickSource defines macNetProc")
-assert.ok(/onTriggered:\s*\{\s*if\s*\(root\.isMac\)\s*\{\s*if\s*\(!macNetProc\.running\)\s*macNetProc\.running = true/.test(qs), "QuickSource triggers macNetProc on macOS when timer fires")
+assert.ok(/if\s*\(root\.isMac\)\s*\{[\s\S]*?macStatus\.readNetBytes\(\)[\s\S]*?if\s*\(!macNetProc\.running\)\s*\{?\s*macNetProc\.running = true/.test(qs), "QuickSource prefers native readNetBytes and falls back to macNetProc on macOS")
 assert.ok(/function applyNetMac\(text\)/.test(qs), "QuickSource defines applyNetMac")
 assert.ok(/function recordNetSample\(rx,\s*tx\)/.test(qs), "QuickSource shares recordNetSample for rate calculations")
 
