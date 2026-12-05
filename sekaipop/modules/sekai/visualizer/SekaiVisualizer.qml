@@ -159,11 +159,45 @@ Item {
         root.coverCells = null
         root.refreshPalette(false)
         root.sample()
+        stateCanvas.requestPaint()
     }
 
     // ===== colours of the keys =====
-    function colorOf(c) {
-        return Qt.rgba(c[0], c[1], c[2], 1)
+    readonly property var _hex256: {
+        const t = new Array(256)
+        const h = "0123456789abcdef"
+        for (let i = 0; i < 256; i++)
+            t[i] = h[i >> 4] + h[i & 15]
+        return t
+    }
+
+    function hexAt(i) {
+        const c = root.keyColors[i]
+        if (!c)
+            return String(root.well)
+        let r = c[0], g = c[1], b = c[2]
+        if (c[3] > 0) {
+            const w = root.well
+            r = r * 0.62 + w.r * 0.38
+            g = g * 0.62 + w.g * 0.38
+            b = b * 0.62 + w.b * 0.38
+        }
+        const H = root._hex256
+        const ri = r <= 0 ? 0 : (r >= 1 ? 255 : (r * 255 + 0.5) | 0)
+        const gi = g <= 0 ? 0 : (g >= 1 ? 255 : (g * 255 + 0.5) | 0)
+        const bi = b <= 0 ? 0 : (b >= 1 ? 255 : (b * 255 + 0.5) | 0)
+        return "#" + H[ri] + H[gi] + H[bi]
+    }
+
+    property var displayedHex: []
+
+    function syncAllColors() {
+        const n = root.cols * root.rows
+        const out = new Array(n)
+        for (let i = 0; i < n; i++)
+            out[i] = root.hexAt(i)
+        root.displayedHex = out
+        colorCanvas.requestPaint()
     }
 
     function patternAt(i) {
@@ -191,26 +225,15 @@ Item {
                 pal[i] = root.patternAt(i)
         }
         root.keyColors = pal
-        if (sweep && root.visible && keys.count === n) {
+        if (sweep && root.visible && root.displayedHex.length === n) {
             KB.rekey(root.bed)
             root.awake = true
         } else {
-            for (let i = 0; i < n; i++) {
-                const k = keys.itemAt(i)
-                if (k)
-                    k.setBase(root.paint(i))
-            }
+            root.syncAllColors()
         }
     }
 
-    // The key's colour: the palette's, with the mirrored sides washed towards the screen.
-    function paint(i) {
-        const c = root.keyColors[i]
-        if (!c)
-            return root.well
-        const col = root.colorOf(c)
-        return c[3] > 0 ? Qt.tint(col, Qt.rgba(root.well.r, root.well.g, root.well.b, 0.38)) : col
-    }
+    onWellChanged: root.syncAllColors()
 
     // ===== the cover =====
     Image {
@@ -431,20 +454,20 @@ Item {
         const b = root.bed
         KB.voiceSet(b, Date.now() - root.voiceSeen < 240, root.voiceLane)
         const out = KB.step(b, dt, { levels: root.engine.levels, bass: root.engine.bass })
-        const P = b.p
-        const G = b.g
-        for (let j = 0; j < out.swapped.length; j++) {
-            const k = keys.itemAt(out.swapped[j])
-            if (k)
-                k.setBase(root.paint(out.swapped[j]))
-        }
-        for (let j = 0; j < out.dirty.length; j++) {
-            const i = out.dirty[j]
-            const k = keys.itemAt(i)
-            if (k) {
-                k.d = P[i]
-                k.g = G[i]
+        if (out.swapped.length > 0) {
+            const disp = root.displayedHex
+            if (disp.length === root.cols * root.rows) {
+                for (let j = 0; j < out.swapped.length; j++) {
+                    const idx = out.swapped[j]
+                    disp[idx] = root.hexAt(idx)
+                }
+                colorCanvas.requestPaint()
+            } else {
+                root.syncAllColors()
             }
+        }
+        if (out.dirty.length > 0) {
+            stateCanvas.requestPaint()
         }
         root.awake = out.awake
         root.fingerX = (b.voice.x + 0.5) * root.kw
@@ -544,76 +567,108 @@ Item {
         }
     }
 
-    // ===== the keys =====
-    Repeater {
-        id: keys
-        model: root.cols * root.rows
-
-        onItemAdded: (index, item) => item.setBase(root.paint(index))
-
-        delegate: Item {
-            id: key
-            required property int index
-
-            property real d: 0          // + pressed, - raised
-            property real g: 0          // glint
-            property color base: root.well
-
-            function setBase(c) {
-                key.base = c
+    // ===== the keys (single GPU ShaderEffect pass fed by cols x rows Canvas textures) =====
+    Canvas {
+        id: colorCanvas
+        width: root.cols
+        height: root.rows
+        onAvailableChanged: if (available) requestPaint()
+        onPaint: {
+            const ctx = getContext("2d")
+            const cols = width
+            const rows = height
+            const disp = root.displayedHex
+            const n = cols * rows
+            if (disp.length !== n) {
+                ctx.fillStyle = String(root.well)
+                ctx.fillRect(0, 0, cols, rows)
+                return
             }
-
-            x: root.bedX + (index % root.cols) * root.kw
-            y: root.bedY + Math.floor(index / root.cols) * root.kh
-            width: root.kw
-            height: root.kh
-
-            // the hard shadow: fixed, the cap either covers it or leaves it showing
-            Rectangle {
-                x: root.gap / 2 + root.tx
-                y: root.gap / 2 + root.ty
-                width: root.capW
-                height: root.capH
-                radius: root.capR
-                color: root.keyShadow
-                antialiasing: true
-            }
-
-            Rectangle {
-                id: cap
-                readonly property real travel: Math.max(-1.25, Math.min(1.1, key.d))
-                x: root.gap / 2 + travel * root.tx * 0.92
-                y: root.gap / 2 + travel * root.ty * 0.92
-                width: root.capW
-                height: root.capH
-                radius: root.capR
-                antialiasing: true
-                scale: 1 - 0.12 * travel
-                transformOrigin: Item.Center
-
-                // Every key has its own colours, so every gradient is its own texture and its
-                // own draw call (about 330 of them). Lite paints the plain colour instead.
-                color: key.base
-                gradient: root.flatKeys ? null : capGradient
-
-                Gradient {
-                    id: capGradient
-                    GradientStop { position: 0.0; color: Qt.lighter(key.base, 1.14) }
-                    GradientStop { position: 1.0; color: key.base }
-                }
-
-                // light on a raised key, shade on a pressed one, white on a glint
-                Rectangle {
-                    anchors.fill: parent
-                    radius: parent.radius
-                    antialiasing: true
-                    color: key.g > 0.02 || key.d < 0 ? "#ffffff" : root.wellDeep
-                    opacity: key.g > 0.02
-                        ? Math.min(0.85, Math.max(key.g * 0.8, -key.d * 0.2))
-                        : (key.d < 0 ? Math.min(0.3, -key.d * 0.22) : Math.min(0.4, key.d * 0.3))
-                }
+            for (let i = 0; i < n; i++) {
+                ctx.fillStyle = disp[i]
+                ctx.fillRect(i % cols, (i / cols) | 0, 1, 1)
             }
         }
+    }
+
+    ShaderEffectSource {
+        id: colorTex
+        sourceItem: colorCanvas
+        hideSource: true
+        visible: false
+        smooth: false
+        live: true
+        textureSize: Qt.size(root.cols, root.rows)
+    }
+
+    Canvas {
+        id: stateCanvas
+        width: root.cols
+        height: root.rows
+        onAvailableChanged: if (available) requestPaint()
+        onPaint: {
+            const ctx = getContext("2d")
+            const cols = width
+            const rows = height
+            const H = root._hex256
+            ctx.fillStyle = "#800000"
+            ctx.fillRect(0, 0, cols, rows)
+            const b = root.bed
+            if (!b || !b.p || !b.g)
+                return
+            const P = b.p
+            const G = b.g
+            const n = Math.min(cols * rows, b.n)
+            for (let i = 0; i < n; i++) {
+                const pv = P[i]
+                const gv = G[i]
+                if (pv === 0 && gv === 0)
+                    continue
+                let dn = pv / 2.7 + 0.5
+                if (dn < 0) dn = 0; else if (dn > 1) dn = 1
+                const u16 = (dn * 65535 + 0.5) | 0
+                const gi = gv <= 0 ? 0 : (gv >= 1 ? 255 : (gv * 255 + 0.5) | 0)
+                ctx.fillStyle = "#" + H[u16 >> 8] + H[u16 & 255] + H[gi]
+                ctx.fillRect(i % cols, (i / cols) | 0, 1, 1)
+            }
+        }
+    }
+
+    ShaderEffectSource {
+        id: stateTex
+        sourceItem: stateCanvas
+        hideSource: true
+        visible: false
+        smooth: false
+        live: true
+        textureSize: Qt.size(root.cols, root.rows)
+    }
+
+    readonly property real bedPad: 6
+
+    ShaderEffect {
+        id: keyBedShader
+        x: root.bedX - root.bedPad
+        y: root.bedY - root.bedPad
+        width: root.bedW + 2 * root.bedPad
+        height: root.bedH + 2 * root.bedPad
+
+        readonly property vector2d bedRectSize: Qt.vector2d(width, height)
+        readonly property vector2d gridSize: Qt.vector2d(root.cols, root.rows)
+        readonly property vector2d cellSize: Qt.vector2d(root.kw, root.kh)
+        readonly property vector2d capSize: Qt.vector2d(root.capW, root.capH)
+        readonly property vector2d capShift: Qt.vector2d(root.tx, root.ty)
+        readonly property real bedPad: root.bedPad
+        readonly property real gap: root.gap
+        readonly property real capR: root.capR
+        readonly property real px: 1 / Math.max(1, Screen.devicePixelRatio)
+        readonly property real flatKeys: root.flatKeys ? 1 : 0
+        readonly property color wellDeep: root.wellDeep
+        readonly property color shadowColor: root.keyShadow
+        property variant colorTex: colorTex
+        property variant stateTex: stateTex
+
+        fragmentShader: Directories.shader("visualizer/sekai_keybed.frag.qsb")
     }
 
     // Paused: the colours sleep.
