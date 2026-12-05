@@ -747,6 +747,43 @@ Scope {
         panelFace.closeDialogs()
     }
 
+    property string pendingAppsAppend: ""
+    property string pendingAppsSet: ""
+    property bool pendingAppsSetFlag: false
+    property bool pendingAppsReset: false
+
+    // Proxy helpers so callers can manipulate the Apps search box before the lazy Loader mounts.
+    readonly property var appsFace: ({
+        query: appsLoader.item ? appsLoader.item.query : "",
+        reset: () => {
+            root.pendingAppsAppend = ""
+            root.pendingAppsSet = ""
+            root.pendingAppsSetFlag = false
+            if (appsLoader.item) appsLoader.item.reset()
+            else root.pendingAppsReset = true
+        },
+        appendText: text => {
+            if (appsLoader.item) appsLoader.item.appendText(text)
+            else root.pendingAppsAppend += text
+        },
+        setText: text => {
+            root.pendingAppsAppend = ""
+            root.pendingAppsReset = false
+            if (appsLoader.item) appsLoader.item.setText(text)
+            else {
+                root.pendingAppsSet = text
+                root.pendingAppsSetFlag = true
+            }
+        },
+        back: () => {
+            if (appsLoader.item) appsLoader.item.back()
+            else root.back()
+        },
+        focusSearch: () => {
+            if (appsLoader.item) appsLoader.item.focusSearch()
+        }
+    })
+
     // To the Apps screen, with `seed` already typed into its search box.
     function goApps(seed) {
         if (!open || settingsShown)
@@ -1920,7 +1957,22 @@ Scope {
         // Nor while a fullscreen window is up: a window that stays mapped over (or, for some
         // apps, behind) a fullscreen window keeps getting in the way, so it goes away when the
         // phone closes then, as it always did, and comes back with the next open.
+        readonly property bool unloadIdle: SettingsService.flag("perf.unloadPhone") || SettingsService.flag("perf.lowEnd")
         property bool keepAlive: false
+        Timer {
+            id: keepAliveCooldown
+            interval: 20000
+            onTriggered: {
+                if (!win.shown && win.unloadIdle)
+                    win.keepAlive = false
+            }
+        }
+        onUnloadIdleChanged: {
+            if (!shown && keepAlive && unloadIdle)
+                keepAliveCooldown.restart()
+            else if (!unloadIdle)
+                keepAliveCooldown.stop()
+        }
         // A preset (or a new picture) changed what the phone shows while its window was kept
         // mapped: the banner and avatar layers came out loaded but blank until qs restarted.
         // So after such a change the window is let go once the phone is away (at once if it
@@ -1929,12 +1981,17 @@ Scope {
         property bool unmapWhenHidden: false
         onShownChanged: {
             if (shown) {
+                keepAliveCooldown.stop()
                 keepAlive = true
             } else if (unmapWhenHidden) {
+                keepAliveCooldown.stop()
                 unmapWhenHidden = false
                 keepAlive = false
             } else if (root.fullscreenUp) {
+                keepAliveCooldown.stop()
                 keepAlive = false
+            } else if (unloadIdle) {
+                keepAliveCooldown.restart()
             }
         }
         function unmapSoon() {
@@ -2971,46 +3028,72 @@ Scope {
                         onMicrophoneStreamDragEnded: id => root.source.endStreamDrag("source-output", id)
                     }
 
-                    // The Apps screen (LauncherFace.qml): the same 654x1214 frame,
-                    // in the same body. It comes up from a little below while the
-                    // Quick screen slides away upward.
-                    LauncherFace {
-                        id: appsFace
+                    // The Apps screen (LauncherFace.qml): lazy-loaded when Apps opens and freed
+                    // with win.keepAlive when idle, so startup and Quick-only sessions pay zero.
+                    Loader {
+                        id: appsLoader
+                        anchors.fill: parent
+                        active: win.visible && (root.faceScreen === "apps" || root.routeK > 0.001 || root.routing || item !== null)
+                        visible: item !== null && (root.faceScreen === "apps" || root.routeK > 0.001 || root.routing)
 
-                        opacity: FM.smooth(0.3, 1.0, root.routeK)
-                        y: 34 * (1 - root.routeK)
-                        visible: opacity > 0.001
-                        enabled: root.faceScreen === "apps" && root.open
-
-                        source: root.appSource
-                        renderScale: phone.renderScale
-                        // Its wallpaper is the one drawn behind the apps.
-                        screenName: root.targetScreen ? root.targetScreen.name : ""
-                        // Only this much of the phone shows at rest: the bottom
-                        // button is laid out above the monitor's edge.
-                        visibleBottom: Math.min(win.faceCutoffLeftY, win.faceCutoffRightY)
-                        visibleReach: Math.max(win.faceCutoffLeftY, win.faceCutoffRightY) + win.faceRevealLeft
-                        clockText: panelFace.clockText
-                        dateText: panelFace.dateText
-                        downloadBps: root.source.downloadBps
-                        uploadBps: root.source.uploadBps
-
-                        onAppActivated: app => {
-                            root.close()
-                            if (root.appSource)
-                                root.appSource.launch(app)
+                        onLoaded: {
+                            if (!item)
+                                return
+                            if (root.pendingAppsReset) {
+                                root.pendingAppsReset = false
+                                item.reset()
+                            }
+                            if (root.pendingAppsSetFlag) {
+                                root.pendingAppsSetFlag = false
+                                item.setText(root.pendingAppsSet)
+                                root.pendingAppsSet = ""
+                            }
+                            if (root.pendingAppsAppend !== "") {
+                                item.appendText(root.pendingAppsAppend)
+                                root.pendingAppsAppend = ""
+                            }
+                            if (root.open && !root.settingsShown && root.faceScreen === "apps")
+                                item.focusSearch()
                         }
-                        onCloseRequested: root.back()
-                        onJumpRequested: n => root.jump(n)
-                        // An extra was run or copied (a system action, a command,
-                        // a copied colour...): the phone goes away.
-                        onDoneRequested: root.close()
-                        // The colour eyedropper needs the screen; the phone comes
-                        // back on the colour card once a colour is picked.
-                        onPickerRequested: root.close()
-                        onColorPickedBack: hex => {
-                            root.openAppsOn(root.focusedScreen())
-                            appsFace.setText("color " + hex)
+
+                        sourceComponent: Component {
+                            LauncherFace {
+                                opacity: FM.smooth(0.3, 1.0, root.routeK)
+                                y: 34 * (1 - root.routeK)
+                                visible: opacity > 0.001
+                                enabled: root.faceScreen === "apps" && root.open
+
+                                source: root.appSource
+                                renderScale: phone.renderScale
+                                // Its wallpaper is the one drawn behind the apps.
+                                screenName: root.targetScreen ? root.targetScreen.name : ""
+                                // Only this much of the phone shows at rest: the bottom
+                                // button is laid out above the monitor's edge.
+                                visibleBottom: Math.min(win.faceCutoffLeftY, win.faceCutoffRightY)
+                                visibleReach: Math.max(win.faceCutoffLeftY, win.faceCutoffRightY) + win.faceRevealLeft
+                                clockText: panelFace.clockText
+                                dateText: panelFace.dateText
+                                downloadBps: root.source.downloadBps
+                                uploadBps: root.source.uploadBps
+
+                                onAppActivated: app => {
+                                    root.close()
+                                    if (root.appSource)
+                                        root.appSource.launch(app)
+                                }
+                                onCloseRequested: root.back()
+                                onJumpRequested: n => root.jump(n)
+                                // An extra was run or copied (a system action, a command,
+                                // a copied colour...): the phone goes away.
+                                onDoneRequested: root.close()
+                                // The colour eyedropper needs the screen; the phone comes
+                                // back on the colour card once a colour is picked.
+                                onPickerRequested: root.close()
+                                onColorPickedBack: hex => {
+                                    root.openAppsOn(root.focusedScreen())
+                                    appsFace.setText("color " + hex)
+                                }
+                            }
                         }
                     }
                 }

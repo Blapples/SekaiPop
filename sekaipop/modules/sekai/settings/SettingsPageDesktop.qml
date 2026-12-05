@@ -657,6 +657,18 @@ SettingsPage {
             checked: SettingsService.flag("perf.lowEnd")
             onToggled: SettingsService.toggle("perf.lowEnd")
         }
+
+        SettingToggle {
+            icon: "cleaning_services"
+            label: "Unload phone after closing"
+            detail: (SettingsService.flag("perf.unloadPhone") || SettingsService.flag("perf.lowEnd"))
+                ? "Frees phone graphics and settings pages 20 s after closing (brief rebuild on reopen)"
+                : "Keeps the Quick Panel and Settings instant in memory once opened"
+            checked: SettingsService.flag("perf.unloadPhone") || SettingsService.flag("perf.lowEnd")
+            enabled: !SettingsService.flag("perf.lowEnd")
+            opacity: SettingsService.flag("perf.lowEnd") ? 0.65 : 1
+            onToggled: SettingsService.toggle("perf.unloadPhone")
+        }
     }
 
     SectionCard {
