@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -192,6 +193,34 @@ def cmd_power(target="toggle"):
     sys.exit(res.returncode)
 
 
+def is_connected(bu, address):
+    try:
+        res = subprocess.run(
+            [bu, "--is-connected", address],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        return res.stdout.strip() == "1"
+    except Exception:
+        return False
+
+
+def run_bounded(cmd, timeout_s):
+    proc = subprocess.Popen(cmd, start_new_session=True)
+    try:
+        return proc.wait(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            proc.kill()
+        proc.wait()
+        raise
+
+
 def cmd_connect(address):
     if not address:
         sys.stderr.write("Usage: bluetooth.py connect <address>\n")
@@ -205,8 +234,14 @@ def cmd_connect(address):
         )
         sys.exit(1)
 
-    res = subprocess.run([bu, "--connect", address], check=False)
-    sys.exit(res.returncode)
+    try:
+        rc = run_bounded([bu, "--connect", address], 12)
+        sys.exit(rc)
+    except subprocess.TimeoutExpired:
+        if is_connected(bu, address):
+            sys.exit(0)
+        sys.stderr.write(f"Timed out connecting to {address}\n")
+        sys.exit(1)
 
 
 def cmd_disconnect(address):
@@ -222,8 +257,16 @@ def cmd_disconnect(address):
         )
         sys.exit(1)
 
-    res = subprocess.run([bu, "--disconnect", address], check=False)
-    sys.exit(res.returncode)
+    try:
+        rc = run_bounded([bu, "--disconnect", address], 3.5)
+        sys.exit(rc)
+    except subprocess.TimeoutExpired:
+        if not is_connected(bu, address):
+            sys.exit(0)
+        sys.stderr.write(
+            f"Could not disconnect {address} (BLE/HID devices must be disconnected in Bluetooth Settings).\n"
+        )
+        sys.exit(1)
 
 
 def main():
