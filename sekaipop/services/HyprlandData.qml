@@ -37,9 +37,18 @@ Singleton {
             updateAll()
     }
 
+    readonly property bool isMac: Qt.platform.os === "osx"
     property bool pending: false
 
     function updateAll() {
+        if (root.isMac) {
+            if (getMonitors.running) {
+                root.pending = true
+                return
+            }
+            getMonitors.running = true
+            return
+        }
         if (getClients.running || getMonitors.running) {
             root.pending = true
             return
@@ -49,7 +58,7 @@ Singleton {
     }
 
     function afterFetch() {
-        if (root.pending && !getClients.running && !getMonitors.running) {
+        if (root.pending && (root.isMac || !getClients.running) && !getMonitors.running) {
             root.pending = false
             root.updateAll()
         }

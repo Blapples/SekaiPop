@@ -81,7 +81,7 @@ Text {
         color: root.color
         fillMode: Image.PreserveAspectFit
         mipmap: true
-        sourceSize: Qt.size(face * (Math.ceil(Screen.devicePixelRatio) + 1), face * (Math.ceil(Screen.devicePixelRatio) + 1))
+        sourceSize: Qt.size(face * Math.max(1, Math.ceil(Screen.devicePixelRatio)), face * Math.max(1, Math.ceil(Screen.devicePixelRatio)))
         source: root.name === "" || root.attempt >= root.solarFiles.length ? ""
             : "file://" + Directories.asset(root.solarFiles[root.attempt])
         onStatusChanged: {

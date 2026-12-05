@@ -635,7 +635,7 @@ Singleton {
     property string matugenFor: ""
 
     function regenerate(path, force) {
-        if (root.current !== "matugen" && !(root.discordSync && root.discordMatugen))
+        if (root.current !== "matugen" && !(root.discordSync && root.discordMatugen) && !root.iconMatugen)
             return
         const img = path ? WallpaperService.imageFor(path) : WallpaperService.imagePath
         if (img === "" || (!force && img === root.matugenFor))
@@ -875,6 +875,9 @@ Singleton {
     //                    whichever shell theme is active (matugen then runs on every
     //                    wallpaper change; the shell's own colours don't change).
     property bool discordMatugen: false
+    // True while macOS Tinted app icons track Matugen wallpaper colours independently of the shell theme.
+    property bool iconMatugen: false
+    onIconMatugenChanged: if (root.iconMatugen) root.regenerate("", false)
 
     // auto: follow Discord's own light/dark setting (dark = the theme's deep
     // colour). "dark" or "light" force one whatever Discord is set to.

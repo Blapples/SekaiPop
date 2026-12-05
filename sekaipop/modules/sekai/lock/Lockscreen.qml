@@ -104,10 +104,22 @@ Scope {
             }
         }
     }
+    readonly property bool isMac: Qt.platform.os === "osx"
+    readonly property string lockScript: Directories.script("macos/lock.swift")
+
+    Loader {
+        id: macLockController
+        active: root.isMac
+        source: root.isMac ? Qt.resolvedUrl("MacLockController.qml") : ""
+        onLoaded: {
+            if (item) item.context = lockContext
+        }
+    }
+
     Process {
         id: logindWatcher
         property bool awaitingSleepState: false
-        running: true
+        running: !root.isMac
         command: [
             "setpriv", "--pdeathsig", "TERM", "dbus-monitor", "--system",
             "type='signal',sender='org.freedesktop.login1',interface='org.freedesktop.login1.Session',member='Lock'",

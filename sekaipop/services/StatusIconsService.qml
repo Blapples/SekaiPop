@@ -113,9 +113,65 @@ Singleton {
     }
 
     // ===== the look =====
+    readonly property bool isMac: Qt.platform.os === "osx"
+    property var macStatus: null
+    property bool macFailed: false
     readonly property string script: Directories.script("system/status-icons.sh")
 
+    function ensureMacStatus() {
+        if (!root.isMac || root.macFailed)
+            return false
+        if (root.macStatus)
+            return true
+        try {
+            const box = Qt.createQmlObject('import QtQuick; import Quickshell.Cocoa as Cocoa; QtObject { readonly property var status: Cocoa.SystemStatus }', root, "StatusIconsMacStatus")
+            if (box && box.status) {
+                root.macStatus = box.status
+                return true
+            }
+            root.macFailed = true
+        } catch (e) {
+            root.macFailed = true
+        }
+        return false
+    }
+
+    function syncMacStatus() {
+        if (!root.macStatus)
+            return
+        root.wifiRadio = root.macStatus.wifiOn
+        root.wifiName = root.macStatus.wifiSsid
+        root.ethernetName = root.macStatus.ethernetConnected ? "connected" : ""
+        root.networkKnown = true
+        root.bluetoothShown = root.macStatus.bluetoothAvailable
+        root.bluetoothOn = root.macStatus.bluetoothOn
+        root.bluetoothDevice = root.macStatus.bluetoothOn ? root.macStatus.bluetoothDevice : ""
+    }
+
+    onWantedChanged: {
+        if (root.wanted && root.ensureMacStatus()) {
+            root.macStatus.refreshAll()
+            root.syncMacStatus()
+        }
+    }
+
+    Component.onCompleted: {
+        if (root.wanted && root.ensureMacStatus())
+            root.syncMacStatus()
+    }
+
+    Connections {
+        target: root.isMac && root.wanted ? root.macStatus : null
+        function onNetworkChanged() { root.syncMacStatus() }
+        function onBluetoothChanged() { root.syncMacStatus() }
+    }
+
     function refresh() {
+        if (root.isMac && root.ensureMacStatus()) {
+            root.macStatus.refreshAll()
+            root.syncMacStatus()
+            return
+        }
         if (!looker.running)
             looker.exec(["sh", root.script])
     }
@@ -148,7 +204,7 @@ Singleton {
     Timer {
         interval: 8000
         repeat: true
-        running: root.wanted
+        running: root.wanted && !(root.isMac && root.macStatus !== null)
         triggeredOnStart: true
         onTriggered: root.refresh()
     }

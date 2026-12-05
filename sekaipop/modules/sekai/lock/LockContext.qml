@@ -21,7 +21,8 @@ Scope {
     // that also honours faillock). If a correct password is refused with
     // "PAM error", check /etc/pam.d/ for what your distro calls it —
     // e.g. "system-auth" — and change this one line.
-    property string pamService: "login"
+    readonly property bool isMac: Qt.platform.os === "osx"
+    property string pamService: root.isMac ? "screensaver" : "login"
 
     property string currentText: ""
     property bool unlockInProgress: false
@@ -96,7 +97,8 @@ Scope {
         if (LockState.phase !== "locked")
             return
         root.armed = ""
-        stopFp()
+        if (typeof root.stopFp === "function")
+            root.stopFp()
         root.clearText()
         sleepAction.running = true
     }
@@ -116,17 +118,23 @@ Scope {
 
     Process {
         id: rebootAction
-        command: ["sh", "-c", "systemctl reboot || loginctl reboot"]
+        command: root.isMac
+            ? ["osascript", "-e", "tell application \"System Events\" to restart"]
+            : ["sh", "-c", "systemctl reboot || loginctl reboot"]
     }
 
     Process {
         id: powerOffAction
-        command: ["sh", "-c", "systemctl poweroff || loginctl poweroff"]
+        command: root.isMac
+            ? ["osascript", "-e", "tell application \"System Events\" to shut down"]
+            : ["sh", "-c", "systemctl poweroff || loginctl poweroff"]
     }
 
     Process {
         id: sleepAction
-        command: ["sh", "-c", "systemctl suspend || loginctl suspend"]
+        command: root.isMac
+            ? ["pmset", "sleepnow"]
+            : ["sh", "-c", "systemctl suspend || loginctl suspend"]
     }
 
     function typeText(t) {
@@ -172,6 +180,12 @@ Scope {
             return
         if (!LockState.locked || root.unlockInProgress || root.fprintActive || root.fprintExhausted)
             return
+        if (root.isMac) {
+            root.fprintActive = true
+            root.fprintListening = true
+            root.fprintMessage = "Touch ID or Apple Watch"
+            return
+        }
         root.fprintActive = true
         root.fprintListening = false
         pamFp.start()
@@ -322,6 +336,10 @@ Scope {
                 root.failureText = "Too many tries — wait a moment"
             else
                 root.failureText = "Wrong password"
+
+            if (root.isMac && root.failureCount >= 5) {
+                Quickshell.execDetached(["/usr/bin/swift", Directories.script("macos/lock.swift"), "lock"])
+            }
 
             // Re-enable fingerprint scanning if password check failed.
             startFp()

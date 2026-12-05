@@ -29,7 +29,7 @@ var KINDS = {
     alarm: 2, timer: 2, schedule: 2, notifications: 2, bolt: 2,
     // Mysterious
     terminal: 3, vpn_lock: 3, vpn_key: 3, music_cast: 3, view_carousel: 3,
-    memory: 3, extension: 3,
+    memory: 3, extension: 3, headset: 3, headphones: 3, speaker: 3,
     // Pure
     system_update: 4, check_circle: 4, download: 4, done: 4, wallpaper: 4,
     palette: 4, update: 4

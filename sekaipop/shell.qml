@@ -196,6 +196,25 @@ ShellRoot {
     // header comment for the exact hyprland.lua binds to add.
     OSDPopup {}
 
+    // On macOS, intercept hardware volume/brightness keys via CGEventTap so
+    // our shell handles them without doubling with macOS's native bezel/HUD.
+    Loader {
+        active: Qt.platform.os === "osx"
+        source: Qt.platform.os === "osx" ? Qt.resolvedUrl("modules/sekai/onScreenDisplay/MacMediaKeys.qml") : ""
+    }
+
+    // On macOS, manage native display color profiles and expose IPC handler.
+    Loader {
+        active: Qt.platform.os === "osx"
+        source: Qt.platform.os === "osx" ? Qt.resolvedUrl("modules/sekai/settings/MacColorProfile.qml") : ""
+    }
+
+    // On macOS 26+, sync app icon rendering style (Default | Dark | Clear | Tinted) and expose IPC.
+    Loader {
+        active: Qt.platform.os === "osx"
+        source: Qt.platform.os === "osx" ? Qt.resolvedUrl("modules/sekai/settings/MacAppIcons.qml") : ""
+    }
+
     // "● REC" in the top-right corner while the screen is being recorded
     // (RecordingIndicator.qml); click it to stop.
     RecordingIndicator {}
@@ -254,6 +273,9 @@ ShellRoot {
     // Low-battery warnings (20 / 15 / 10 / 5 %), sent as notifications through the
     // daemon above. Idle on a desktop with no battery. Settings > General > Time & alerts.
     BatteryAlertService {}
+
+    // Audio output change announcements (Bluetooth headsets, USB, speakers).
+    AudioDeviceService {}
 
     // The idle times (lock, screen off, sleep), written for hypridle. A singleton only
     // exists once something reads it, and this one has to write its file at startup.
@@ -567,6 +589,12 @@ ShellRoot {
             quickPanel: panel
             picker: wallpaperEntry
         }
+    }
+
+    // SekaiPop privacy dots overlay on top of the screen (top edge / notch)
+    Variants {
+        model: Quickshell.screens
+        PrivacyDotOverlay {}
     }
 
     // The screen lock (Lockscreen.qml): one WlSessionLock for the whole
@@ -1346,7 +1374,9 @@ ShellRoot {
     // adding an entry to EditMode.widgetList (and its widgetOn / addWidget /
     // removeWidget).
     //   qs -c sekaipop ipc call desktopedit toggle   (or: open / close)
-    DesktopMenu {}
+    DesktopMenu {
+        picker: wallpaperEntry
+    }
     EditTray {}
     // A widget pulled up off the shelf follows the pointer in a window of its own.
     EditDragGhost {}

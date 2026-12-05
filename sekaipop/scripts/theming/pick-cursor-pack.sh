@@ -28,39 +28,48 @@ fi
 title="Choose a Windows cursor pack (.zip or install.inf)"
 patterns="*.zip *.ZIP *.inf *.INF *.cur *.CUR *.ani *.ANI"
 
-chooser=""
-for c in ${SEKAIPOP_CHOOSER:-} kdialog zenity yad; do
-    case "$c" in
-        zenity|kdialog|yad) ;;
-        *) continue ;;
-    esac
-    if command -v "$c" >/dev/null 2>&1; then
-        chooser="$c"
-        break
-    fi
-done
+if [ "$(uname -s)" = "Darwin" ]; then
+    f=$(osascript -e 'try
+        set f to choose file with prompt "'"$title"'" of type {"zip", "inf", "cur", "ani"} default location (POSIX file "'"$start"'")
+        return POSIX path of f
+    on error
+        return ""
+    end try' </dev/null 2>/dev/null)
+else
+    chooser=""
+    for c in ${SEKAIPOP_CHOOSER:-} kdialog zenity yad; do
+        case "$c" in
+            zenity|kdialog|yad) ;;
+            *) continue ;;
+        esac
+        if command -v "$c" >/dev/null 2>&1; then
+            chooser="$c"
+            break
+        fi
+    done
 
-case "$chooser" in
-    zenity)
-        # shellcheck disable=SC2086
-        f=$(zenity --file-selection --title="$title" --filename="$start/" \
-                --file-filter="Windows cursors | $patterns" 2>/dev/null)
-        ;;
-    kdialog)
-        f=$(kdialog --title "$title" --getopenfilename "$start" "$patterns|Windows cursors" 2>/dev/null)
-        ;;
-    yad)
-        # shellcheck disable=SC2086
-        f=$(yad --file --title="$title" --filename="$start/" \
-                --file-filter="Windows cursors | $patterns" 2>/dev/null)
-        ;;
-    *)
-        echo "no file chooser found: install zenity (or kdialog / yad)" >&2
-        command -v notify-send >/dev/null 2>&1 \
-            && notify-send -a Cursors "Can't choose a file" "Install zenity (or kdialog / yad) to get a file chooser."
-        exit 127
-        ;;
-esac
+    case "$chooser" in
+        zenity)
+            # shellcheck disable=SC2086
+            f=$(zenity --file-selection --title="$title" --filename="$start/" \
+                    --file-filter="Windows cursors | $patterns" 2>/dev/null)
+            ;;
+        kdialog)
+            f=$(kdialog --title "$title" --getopenfilename "$start" "$patterns|Windows cursors" 2>/dev/null)
+            ;;
+        yad)
+            # shellcheck disable=SC2086
+            f=$(yad --file --title="$title" --filename="$start/" \
+                    --file-filter="Windows cursors | $patterns" 2>/dev/null)
+            ;;
+        *)
+            echo "no file chooser found: install zenity (or kdialog / yad)" >&2
+            command -v notify-send >/dev/null 2>&1 \
+                && notify-send -a Cursors "Can't choose a file" "Install zenity (or kdialog / yad) to get a file chooser."
+            exit 127
+            ;;
+    esac
+fi
 
 [ -n "$f" ] && [ -e "$f" ] || exit 1
 

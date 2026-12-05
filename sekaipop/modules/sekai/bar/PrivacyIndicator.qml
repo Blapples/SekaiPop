@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 
@@ -28,12 +29,13 @@ Item {
     // Which edge the bar is on, so the tag opens towards the screen.
     property string barPosition: "top"
     property bool micLive: false
+    property bool cameraLive: false
     property bool audioLive: false
     property bool screenLive: false
     // What the hover tag says (one line per thing in use).
     property string detailText: ""
 
-    readonly property bool live: micLive || audioLive || screenLive
+    readonly property bool live: micLive || audioLive || screenLive || cameraLive
 
     // 0 -> 1. Also what the bar's layout uses to open and close this module's
     // slot gradually (see Status_Bar.qml).
@@ -45,31 +47,26 @@ Item {
     opacity: Math.min(1, reveal * 1.5)
     scale: 0.55 + 0.45 * reveal
 
-    // Which icons are on the pill. They follow micLive / screenLive while
-    // something is in use, and stay as they were while it fades out (the
-    // live flags are already false by then, which would empty the pill).
-    //
-    // Both are set together, from micLive / screenLive themselves. (It used to
-    // test `live` inside each change handler: `live` can still hold its old
-    // value at that moment, so the icons were sometimes not updated and the
-    // pill came up empty until the shell was reloaded. A leftover icon from the
-    // last time could also show for the wrong thing.)
     property bool micShown: false
+    property bool cameraShown: false
     property bool audioShown: false
     property bool screenShown: false
     function refreshShown() {
-        if (micLive || audioLive || screenLive) {
+        if (micLive || audioLive || screenLive || cameraLive) {
             micShown = micLive
+            cameraShown = cameraLive
             audioShown = audioLive
             screenShown = screenLive
         }
     }
     onMicLiveChanged: refreshShown()
+    onCameraLiveChanged: refreshShown()
     onAudioLiveChanged: refreshShown()
     onScreenLiveChanged: refreshShown()
     Component.onCompleted: refreshShown()
 
     readonly property color warn: "#ff6f91"
+    readonly property color camColor: "#30d158"
 
     implicitWidth: pill.implicitWidth
     implicitHeight: pill.implicitHeight
@@ -80,20 +77,13 @@ Item {
         cornerRadius: mt.radiusBadge
         ringWidth: vertical ? 6 : 8
         capKeepsFill: true   // Capsule bar: the warning colour is the point, keep it
-        fillColor: root.warn
+        fillColor: (root.cameraShown && !root.micShown && !root.screenShown) ? root.camColor : root.warn
+        pressed: area.pressed
 
         implicitWidth: root.vertical ? pill.barVWidth
                                      : row.implicitWidth + 2 * ringWidth + 14
         implicitHeight: root.vertical ? col.implicitHeight + (pill.capsule ? 4 : 2 * ringWidth) + 12 + mt.shadowOffset
                                       : mt.pillHeight + mt.shadowOffset
-
-        // A slow pulse so it is hard to miss without being annoying.
-        SequentialAnimation on opacity {
-            running: root.live
-            loops: Animation.Infinite
-            NumberAnimation { to: 0.82; duration: 900; easing.type: Easing.InOutSine }
-            NumberAnimation { to: 1.0; duration: 900; easing.type: Easing.InOutSine }
-        }
 
         Row {
             id: row
@@ -101,6 +91,14 @@ Item {
             anchors.centerIn: parent
             spacing: 5
 
+            MaterialIcon {
+                visible: root.cameraShown
+                anchors.verticalCenter: parent.verticalCenter
+                name: "videocam"
+                size: 16
+                fill: 1
+                color: mt.colBorder
+            }
             MaterialIcon {
                 visible: root.micShown
                 anchors.verticalCenter: parent.verticalCenter
@@ -134,6 +132,14 @@ Item {
             spacing: 4
 
             MaterialIcon {
+                visible: root.cameraShown
+                anchors.horizontalCenter: parent.horizontalCenter
+                name: "videocam"
+                size: 16
+                fill: 1
+                color: mt.colBorder
+            }
+            MaterialIcon {
                 visible: root.micShown
                 anchors.horizontalCenter: parent.horizontalCenter
                 name: "mic"
@@ -160,18 +166,29 @@ Item {
         }
     }
 
-    // Hover: what is in use and by whom, as a small tag towards the inside of
-    // the screen.
+    signal clicked()
+
+    readonly property string summaryText: {
+        const parts = []
+        if (cameraLive) parts.push("Camera in use by: " + (cameraShown && PrivacyService.cameraApps.length > 0 ? PrivacyService.cameraApps.join(", ") : "an app"))
+        if (micLive) parts.push("Microphone in use by: " + (micShown && PrivacyService.micApps.length > 0 ? PrivacyService.micApps.join(", ") : "an app"))
+        if (screenLive) parts.push("Screen shared with: " + (screenShown && PrivacyService.screenApps.length > 0 ? PrivacyService.screenApps.join(", ") : "an app"))
+        if (audioLive) parts.push("Desktop audio recorded by: " + (audioShown && PrivacyService.audioApps.length > 0 ? PrivacyService.audioApps.join(", ") : "an app"))
+        return parts.join("\n")
+    }
+
     MouseArea {
         id: area
         anchors.fill: parent
         hoverEnabled: true
-        acceptedButtons: Qt.AllButtons
+        acceptedButtons: Qt.LeftButton
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.clicked()
     }
     BarTip {
         shown: area.containsMouse
         pressed: area.pressed
-        text: root.detailText
+        text: root.detailText !== "" ? root.detailText : root.summaryText
         barPosition: root.barPosition
     }
 }

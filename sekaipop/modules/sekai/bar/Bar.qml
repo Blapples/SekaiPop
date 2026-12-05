@@ -153,6 +153,31 @@ PanelWindow {
     exclusiveZone: win.autoHide ? 0 : win.stripSize - win.transparentTrim
     color: "transparent"
 
+    // ===== macOS Menu Bar Peek =====
+    property bool menuBarPeeking: false
+
+    Connections {
+        target: win.traySource
+        function onMenuBarPeekRequested() {
+            win.menuBarPeeking = true
+            peekTimer.restart()
+        }
+    }
+
+    Timer {
+        id: peekTimer
+        interval: 6000
+        onTriggered: win.menuBarPeeking = false
+    }
+
+    WlrLayershell.layer: (Qt.platform.os === "osx" && win.barPosition === "top" && win.menuBarPeeking)
+        ? WlrLayer.Bottom
+        : WlrLayer.Top
+    margins.top: (Qt.platform.os === "osx" && win.barPosition === "top" && win.menuBarPeeking) ? 36 : 0
+    Behavior on margins.top {
+        NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+    }
+
     // Game Mode (GameModeService.qml): the bar is a fixed strip of date / clock /
     // weather that only shows. Nothing on it can be clicked or hovered, so every
     // click goes through to the game (the same 1 px as while editing).
@@ -200,7 +225,7 @@ PanelWindow {
     property bool hoverWin: false
     readonly property bool popupOpen: win.trayOpen || trayPopups.showing || win.batteryPopupOpen
         || win.utilPopupOpen || win.resourcePopupOpen || win.calendarPopupOpen || win.weatherPopupOpen
-        || win.mediaPopupOpen || win.eqPopupOpen || win.discordPopupOpen || win.pluginPopup !== ""
+        || win.mediaPopupOpen || win.eqPopupOpen || win.discordPopupOpen || win.privacyPopupOpen || win.pluginPopup !== ""
     readonly property bool revealed: !win.autoHide || win.editing || win.hoverWin || win.popupOpen
         || hideGrace.running || peekHold.running
     // How deep the line on the edge is, real pixels.
@@ -258,6 +283,7 @@ PanelWindow {
                 win.mediaPopupOpen = false
                 win.eqPopupOpen = false
                 win.discordPopupOpen = false
+                win.privacyPopupOpen = false
                 win.pluginPopup = ""
         }
     }
@@ -277,6 +303,7 @@ PanelWindow {
                 win.mediaPopupOpen = false
                 win.eqPopupOpen = false
                 win.discordPopupOpen = false
+                win.privacyPopupOpen = false
                 win.pluginPopup = ""
         }
     }
@@ -393,6 +420,7 @@ PanelWindow {
     property bool mediaPopupOpen: false
     property bool eqPopupOpen: false
     property bool discordPopupOpen: false
+    property bool privacyPopupOpen: false
     // The utility keys' flyout (UtilPopup.qml), for a short standing bar.
     property bool utilPopupOpen: false
     // The plugin whose popup is open, as "plugin:<id>" ("" = none): one at a time, like the rest.
@@ -412,6 +440,7 @@ PanelWindow {
         eqPopupOpen = false
         mediaPopupOpen = false
         discordPopupOpen = false
+        privacyPopupOpen = false
         batteryPopupOpen = false
         utilPopupOpen = false
         resourcePopupOpen = false
@@ -520,6 +549,7 @@ PanelWindow {
         resourcePopupOpen = false
         calendarPopupOpen = false
         weatherPopupOpen = false
+        privacyPopupOpen = false
         utilPopupOpen = false
         pluginPopup = ""
         batteryPopupOpen = !batteryPopupOpen
@@ -532,6 +562,7 @@ PanelWindow {
         utilPopupOpen = false
         calendarPopupOpen = false
         weatherPopupOpen = false
+        privacyPopupOpen = false
         pluginPopup = ""
         resourcePopupOpen = !resourcePopupOpen
     }
@@ -543,6 +574,7 @@ PanelWindow {
         utilPopupOpen = false
         resourcePopupOpen = false
         weatherPopupOpen = false
+        privacyPopupOpen = false
         pluginPopup = ""
         calendarPopupOpen = !calendarPopupOpen
     }
@@ -554,8 +586,21 @@ PanelWindow {
         utilPopupOpen = false
         resourcePopupOpen = false
         calendarPopupOpen = false
+        privacyPopupOpen = false
         pluginPopup = ""
         weatherPopupOpen = !weatherPopupOpen
+    }
+    function togglePrivacyPopup() {
+        eqPopupOpen = false
+        mediaPopupOpen = false
+        discordPopupOpen = false
+        batteryPopupOpen = false
+        utilPopupOpen = false
+        resourcePopupOpen = false
+        calendarPopupOpen = false
+        weatherPopupOpen = false
+        pluginPopup = ""
+        privacyPopupOpen = !privacyPopupOpen
     }
     // The tools key of a short standing bar (Status_Bar `utilFlyout`).
     function toggleUtilPopup() {
@@ -566,6 +611,7 @@ PanelWindow {
         resourcePopupOpen = false
         calendarPopupOpen = false
         weatherPopupOpen = false
+        privacyPopupOpen = false
         pluginPopup = ""
         utilPopupOpen = !utilPopupOpen
     }
@@ -678,6 +724,23 @@ PanelWindow {
             percentage: batterySource.percentage
             statusLabel: batterySource.statusLabel
             timeRemaining: batterySource.timeRemaining
+        }
+    }
+
+    LazyLoader {
+        id: privacyPopupLazy
+        property bool want: win.privacyPopupOpen
+        property bool seen: false
+        onWantChanged: if (want) seen = true
+        active: seen
+
+        PrivacyPopup {
+            property bool ready: false
+            Component.onCompleted: Qt.callLater(() => ready = true)
+            open: privacyPopupLazy.want && ready
+            parentWindow: win
+            anchorItem: statusBar.privacyToggle
+            onCloseRequested: win.privacyPopupOpen = false
         }
     }
 
@@ -1063,13 +1126,17 @@ PanelWindow {
                 notificationCount: win.quickPanel.notificationSource.count
                 notificationsMuted: !win.quickPanel.source.notificationsOn
 
-                // Who has the microphone, what is playing, or the screen (PrivacyService).
+                // Who has the microphone, camera, what is playing, or the screen (PrivacyService).
                 privacyMic: PrivacyService.micLive
+                privacyCamera: PrivacyService.cameraLive
                 privacyAudio: PrivacyService.audioLive
                 privacyScreen: PrivacyService.screenLive
+                onPrivacyClicked: win.togglePrivacyPopup()
                 // The hover tag: one line per thing in use.
                 privacyDetail: {
                     const lines = []
+                    if (PrivacyService.cameraLive)
+                        lines.push("Camera in use by: " + PrivacyService.cameraApps.join(", "))
                     if (PrivacyService.screenLive)
                         lines.push("Screen shared with: " + PrivacyService.screenApps.join(", "))
                     if (PrivacyService.micLive)

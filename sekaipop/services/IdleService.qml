@@ -26,7 +26,9 @@ import qs.modules.common
 Singleton {
     id: root
 
+    readonly property bool isMac: Qt.platform.os === "osx"
     readonly property string script: Directories.script("system/idle-config.sh")
+    readonly property string macIdleScript: Directories.script("macos/idle.swift")
 
     readonly property int lockMinutes: SettingsService.get("idle.lock")
     readonly property int screenOffMinutes: SettingsService.get("idle.screenOff")
@@ -42,6 +44,11 @@ Singleton {
     // Why the last link() didn't link ("" when it did, or before one ran).
     property string linkError: ""
 
+    // Active macOS `pmset -g` timers in minutes (-1 = unknown, 0 = Never).
+    property int macDisplaySleepMin: -1
+    property int macSystemSleepMin: -1
+    property bool pendingIdleSleep: false
+
     // Read by shell.qml so the singleton exists from the start: the file has to be
     // written (and kept in step after an update) whether or not the Settings open.
     readonly property bool ready: SettingsService.loaded
@@ -52,6 +59,11 @@ Singleton {
     }
 
     function refresh() {
+        if (root.isMac) {
+            if (!macStatus.running)
+                macStatus.running = true
+            return
+        }
         if (!status.running)
             status.running = true
     }
@@ -59,7 +71,7 @@ Singleton {
     // Switches hypridle.conf over to these times. Writes our file first, so hypridle
     // finds it when it restarts.
     function link() {
-        if (root.linking)
+        if (root.isMac || root.linking)
             return
         root.linking = true
         root.linkError = ""
@@ -68,14 +80,72 @@ Singleton {
     }
 
     // Steppers repeat while held, and every write that changes something restarts
-    // hypridle, so the write waits for the value to settle.
+    // hypridle (or the macOS idle watcher), so the write waits for the value to settle.
     Timer {
         id: settle
         interval: 1200
         onTriggered: root.write()
     }
 
+    function macWantWatcher() {
+        return root.lockMinutes > 0 || root.screenOffMinutes > 0 || root.sleepMinutes > 0
+    }
+
+    readonly property string macRunSnippet: 'src="$1"; shift; bin="${XDG_CACHE_HOME:-$HOME/.cache}/sekaipop/idle-mac"; '
+        + 'if [ ! -x "$bin" ] || [ "$src" -nt "$bin" ]; then '
+        + 'if command -v swiftc >/dev/null 2>&1; then '
+        + 'mkdir -p "$(dirname "$bin")"; tmp="$bin.tmp.$$"; '
+        + 'if swiftc -O "$src" -o "$tmp" >/dev/null 2>&1; then mv -f "$tmp" "$bin"; else rm -f "$tmp"; fi; '
+        + 'fi; fi; '
+        + 'if [ -x "$bin" ]; then exec "$bin" "$@"; fi; '
+        + 'exec /usr/bin/swift "$src" "$@"'
+
+    function startMacWatcher() {
+        if (!root.macWantWatcher()) {
+            root.running = true
+            return
+        }
+        const a = root.args()
+        macWatcher.command = ["sh", "-c", root.macRunSnippet, "idle-run", root.macIdleScript, "watch", a[0], a[1], a[2]]
+        macWatcher.running = true
+        root.running = true
+    }
+
+    function restartMacWatcher() {
+        if (macWatcher.running) {
+            macWatcher.restartQueued = true
+            macWatcher.running = false
+            return
+        }
+        root.startMacWatcher()
+    }
+
+    function sleepFromIdle() {
+        if (LockState.phase === "locked") {
+            root.pendingIdleSleep = true
+            macSleepSettle.restart()
+            return
+        }
+        root.pendingIdleSleep = true
+        macSleepSafety.restart()
+        LockState.lock()
+    }
+
+    function runIdleSleep() {
+        if (!root.pendingIdleSleep)
+            return
+        root.pendingIdleSleep = false
+        macSleepSettle.stop()
+        macSleepSafety.stop()
+        if (!macSleepAction.running)
+            macSleepAction.running = true
+    }
+
     function write() {
+        if (root.isMac) {
+            root.restartMacWatcher()
+            return
+        }
         if (writer.running) {
             writer.queued = true
             return
@@ -86,7 +156,7 @@ Singleton {
     onLockMinutesChanged: if (SettingsService.loaded) settle.restart()
     onScreenOffMinutesChanged: if (SettingsService.loaded) settle.restart()
     onSleepMinutesChanged: if (SettingsService.loaded) settle.restart()
-    onSleepActionChanged: if (SettingsService.loaded) settle.restart()
+    onSleepActionChanged: if (SettingsService.loaded && !root.isMac) settle.restart()
 
     Connections {
         target: SettingsService
@@ -96,7 +166,19 @@ Singleton {
         }
     }
 
+    Connections {
+        target: LockState
+        function onPhaseChanged() {
+            if (root.pendingIdleSleep && LockState.phase === "locked")
+                macSleepSettle.restart()
+        }
+    }
+
     Component.onCompleted: {
+        if (root.isMac) {
+            root.linked = "yes"
+            root.canHibernate = "no"
+        }
         if (SettingsService.loaded)
             root.write()
         root.refresh()
@@ -164,11 +246,92 @@ Singleton {
         }
     }
 
+    Process {
+        id: macStatus
+        command: ["sh", "-c", root.macRunSnippet, "idle-run", root.macIdleScript, "status"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                for (const line of text.split("\n")) {
+                    const i = line.indexOf("=")
+                    if (i < 0)
+                        continue
+                    const k = line.slice(0, i), v = parseInt(line.slice(i + 1).trim(), 10)
+                    if (isNaN(v))
+                        continue
+                    if (k === "displaysleep")
+                        root.macDisplaySleepMin = v
+                    else if (k === "sleep")
+                        root.macSystemSleepMin = v
+                }
+            }
+        }
+    }
+
+    Process {
+        id: macWatcher
+        property bool restartQueued: false
+
+        stdout: SplitParser {
+            onRead: line => {
+                const ev = line.trim()
+                if (ev === "event=lock") {
+                    if (LockState.phase === "idle")
+                        LockState.lock()
+                } else if (ev === "event=screenoff") {
+                    if (!macScreenOffAction.running)
+                        macScreenOffAction.running = true
+                } else if (ev === "event=sleep") {
+                    root.sleepFromIdle()
+                }
+            }
+        }
+
+        stderr: StdioCollector {
+            onStreamFinished: if (text.trim() !== "") console.warn("IdleService: " + text.trim())
+        }
+
+        onExited: {
+            if (macWatcher.restartQueued) {
+                macWatcher.restartQueued = false
+                root.startMacWatcher()
+                return
+            }
+            root.running = !root.macWantWatcher()
+        }
+    }
+
+    Process {
+        id: macScreenOffAction
+        command: ["pmset", "displaysleepnow"]
+    }
+
+    Process {
+        id: macSleepAction
+        command: ["pmset", "sleepnow"]
+    }
+
+    Timer {
+        id: macSleepSettle
+        interval: 400
+        onTriggered: root.runIdleSleep()
+    }
+
+    Timer {
+        id: macSleepSafety
+        interval: LockState.ringMs + 3000
+        onTriggered: root.runIdleSleep()
+    }
+
     IpcHandler {
         target: "idle"
 
         function status(): string {
             root.refresh()
+            if (root.isMac) {
+                return "lock " + root.lockMinutes + " min, screen off " + root.screenOffMinutes
+                    + " min, sleep " + root.sleepMinutes + " min (0 = never); "
+                    + "macOS idle watcher: " + (root.running ? "yes" : "no")
+            }
             return "lock " + root.lockMinutes + " min, screen off " + root.screenOffMinutes
                 + " min, " + root.sleepAction + " " + root.sleepMinutes + " min (0 = never); "
                 + "hypridle.conf reads them: " + (root.linked || "?") + "; hypridle running: " + (root.running ? "yes" : "no")

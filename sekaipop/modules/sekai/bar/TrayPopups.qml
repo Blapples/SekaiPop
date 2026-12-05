@@ -164,7 +164,9 @@ Scope {
     property bool menuReady: false
 
     // How many entries the app's menu has published so far.
-    readonly property int entryCount: opener.children ? opener.children.values.length : 0
+    readonly property int entryCount: (opener.children && opener.children.values && opener.children.values.length > 0)
+        ? opener.children.values.length
+        : ((menuItem && menuItem.entries) ? menuItem.entries.length : 0)
     onEntryCountChanged: {
         if (popPending && entryCount > 0)
             popSettle.restart()
@@ -277,7 +279,7 @@ Scope {
     // `icon` is the clicked icon tile, `inDropdown` whether it lives in
     // the dropdown (as opposed to being a pinned icon in the bar).
     function openMenu(item, icon, inDropdown) {
-        if (!item || !item.hasMenu) {
+        if (!item || (!item.hasMenu && !item.entries)) {
             console.log("[tray] " + (item ? item.id : "?") + " has no menu to show")
             return
         }
@@ -637,7 +639,9 @@ Scope {
                         root.finishCloseMenu()
                 }
 
-                entries: opener.children
+                entries: (opener.children && opener.children.values && opener.children.values.length > 0)
+                    ? opener.children
+                    : ((root.menuItem && root.menuItem.entries) ? root.menuItem.entries : null)
                 texel: root.uiScale * Screen.devicePixelRatio
                 pinned: root.menuPinned
                 showPin: root.menuStack.length === 0
@@ -647,7 +651,8 @@ Scope {
                 onBackRequested: root.menuStack = root.menuStack.slice(0, -1)
                 onSubmenuRequested: entry => root.menuStack = root.menuStack.concat([entry])
                 onEntryTriggered: entry => {
-                    entry.triggered()
+                    if (entry && entry.triggered)
+                        entry.triggered()
                     root.closeAll()
                 }
             }

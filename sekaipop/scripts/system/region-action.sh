@@ -89,6 +89,17 @@ case "$mode" in
         out="$1"; png="$2"
         [ -n "$out" ] && [ -n "$png" ] || exit 2
         mkdir -p "$(dirname "$png")" || exit 1
+        if [ "$(uname -s)" = "Darwin" ]; then
+            if [ -n "$out" ] && [ "$out" -ge 1 ] 2>/dev/null; then
+                /usr/sbin/screencapture -x -D "$out" "$png" 2>/dev/null && exit 0
+            fi
+            if /usr/sbin/screencapture -x "$png" 2>/dev/null; then
+                exit 0
+            fi
+            echo "screencapture failed: Screen Recording permission required" >&2
+            notify -i material:error "Screen Recording" "Grant Screen Recording to Quickshell in System Settings > Privacy & Security."
+            exit 1
+        fi
         have grim || { echo "grim is not installed" >&2; exit 127; }
         exec grim -o "$out" "$png"
         ;;
@@ -105,12 +116,21 @@ case "$mode" in
             exec magick "$png" -crop "${pw}x${ph}+${px}+${py}" +repage "$out"
         elif have convert; then
             exec convert "$png" -crop "${pw}x${ph}+${px}+${py}" +repage "$out"
+        elif [ "$(uname -s)" = "Darwin" ] && have sips; then
+            exec sips --cropToHeightWidth "$ph" "$pw" --cropOffset "$py" "$px" "$png" --out "$out" >/dev/null
+        elif have ffmpeg; then
+            exec ffmpeg -y -v error -i "$png" -vf "crop=${pw}:${ph}:${px}:${py}" "$out"
         fi
-        echo "imagemagick is not installed" >&2
+        echo "no image cropping tool found: install imagemagick (or ffmpeg)" >&2
         exit 127
         ;;
     copy)
         png="$1"
+        if [ "$(uname -s)" = "Darwin" ]; then
+            osascript -e 'set the clipboard to (read (POSIX file "'"$png"'") as «class PNG »)' 2>/dev/null
+            rm -f "$png"
+            exit 0
+        fi
         have wl-copy || { notify -i material:photo_camera "Screenshot" "wl-clipboard is not installed"; exit 127; }
         wl-copy --type image/png < "$png" && notify -i material:content_copy "Copied to the clipboard" "Region screenshot"
         rm -f "$png"
@@ -120,7 +140,11 @@ case "$mode" in
         mkdir -p "$dir" || exit 1
         f="$dir/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png"
         cp "$png" "$f" || exit 1
-        have wl-copy && wl-copy --type image/png < "$f"
+        if [ "$(uname -s)" = "Darwin" ]; then
+            osascript -e 'set the clipboard to (read (POSIX file "'"$f"'") as «class PNG »)' 2>/dev/null
+        elif have wl-copy; then
+            wl-copy --type image/png < "$f"
+        fi
         notify -i material:photo_camera "Screenshot saved" "$f"
         rm -f "$png"
         ;;
@@ -151,6 +175,22 @@ case "$mode" in
         ;;
     swappy)
         png="$1"
+        if [ "$(uname -s)" = "Darwin" ]; then
+            dir="$HOME/Pictures/Screenshots"
+            mkdir -p "$dir" || exit 1
+            f="$dir/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png"
+            mv "$png" "$f" || exit 1
+            open -a Preview "$f"
+            osascript -e '
+                tell application "Preview" to activate
+                tell application "System Events" to tell process "Preview"
+                    try
+                        click menu item "Show Markup Toolbar" of menu "View" of menu bar 1
+                    end try
+                end tell
+            ' >/dev/null 2>&1 &
+            exit 0
+        fi
         have swappy || { notify -i material:draw "Annotate" "swappy is not installed"; rm -f "$png"; exit 127; }
         # swappy gets its own copy (named so the temp-folder cleanup leaves it
         # alone) and the script does not wait for it, so a second pick is not
@@ -169,7 +209,7 @@ case "$mode" in
         act="$1"; png="$2"
         case "$act" in copy|save|swappy) ;; *) exit 2 ;; esac
         [ -f "$png" ] || exit 2
-        tmp="$(dirname "$png")/reuse-$(date +%s%N)-$(basename "$png")"
+        tmp="$(dirname "$png")/reuse-$(date +%s)-$$-$(basename "$png")"
         cp "$png" "$tmp" || exit 1
         exec sh "$0" "$act" "$tmp"
         ;;
@@ -207,6 +247,7 @@ case "$mode" in
         #   - when hyprland.lua already loads sekaipop_overrides, it is also
         #     written there (marker lines, like the other sekaipop options), so a
         #     reload brings it back by itself.
+        [ "$(uname -s)" = "Darwin" ] && exit 0
         have hyprctl || exit 0
         cfgdir="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
         ovr="$cfgdir/sekaipop_overrides.lua"

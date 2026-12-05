@@ -130,6 +130,8 @@ Singleton {
     readonly property bool micMuted: Pipewire.defaultAudioSource?.audio?.muted ?? false
 
     readonly property var micApps: {
+        if (Pipewire.micApps !== undefined && Pipewire.micApps !== null && Pipewire.micApps.length > 0)
+            return root.micMuted ? [] : Pipewire.micApps
         void root.nodes
         const names = []
         for (const n of root.nodes)
@@ -140,6 +142,8 @@ Singleton {
 
     // Recording what is playing (not affected by the mic's mute).
     readonly property var audioApps: {
+        if (Pipewire.audioApps !== undefined && Pipewire.audioApps !== null && Pipewire.audioApps.length > 0)
+            return Pipewire.audioApps
         void root.nodes
         const names = []
         for (const n of root.nodes)
@@ -152,6 +156,8 @@ Singleton {
     // watches a video stream. The watcher is the one named; with no readable
     // name it is just "An app".
     readonly property var screenApps: {
+        if (Pipewire.screenApps !== undefined && Pipewire.screenApps !== null && Pipewire.screenApps.length > 0)
+            return Pipewire.screenApps
         void root.nodes
         let portal = false
         const names = []
@@ -164,10 +170,30 @@ Singleton {
         return portal ? (names.length > 0 ? root.unique(names) : [ "An app" ]) : []
     }
 
-    readonly property bool micLive: micApps.length > 0
-    readonly property bool audioLive: audioApps.length > 0
-    readonly property bool screenLive: screenApps.length > 0
-    readonly property bool active: micLive || audioLive || screenLive
+    readonly property var cameraApps: (Pipewire.cameraApps !== undefined && Pipewire.cameraApps !== null) ? Pipewire.cameraApps : []
+    readonly property bool cameraLive: (cameraApps.length > 0) || (Pipewire.cameraLive ?? false)
+
+    readonly property bool micLive: (Pipewire.micLive ?? false) || (micApps.length > 0)
+    readonly property bool audioLive: (Pipewire.audioLive ?? false) || (audioApps.length > 0)
+    readonly property bool screenLive: (Pipewire.screenLive ?? false) || (screenApps.length > 0)
+
+    readonly property string provider: {
+        void SettingsService.values
+        return SettingsService.get("privacy.provider") ?? "sekaipop"
+    }
+    readonly property bool isSekaiPop: provider !== "macos"
+
+    function syncNativeSuppression() {
+        const sekai = root.provider !== "macos"
+        if (typeof Pipewire.setNativeSuppressed === "function") {
+            Pipewire.setNativeSuppressed(sekai)
+        }
+    }
+
+    onProviderChanged: syncNativeSuppression()
+    Component.onCompleted: syncNativeSuppression()
+
+    readonly property bool active: micLive || audioLive || screenLive || cameraLive
 
     function nameOf(list) {
         if (list.length === 0)
@@ -178,7 +204,7 @@ Singleton {
     readonly property string screenName: root.nameOf(screenApps)
     // One line for the pill: the screen first (it is the rarer one).
     readonly property string summary: {
-        const all = root.unique(screenApps.concat(micApps).concat(audioApps))
+        const all = root.unique(screenApps.concat(micApps).concat(audioApps).concat(cameraApps))
         return root.nameOf(all)
     }
 
@@ -202,13 +228,13 @@ Singleton {
                 console.log(l)
             }
             lines.push("mic: " + JSON.stringify(root.micApps) + "  audio: " + JSON.stringify(root.audioApps)
-                + "  screen: " + JSON.stringify(root.screenApps))
+                + "  screen: " + JSON.stringify(root.screenApps) + "  camera: " + JSON.stringify(root.cameraApps))
             return lines.join("\n")
         }
 
         function get(): string {
             return "mic=" + JSON.stringify(root.micApps) + " audio=" + JSON.stringify(root.audioApps)
-                + " screen=" + JSON.stringify(root.screenApps)
+                + " screen=" + JSON.stringify(root.screenApps) + " camera=" + JSON.stringify(root.cameraApps)
         }
     }
 }

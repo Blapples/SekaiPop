@@ -76,7 +76,7 @@ Singleton {
     // smooth seek-bar glide: far less for a weak GPU to draw and the compositor to blend.
     property int perf: 0
     readonly property int perfCount: 3
-    readonly property real frameGap: root.perf >= 2 ? 0.05 : (root.perf === 1 ? 0.036 : 0.028)
+    readonly property real frameGap: root.perf >= 2 ? 0.05 : (root.perf === 1 ? 0.028 : 0)
 
     property real posX: -1           // -1 = never placed; widget picks a default
     property real posY: -1

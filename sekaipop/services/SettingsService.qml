@@ -51,6 +51,8 @@ Singleton {
         "bar.clock": true,
         // Two newer modules: who is using the mic / screen, and pending Arch updates.
         "bar.privacy": true,
+        "privacy.provider": "sekaipop", // "sekaipop" (SekaiPop indicators + suppress native) | "macos" (native macOS dots + hide sekaipop)
+        "privacy.dotsOverlay": true,    // Floating privacy dots overlay on top of the notch / screen
         "bar.updates": false,           // pending-updates badge: off in the default bar (switch it on here)
         // The Discord voice call you are in (needs the Discord bridge, see scripts/discordVoice).
         "bar.discord": true,
@@ -80,6 +82,8 @@ Singleton {
         "notify.buzz": true,
         // Low-battery notifications at 20 / 15 / 10 / 5 % while running on battery (services/BatteryAlertService.qml). A desktop with no battery never sees them.
         "battery.alerts": true,
+        // Notify when audio output device changes (Bluetooth headphones, external speakers, etc.).
+        "audio.outputNotify": true,
         "panel.hotEdge": true,
         "panel.hotDwell": 140,
         // The hot edge raises only the tip of the Quick Panel phone (its clock and date); a click on it brings the whole phone up, and moving the mouse away lowers it. Off = the hot edge opens the whole phone at once.
@@ -173,6 +177,8 @@ Singleton {
         // off by default because they change how the desktop behaves, not how it looks: widget windows are
         // boxes around their cards, hidden widgets are freed, a video wallpaper pauses while a window is open.
         "perf.lowEnd": false,
+        // Release the Quick Panel / Settings window and its heavy page trees after sitting closed (also on with perf.lowEnd).
+        "perf.unloadPhone": false,
         // Which overview `ipc call overview ...` opens: "board" (this shell's film strip)
         // or "scroll" (the ScrollOverview Hyprland plugin, niri-style; see ScrollOverviewService.qml).
         "overview.style": "board",
@@ -274,6 +280,18 @@ Singleton {
         "appearance.iconTheme": "",
         "appearance.cursorTheme": "",
         "appearance.cursorSize": 24,
+        "appearance.nativeTextRendering": Qt.platform.os === "osx",
+        "appearance.appIconStyle": "system",
+        "appearance.appIconAppearance": "auto",
+        "appearance.appIconTintSource": "theme",
+        "appearance.appIconTintColor": "",
+        "aqua.smoothing": 2,
+        "aqua.yabaiLayout": "bsp",
+        "aqua.windowGap": 16,
+        "aqua.padding": 32,
+        "aqua.focusFollowsMouse": "disabled",
+        "aqua.menuBarAutoHide": false,
+        "aqua.colorProfile": "",
         // The font GTK / Qt / KDE apps use (AppFontService.qml), picked in Settings > Desktop >
         // App fonts and put back at start. "" / 0: not picked here, the system's stays.
         "appFonts.ui": "",
@@ -323,7 +341,7 @@ Singleton {
             weather: root.flag("bar.weather"),
             date: root.flag("bar.date"),
             clock: root.flag("bar.clock"),
-            privacy: root.flag("bar.privacy"),
+            privacy: root.flag("bar.privacy") && (root.get("privacy.provider") !== "macos"),
             updates: root.flag("bar.updates"),
             discord: root.flag("bar.discord"),
             status: root.flag("bar.status")

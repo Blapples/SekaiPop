@@ -18,6 +18,21 @@
 # and the picking of the first matching line is done with the shell's own
 # builtins (it used to be a sed | head pipeline per value, ~10 extra forks).
 
+if [ "$(uname -s)" = "Darwin" ]; then
+    wifi_helper="$(cd "$(dirname "$0")/../macos" && pwd)/wifi.swift"
+    ws=$(/usr/bin/swift "$wifi_helper" status 2>/dev/null)
+    w=$(printf '%s\n' "$ws" | sed -n 's/^wifi=//p')
+    s=$(printf '%s\n' "$ws" | sed -n 's/^ssid=//p')
+    wifidev=$(printf '%s\n' "$ws" | sed -n 's/^interface=//p')
+    e=$(route get default 2>/dev/null | grep -E 'interface: (en|bridge)' | grep -qv "interface: ${wifidev:-en0}" && echo connected || echo '')
+    bt_helper="$(cd "$(dirname "$0")/../macos" && pwd)/bluetooth.py"
+    bts=$(/usr/bin/python3 "$bt_helper" status 2>/dev/null)
+    b=$(printf '%s\n' "$bts" | sed -n 's/^bt=//p')
+    d=$(printf '%s\n' "$bts" | sed -n 's/^btdev=//p')
+    printf 'wifi=%s\nssid=%s\neth=%s\nbt=%s\nbtdev=%s\n' "$w" "$s" "$e" "$b" "$d"
+    exit 0
+fi
+
 w=$(timeout 2 nmcli -t radio wifi 2>/dev/null)
 dev=$(timeout 2 nmcli -t -e no -f TYPE,STATE,CONNECTION dev 2>/dev/null)
 bshow=$(timeout 2 bluetoothctl show 2>/dev/null)
