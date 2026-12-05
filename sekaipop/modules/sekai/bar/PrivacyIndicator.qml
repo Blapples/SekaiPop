@@ -85,14 +85,6 @@ Item {
         implicitHeight: root.vertical ? col.implicitHeight + (pill.capsule ? 4 : 2 * ringWidth) + 12 + mt.shadowOffset
                                       : mt.pillHeight + mt.shadowOffset
 
-        // A slow pulse so it is hard to miss without being annoying.
-        SequentialAnimation on opacity {
-            running: root.live
-            loops: Animation.Infinite
-            NumberAnimation { to: 0.82; duration: 900; easing.type: Easing.InOutSine }
-            NumberAnimation { to: 1.0; duration: 900; easing.type: Easing.InOutSine }
-        }
-
         Row {
             id: row
             visible: !root.vertical

@@ -1313,7 +1313,7 @@ PanelWindow {
     // differ in WHEN it is away: auto-hide always (until the pointer hits the edge),
     // smart hide only while a window is in its way.
     readonly property bool autoHideOn: dockWindow.hideMode !== "off" && !dockWindow.dockPinned
-    readonly property bool smartOn: dockWindow.hideMode === "smart" && !dockWindow.dockPinned
+    readonly property bool smartOn: dockWindow.visible && dockWindow.hideMode === "smart" && !dockWindow.dockPinned
 
     // The strip along the edge the dock stands on, as the screen sees it (real
     // pixels, the monitor's own corner being 0,0): a window in it is "in the way".

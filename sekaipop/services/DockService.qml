@@ -163,14 +163,8 @@ Singleton {
     }
 
     function refresh() {
-        if (root.isMac) {
-            if (getMonitors.running) {
-                root.again = true
-                return
-            }
-            getMonitors.running = true
+        if (root.isMac)
             return
-        }
         if (getClients.running || getMonitors.running) {
             root.again = true
             return

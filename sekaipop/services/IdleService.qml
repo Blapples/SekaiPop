@@ -91,13 +91,22 @@ Singleton {
         return root.lockMinutes > 0 || root.screenOffMinutes > 0 || root.sleepMinutes > 0
     }
 
+    readonly property string macRunSnippet: 'src="$1"; shift; bin="${XDG_CACHE_HOME:-$HOME/.cache}/sekaipop/idle-mac"; '
+        + 'if [ ! -x "$bin" ] || [ "$src" -nt "$bin" ]; then '
+        + 'if command -v swiftc >/dev/null 2>&1; then '
+        + 'mkdir -p "$(dirname "$bin")"; tmp="$bin.tmp.$$"; '
+        + 'if swiftc -O "$src" -o "$tmp" >/dev/null 2>&1; then mv -f "$tmp" "$bin"; else rm -f "$tmp"; fi; '
+        + 'fi; fi; '
+        + 'if [ -x "$bin" ]; then exec "$bin" "$@"; fi; '
+        + 'exec /usr/bin/swift "$src" "$@"'
+
     function startMacWatcher() {
         if (!root.macWantWatcher()) {
             root.running = true
             return
         }
         const a = root.args()
-        macWatcher.command = ["/usr/bin/swift", root.macIdleScript, "watch", a[0], a[1], a[2]]
+        macWatcher.command = ["sh", "-c", root.macRunSnippet, "idle-run", root.macIdleScript, "watch", a[0], a[1], a[2]]
         macWatcher.running = true
         root.running = true
     }
@@ -239,7 +248,7 @@ Singleton {
 
     Process {
         id: macStatus
-        command: ["/usr/bin/swift", root.macIdleScript, "status"]
+        command: ["sh", "-c", root.macRunSnippet, "idle-run", root.macIdleScript, "status"]
         stdout: StdioCollector {
             onStreamFinished: {
                 for (const line of text.split("\n")) {

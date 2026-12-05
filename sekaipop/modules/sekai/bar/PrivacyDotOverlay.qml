@@ -71,13 +71,6 @@ PanelWindow {
                     radius: 3.5
                     color: "#30d158"
                     anchors.verticalCenter: parent.verticalCenter
-
-                    SequentialAnimation on opacity {
-                        running: PrivacyService.cameraLive
-                        loops: Animation.Infinite
-                        NumberAnimation { to: 0.6; duration: 800; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 1.0; duration: 800; easing.type: Easing.InOutSine }
-                    }
                 }
 
                 // Microphone Dot (Orange)
@@ -88,13 +81,6 @@ PanelWindow {
                     radius: 3.5
                     color: "#ff9f0a"
                     anchors.verticalCenter: parent.verticalCenter
-
-                    SequentialAnimation on opacity {
-                        running: PrivacyService.micLive
-                        loops: Animation.Infinite
-                        NumberAnimation { to: 0.6; duration: 800; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 1.0; duration: 800; easing.type: Easing.InOutSine }
-                    }
                 }
 
                 // Screen Share Dot (Purple)
@@ -105,13 +91,6 @@ PanelWindow {
                     radius: 3.5
                     color: "#af52de"
                     anchors.verticalCenter: parent.verticalCenter
-
-                    SequentialAnimation on opacity {
-                        running: PrivacyService.screenLive
-                        loops: Animation.Infinite
-                        NumberAnimation { to: 0.6; duration: 800; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 1.0; duration: 800; easing.type: Easing.InOutSine }
-                    }
                 }
 
                 // Desktop Audio Dot (Pink)
@@ -122,13 +101,6 @@ PanelWindow {
                     radius: 3.5
                     color: "#ff6f91"
                     anchors.verticalCenter: parent.verticalCenter
-
-                    SequentialAnimation on opacity {
-                        running: PrivacyService.audioLive
-                        loops: Animation.Infinite
-                        NumberAnimation { to: 0.6; duration: 800; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 1.0; duration: 800; easing.type: Easing.InOutSine }
-                    }
                 }
 
                 Text {
