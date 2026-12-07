@@ -155,6 +155,13 @@ Singleton {
     // a rename was lost). `then(ok, output)` runs after it.
     property var pending: null
     property var queue: []
+    property var pendingJob: null
+
+    // The queue as a JS array: a `var` property holding an array reads back as a QML list,
+    // which lacks some array methods (flatMap: the queue stopped on it).
+    function jobs() {
+        return Array.from(root.queue)
+    }
     // A finished command's `then` is running: what it asks for waits for the queue.
     property bool inCallback: false
 
@@ -167,11 +174,12 @@ Singleton {
 
     // The running command ended: its `then`, then the next one waiting.
     function finished(ok, output) {
-        const then = root.pending
+        const then = root.pending, job = root.pendingJob
         root.pending = null
+        root.pendingJob = null
         root.inCallback = true
         if (then)
-            then(ok, output)
+            then(ok, output, job)
         root.inCallback = false
         if (!root.next())
             root.refresh()
@@ -181,30 +189,59 @@ Singleton {
     // order). If the handler is no longer hyprmon when its turn comes (switched to SekaiPop
     // while it waited), it is dropped: it would change the screens, or write hyprmon's
     // rules back after they were set aside.
-    function run(args, then, hyprmonOnly) {
-        root.queue = root.queue.concat([{ args: args, then: then || null, hyprmonOnly: hyprmonOnly === true }])
+    // `target` (apply and save): { name, at, existing }: the profile the command is for,
+    // where its name is in `args`, and whether it was an existing profile when asked
+    // for. A rename that succeeds meanwhile retargets it, a delete drops it
+    // (retarget()); `then` gets the job, so it reports the name used.
+    function run(args, then, hyprmonOnly, target) {
+        root.queue = root.jobs().concat([{ args: args, then: then || null, hyprmonOnly: hyprmonOnly === true, target: target || null }])
         if (!runner.running && !root.inCallback)
             root.next()
         return true
+    }
+
+    // A profile was renamed (`newName`) or deleted (""): the waiting apply / save commands
+    // for it follow the new name, or, for a deleted one, are dropped. A save that makes a
+    // new profile of that name (asked for after the delete) is left alone.
+    function retarget(oldName, newName) {
+        let dropped = 0
+        const kept = []
+        const all = root.jobs()
+        for (let i = 0; i < all.length; i++) {
+            const j = all[i]
+            if (!j.target || !j.target.existing || j.target.name !== oldName) {
+                kept.push(j)
+            } else if (newName === "") {
+                dropped++
+            } else {
+                const args = Array.from(j.args)
+                args[j.target.at] = newName
+                kept.push(Object.assign({}, j, { args: args, target: Object.assign({}, j.target, { name: newName }) }))
+            }
+        }
+        root.queue = kept
+        if (dropped > 0)
+            root.message = "Deleted " + oldName + ": its waiting change was dropped"
     }
 
     // Start the next waiting command; false when there is none.
     function next() {
         if (runner.running)
             return true
-        const dropped = root.queue.filter(j => j.hyprmonOnly && !root.on).length
+        const dropped = root.jobs().filter(j => j.hyprmonOnly && !root.on).length
         if (dropped > 0) {
-            root.queue = root.queue.filter(j => !(j.hyprmonOnly && !root.on))
+            root.queue = root.jobs().filter(j => !(j.hyprmonOnly && !root.on))
             root.message = "SekaiPop keeps your screens now: " + dropped + " waiting hyprmon change" + (dropped > 1 ? "s" : "") + " dropped"
         }
         if (root.queue.length === 0) {
             root.busy = false
             return false
         }
-        const job = root.queue[0]
-        root.queue = root.queue.slice(1)
+        const job = root.jobs()[0]
+        root.queue = root.jobs().slice(1)
         root.busy = true
         root.pending = job.then
+        root.pendingJob = job
         runner.command = job.args
         runner.running = true
         return true
@@ -260,7 +297,8 @@ Singleton {
         if (!root.on || !HM.validName(name))
             return
         root.quietUntil = Date.now() + root.quietMs
-        root.run(["sh", root.script, "apply", name], (ok, out) => {
+        root.run(["sh", root.script, "apply", name], (ok, out, job) => {
+            name = job && job.target ? job.target.name : name
             if (!ok) {
                 root.message = "Couldn't apply " + name + (out ? ": " + out.split("\n").slice(-1)[0] : "")
                 // The screens may be left as they were (an undock with the panel off): the
@@ -275,7 +313,7 @@ Singleton {
                 Quickshell.execDetached(["notify-send", "-a", "Shell", "-i", "material:monitor", "Displays", "Switched to the " + name + " profile"])
             // hyprmon reloads Hyprland: look again once it has, and make sure a screen is on.
             guardSoon.restart()
-        }, true)
+        }, true, { name: name, at: 3, existing: true })
     }
 
     // Save screens into a profile (a new one goes last), then put it on with hyprmon so
@@ -288,13 +326,14 @@ Singleton {
         // The profile goes through a file made by mktemp (a new name, 0600, never an
         // existing path or a symlink), removed by the trap however the save ends.
         return root.run(["sh", "-c", "t=$(mktemp) || exit 1; trap 'rm -f \"$t\"' EXIT; printf '%s' \"$1\" > \"$t\" && sh \"$2\" save \"$3\" \"$t\"",
-                         "sh", JSON.stringify({ monitors: all }), root.script, name], (ok, out) => {
+                         "sh", JSON.stringify({ monitors: all }), root.script, name], (ok, out, job) => {
+            name = job && job.target ? job.target.name : name
             root.message = ok ? "Saved to " + name : "Couldn't save " + name + (out ? ": " + out.split("\n").slice(-1)[0] : "")
             if (ok)
                 root.apply(name, "save")
             if (then)
                 then(ok)
-        }, true)
+        }, true, { name: name, at: 6, existing: old !== null })
     }
 
     function rename(oldName, newName) {
@@ -314,6 +353,7 @@ Singleton {
             if (root.lastApplied === oldName)
                 root.lastApplied = newName
             root.saveState()
+            root.retarget(oldName, newName)
             root.profileRenamed(oldName, newName)
         }, true)
     }
@@ -329,6 +369,7 @@ Singleton {
             Object.keys(root.remembered).forEach(k => { if (root.remembered[k] !== name) next[k] = root.remembered[k] })
             root.remembered = next
             root.saveState()
+            root.retarget(name, "")
             root.profileRemoved(name)
         }, true)
     }

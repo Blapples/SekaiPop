@@ -18,9 +18,15 @@ function grab(name) {
 const started = []
 const runner = { running: false, command: null }
 // starting a command = setting running true (as Quickshell's Process does)
-const root = { on: true, message: "", pending: null, queue: [], inCallback: false, busy: false, refreshes: 0, refresh() { this.refreshes++ } }
+// A `var` property holding an array reads back in QML as a list with indexes and a
+// length but not every array method (flatMap is missing; the queue stopped on it). The
+// mock keeps only those, so any array method called on `queue` itself fails here.
+function qmlList(arr) { const o = { length: arr.length }; arr.forEach((v, i) => { o[i] = v }); return o }
+const rootData = { pendingJob: null, on: true, message: "", pending: null, queue: [], inCallback: false, busy: false, refreshes: 0, refresh() { this.refreshes++ } }
+const root = new Proxy(rootData, { set(t, k, v) { t[k] = k === "queue" ? qmlList(Array.from(v)) : v; return true } })
+root.queue = []
 const proxy = new Proxy(runner, { set(t, k, v) { if (k === "running" && v) started.push(t.command.join(" ")); t[k] = v; return true } })
-Object.assign(root, new Function("root", "runner", "return {\n" + ["run", "next", "finished"].map(grab).join(",\n") + "\n}")(root, proxy))
+Object.assign(root, new Function("root", "runner", "return {\n" + ["run", "next", "finished", "retarget", "jobs"].map(grab).join(",\n") + "\n}")(root, proxy))
 const end = (ok) => { proxy.running = false; root.finished(ok, "") }
 
 let fails = 0
@@ -62,6 +68,29 @@ root.run(["save-sekaipop-layout"], null)
 eq(started.slice(-1), ["save-sekaipop-layout"], "a SekaiPop command is not dropped")
 end(true)
 root.on = true
+
+// a Keep (save into Desk, then apply it) waiting while Desk is renamed to Work: it saves
+// and applies Work, and says Work
+started.length = 0
+const said = []
+root.run(["rename", "Desk", "Work"], () => root.retarget("Desk", "Work"), true)
+root.run(["sh", "-c", "save-cmd", "sh", "{json}", "hyprmon.sh", "Desk"],
+         (ok, out, job) => said.push(job.target.name), true, { name: "Desk", at: 6, existing: true })
+root.run(["sh", "hyprmon.sh", "apply", "Desk"], (ok, out, job) => said.push(job.target.name), true, { name: "Desk", at: 3, existing: true })
+end(true)                                      // the rename succeeds
+end(true); end(true)
+eq(started, ["rename Desk Work", "sh -c save-cmd sh {json} hyprmon.sh Work", "sh hyprmon.sh apply Work"], "the waiting save and apply follow the rename")
+eq(said, ["Work", "Work"], "and report the new name")
+// a Keep waiting while its profile is deleted: dropped, not made again
+started.length = 0
+root.run(["delete", "Work"], () => root.retarget("Work", ""), true)
+root.run(["save", "Work"], null, true, { name: "Work", at: 1, existing: true })
+// a save-as of a new profile of that name, asked for after the delete, is left alone
+root.run(["save", "Work"], null, true, { name: "Work", at: 1, existing: false })
+end(true)
+eq(started, ["delete Work", "save Work"], "the old Keep is dropped, the new save-as runs")
+eq(root.message, "Deleted Work: its waiting change was dropped", "and it says so")
+end(true)
 
 if (fails) { console.log(fails + " failed"); process.exit(1) }
 console.log("hyprmon_queue_sim: all passed")
