@@ -115,8 +115,7 @@ SettingsPage {
             // "Keep saves to" follows the profile that is on, until you pick one yourself.
             if (!displayCard.targetPicked && HyprmonService.current !== "")
                 DisplayService.saveTarget = HyprmonService.current
-            if (displayCard.profilePick === "" && HyprmonService.current !== "")
-                displayCard.profilePick = HyprmonService.current
+            displayCard.pickExisting()
         }
     }
 
@@ -632,6 +631,17 @@ SettingsPage {
         property bool targetPicked: false
         readonly property var pickedProfile: HyprmonService.profile(profilePick)
 
+        // The picked profile is always one that is there: after a delete (or a rename made
+        // elsewhere) it moves to the profile on now, or else the first in the order.
+        function pickExisting() {
+            if (HyprmonService.profile(displayCard.profilePick))
+                return
+            const fallback = HyprmonService.profile(HyprmonService.current) ? HyprmonService.current
+                : (HyprmonService.profiles.length > 0 ? HyprmonService.profiles[0].name : "")
+            displayCard.profilePick = fallback
+            displayCard.deleteArmed = ""
+        }
+
         // A switch (by itself, or Apply) moves the card to the profile that is on now.
         Connections {
             target: HyprmonService
@@ -642,6 +652,10 @@ SettingsPage {
                 displayCard.deleteArmed = ""
                 displayCard.targetPicked = false
                 DisplayService.saveTarget = HyprmonService.current
+            }
+            // the list was read again (a delete, a rename): keep the pick on a real profile
+            function onProfilesChanged() {
+                displayCard.pickExisting()
             }
         }
         // The screen whose settings are shown (one at a time: the list gets long with
@@ -774,7 +788,6 @@ SettingsPage {
                     }
                     HyprmonService.remove(displayCard.profilePick)
                     displayCard.deleteArmed = ""
-                    displayCard.profilePick = ""
                 }
             }
         }
