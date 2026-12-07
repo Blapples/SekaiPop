@@ -178,8 +178,13 @@ Singleton {
         root.pending = null
         root.pendingJob = null
         root.inCallback = true
-        if (then)
-            then(ok, output, job)
+        try {
+            if (then)
+                then(ok, output, job)
+        } catch (e) {
+            console.warn("HyprmonService: " + e)
+        }
+        // Always, or every later command would wait for ever.
         root.inCallback = false
         if (!root.next())
             root.refresh()

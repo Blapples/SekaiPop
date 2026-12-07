@@ -92,5 +92,14 @@ eq(started, ["delete Work", "save Work"], "the old Keep is dropped, the new save
 eq(root.message, "Deleted Work: its waiting change was dropped", "and it says so")
 end(true)
 
+// a `then` that throws: the next command still starts
+started.length = 0
+global.console.warn = () => {}
+root.run(["boom"], () => { throw new Error("x") })
+root.run(["after"], null)
+end(true)
+eq(started, ["boom", "after"], "a throwing then() does not stall the queue")
+end(true)
+
 if (fails) { console.log(fails + " failed"); process.exit(1) }
 console.log("hyprmon_queue_sim: all passed")
