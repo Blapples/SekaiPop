@@ -18,7 +18,7 @@ function grab(name) {
 const started = []
 const runner = { running: false, command: null }
 // starting a command = setting running true (as Quickshell's Process does)
-const root = { pending: null, queue: [], inCallback: false, busy: false, refreshes: 0, refresh() { this.refreshes++ } }
+const root = { on: true, message: "", pending: null, queue: [], inCallback: false, busy: false, refreshes: 0, refresh() { this.refreshes++ } }
 const proxy = new Proxy(runner, { set(t, k, v) { if (k === "running" && v) started.push(t.command.join(" ")); t[k] = v; return true } })
 Object.assign(root, new Function("root", "runner", "return {\n" + ["run", "next", "finished"].map(grab).join(",\n") + "\n}")(root, proxy))
 const end = (ok) => { proxy.running = false; root.finished(ok, "") }
@@ -46,6 +46,22 @@ end(true)
 eq([started, root.busy, runner.running], [["save X", "apply X"], true, true], "a follow-up from then() starts once, busy stays on")
 end(true)
 eq([root.busy, runner.running], [false, false], "then idle")
+
+// a save running when the handler is switched to SekaiPop: the apply its `then` queues
+// (behind the switch) is dropped once hyprmon is no longer the handler
+started.length = 0
+root.run(["save", "Desk"], ok => root.run(["apply", "Desk"], null, true), true)
+root.run(["use", "sekaipop"], () => { root.on = false })
+end(true)                                  // the save ends: apply queued behind the switch
+eq(started, ["save Desk", "use sekaipop"], "the switch runs next")
+end(true)                                  // the switch ends: hyprmon is off
+eq([started, root.busy], [["save Desk", "use sekaipop"], false], "the waiting apply is dropped, not run")
+eq(root.message, "SekaiPop keeps your screens now: 1 waiting hyprmon change dropped", "and it says so")
+// what is not about hyprmon still runs after the switch
+root.run(["save-sekaipop-layout"], null)
+eq(started.slice(-1), ["save-sekaipop-layout"], "a SekaiPop command is not dropped")
+end(true)
+root.on = true
 
 if (fails) { console.log(fails + " failed"); process.exit(1) }
 console.log("hyprmon_queue_sim: all passed")

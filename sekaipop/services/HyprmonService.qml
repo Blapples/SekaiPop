@@ -177,8 +177,12 @@ Singleton {
             root.refresh()
     }
 
-    function run(args, then) {
-        root.queue = root.queue.concat([{ args: args, then: then || null }])
+    // `hyprmonOnly`: the command is about hyprmon's profiles (apply, save, rename, delete,
+    // order). If the handler is no longer hyprmon when its turn comes (switched to SekaiPop
+    // while it waited), it is dropped: it would change the screens, or write hyprmon's
+    // rules back after they were set aside.
+    function run(args, then, hyprmonOnly) {
+        root.queue = root.queue.concat([{ args: args, then: then || null, hyprmonOnly: hyprmonOnly === true }])
         if (!runner.running && !root.inCallback)
             root.next()
         return true
@@ -188,6 +192,11 @@ Singleton {
     function next() {
         if (runner.running)
             return true
+        const dropped = root.queue.filter(j => j.hyprmonOnly && !root.on).length
+        if (dropped > 0) {
+            root.queue = root.queue.filter(j => !(j.hyprmonOnly && !root.on))
+            root.message = "SekaiPop keeps your screens now: " + dropped + " waiting hyprmon change" + (dropped > 1 ? "s" : "") + " dropped"
+        }
         if (root.queue.length === 0) {
             root.busy = false
             return false
@@ -266,7 +275,7 @@ Singleton {
                 Quickshell.execDetached(["notify-send", "-a", "Shell", "-i", "material:monitor", "Displays", "Switched to the " + name + " profile"])
             // hyprmon reloads Hyprland: look again once it has, and make sure a screen is on.
             guardSoon.restart()
-        })
+        }, true)
     }
 
     // Save screens into a profile (a new one goes last), then put it on with hyprmon so
@@ -285,7 +294,7 @@ Singleton {
                 root.apply(name, "save")
             if (then)
                 then(ok)
-        })
+        }, true)
     }
 
     function rename(oldName, newName) {
@@ -306,7 +315,7 @@ Singleton {
                 root.lastApplied = newName
             root.saveState()
             root.profileRenamed(oldName, newName)
-        })
+        }, true)
     }
 
     function remove(name) {
@@ -321,7 +330,7 @@ Singleton {
             root.remembered = next
             root.saveState()
             root.profileRemoved(name)
-        })
+        }, true)
     }
 
     // Move a profile one place earlier (-1) or later (+1) in the order.
@@ -332,7 +341,7 @@ Singleton {
             return
         names.splice(i, 1)
         names.splice(j, 0, name)
-        root.run(["sh", root.script, "order"].concat(names), null)
+        root.run(["sh", root.script, "order"].concat(names), null, true)
     }
 
     // ===== the screens plugged in =====
