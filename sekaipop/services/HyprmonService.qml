@@ -280,6 +280,10 @@ Singleton {
             return
         if (id === SettingsService.get("display.handler"))
             return
+        // The switch waits for a change already under way (a save, an apply): the choice
+        // only moves once it is done, so say that it is coming.
+        if (root.busy)
+            root.message = "Switching to " + (id === "hyprmon" ? "hyprmon" : "SekaiPop") + " once the current change is done…"
         root.run(["sh", root.handlerScript, "use", id].concat(id === "sekaipop" ? (specs || []) : []), (ok, out) => {
             if (!ok) {
                 root.message = "Couldn't switch the display handler" + (out ? ": " + out.split("\n").slice(-1)[0] : "")
