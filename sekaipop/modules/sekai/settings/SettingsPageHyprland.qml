@@ -795,6 +795,7 @@ SettingsPage {
         }
 
         SettingText {
+            id: saveAsField
             visible: DisplayService.hyprmon
             label: "Save screens as"
             sublabel: DisplayService.dirty || DisplayService.confirming ? "Apply or undo your changes first" : "The screens as they are now"
@@ -806,6 +807,10 @@ SettingsPage {
                 if (t === "" || DisplayService.dirty || DisplayService.confirming)
                     return
                 if (HyprmonService.saveProfile(t, DisplayService.hyprmonMonitors(t))) {
+                    // Empty the field: Enter also lets go of the keyboard, and SettingText
+                    // submits again on that when the text still differs from `value` (""),
+                    // which saved and applied the same profile twice.
+                    saveAsField.reset()
                     displayCard.profilePick = t
                     DisplayService.saveTarget = t
                     displayCard.targetPicked = true
