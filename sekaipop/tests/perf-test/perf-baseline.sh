@@ -1,8 +1,8 @@
 #!/bin/bash
 # Idle / interaction baseline for the running shell. Read-only: it only reads /proc and sysfs.
 #
-#   sh tests/perf-test/perf-baseline.sh [seconds]        (default 60)
-#   PID=1234 sh ...perf-baseline.sh 30                       (pick the process yourself)
+#   bash tests/perf-test/perf-baseline.sh [seconds]      (default 60; bash, not sh: it uses bash features)
+#   PID=1234 bash ...perf-baseline.sh 30                     (pick the process yourself)
 #
 # Leave the desktop alone while it runs for an IDLE number; open/close panels while it runs
 # for an INTERACTION number. Run it once before and once after a change, same conditions
