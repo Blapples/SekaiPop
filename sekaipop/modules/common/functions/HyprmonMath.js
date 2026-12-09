@@ -264,11 +264,37 @@ function summary(profile) {
     }).join("  \u00b7  ");
 }
 
-// A profile name hyprmon can keep as a file: letters, digits, space, _ . -, not
-// starting with a dot, at most 64.
+// A profile name hyprmon.sh will pass on. hyprmon itself takes any name (a profile is
+// ~/.config/hyprmon/profiles/<name>.json), so one made in hyprmon's own app may be
+// "Laptop (solo)", "Büro" or "Desk+TV", and the auto-switch may pick it: only what
+// cannot be a file name there is refused (empty, a "/", a leading "." which would hide
+// it or climb out of the folder) and control characters (a newline would split the
+// list). The names go to the scripts as arguments, never through a shell's parsing.
 function validName(name) {
     var s = String(name || "");
-    return s.length > 0 && s.length <= 64 && /^[A-Za-z0-9 _.-]+$/.test(s) && s[0] !== "." && s.trim() === s;
+    return s.length > 0 && s.indexOf("/") < 0 && s[0] !== "." && !/[\u0000-\u001f\u007f]/.test(s);
+}
+
+// Why validName() refuses `name`, in the card's words ("" when it does not).
+function nameProblem(name) {
+    var s = String(name || "");
+    if (s.length === 0)
+        return "a profile needs a name";
+    if (s.indexOf("/") >= 0)
+        return "a profile name can't contain /";
+    if (s[0] === ".")
+        return "a profile name can't start with a dot";
+    if (/[\u0000-\u001f\u007f]/.test(s))
+        return "a profile name can't contain control characters";
+    return "";
+}
+
+// "Keep saves to" after the profile on now changes to `current`: it follows that profile,
+// unless you picked the target yourself (`picked`), or the "keep these?" countdown is
+// running (`confirming`: Keep would then save somewhere other than what the card showed
+// when you pressed Apply). `current` "" (none matches) changes nothing either.
+function keepTarget(saveTarget, current, picked, confirming) {
+    return picked || confirming || current === "" ? saveTarget : current;
 }
 
 // What to do after reading the screens plugged in (HyprmonService). `key` is their

@@ -2,7 +2,7 @@
 const fs = require("fs")
 const locate = require("../lib/locate.js")
 const src = fs.readFileSync(locate("modules/common/functions/HyprmonMath.js"), "utf8").replace(".pragma library", "")
-const H = new Function(src + "; return { hardwareId, hardwareIds, resolve, matchProfile, setKey, chooseProfile, bitDepthOf, COLOR_MODES, isHdr, extras, mirrorLoops, toProfileMonitor, mergeMonitors, findMonitor, summary, validName, topologyStep }")()
+const H = new Function(src + "; return { hardwareId, hardwareIds, resolve, matchProfile, setKey, chooseProfile, bitDepthOf, COLOR_MODES, isHdr, extras, mirrorLoops, toProfileMonitor, mergeMonitors, findMonitor, summary, validName, nameProblem, keepTarget, topologyStep }")()
 
 let fails = 0
 function eq(a, b, msg) {
@@ -109,8 +109,26 @@ eq(H.findMonitor(profiles[4], "nope", "nope"), null, "not there")
 eq(H.summary({ monitors: [{ name: "eDP-1", Active: false }, { name: "DP-4", Active: true, PxW: 5120, PxH: 1440, Scale: 1.33 },
                           { name: "DP-3", alias: "Side", Active: true, IsMirrored: true, MirrorSource: "DP-4" }] }),
    "eDP-1 off  \u00b7  DP-4 5120x1440 @133%  \u00b7  Side mirrors DP-4", "summary line")
-eq(["Work-3", "Home share", "a.b_c", "", ".hidden", "../x", "a/b", " pad", "x".repeat(65)].map(H.validName),
-   [true, true, true, false, false, false, false, false, false], "profile names")
+eq(["Work-3", "Home share", "a.b_c", "", ".hidden", "../x", "a/b", "a\nb", "a\tb", "a\u007fb"].map(H.validName),
+   [true, true, true, false, false, false, false, false, false, false], "profile names: empty, a dot first, a slash, control characters refused")
+// hyprmon itself takes any name: one made in its own app is taken here too
+eq(["Laptop (solo)", "B\u00fcro", "Desk+TV", " pad", "x".repeat(65), "$(rm -rf x)", "a'b\"c", "-dash"].map(H.validName),
+   [true, true, true, true, true, true, true, true], "names made in hyprmon's app (and shell characters, passed as arguments)")
+eq(["", "a/b", ".x", "a\nb", "ok"].map(H.nameProblem),
+   ["a profile needs a name", "a profile name can't contain /", "a profile name can't start with a dot",
+    "a profile name can't contain control characters", ""], "why a name is refused")
+// the auto-switch can pick such a profile, and apply() must then take it
+const odd = [{ name: "Laptop (solo)", monitors: [mon("eDP-1", LAPTOP, true)] }, { name: "B\u00fcro", monitors: [mon("eDP-1", LAPTOP, false), mon("DP-3", MSI, true)] }]
+const pickOdd = H.chooseProfile(odd, undocked, {})
+eq([pickOdd, H.validName(pickOdd)], ["Laptop (solo)", true], "an auto-switch pick named in hyprmon's app is a name apply() takes")
+
+// "Keep saves to" when the profile on now changes: it follows, unless picked by hand or
+// during the "keep these?" countdown
+eq(H.keepTarget("Home", "Work", false, false), "Work", "follows the profile on now")
+eq(H.keepTarget("", "Work", true, false), "", "a hand-picked target (Nowhere) is left alone")
+eq(H.keepTarget("Home", "Work", true, false), "Home", "a hand-picked profile is left alone")
+eq(H.keepTarget("Home", "Work", false, true), "Home", "never changed during the countdown")
+eq(H.keepTarget("Home", "", false, false), "Home", "none matching changes nothing")
 
 // after reading the screens: choose, guard, or keep the change for later
 const st0 = { lastSetKey: "A+B", pending: false }

@@ -37,7 +37,11 @@ same "list carries monitors" "$(sh "$S" list | jq -r '.[1].monitors[0].hardware_
 printf '{ "monitors": [ { "name": "DP-7", "hardware_id": "Iiyama/PL3480WQ/1", "PxW": 3440, "PxH": 1440, "Hz": 60, "Scale": 1, "X": 0, "Y": 0, "Active": true } ] }\n' > "$T/new.json"
 check "save new" sh "$S" save "Desk 9" "$T/new.json"
 same "saved name inside" "$(jq -r .name "$P/Desk 9.json")" "Desk 9"
-same "new one appended to the order" "$(jq -c . "$P/.profile_order")" '["Work","Gone","Laptop","Desk 9"]'
+# ...after the profiles missing from the order file too (list shows those after the ordered
+# ones, so adding only the new name put it before Home): they are written in where list
+# showed them, and the rest of the file is kept (Gone too)
+same "new one goes after the profiles missing from the order" "$(jq -c . "$P/.profile_order")" '["Work","Gone","Laptop","Broken","Home","Desk 9"]'
+same "and list shows it last" "$(sh "$S" list | jq -c 'map(.name)')" '["Work","Laptop","Home","Desk 9"]'
 same "file mode" "$(stat -c %a "$P/Desk 9.json")" "600"
 
 # overwrite: created_at kept, a backup made
@@ -51,7 +55,7 @@ check "rename" sh "$S" rename Work "Work desk"
 same "renamed file" "$(ls "$P" | grep -c '^Work desk.json$')" "1"
 same "old file gone" "$(ls "$P" | grep -c '^Work.json$')" "0"
 same "name inside" "$(jq -r .name "$P/Work desk.json")" "Work desk"
-same "order follows" "$(jq -c . "$P/.profile_order")" '["Work desk","Gone","Laptop","Desk 9"]'
+same "order follows" "$(jq -c . "$P/.profile_order")" '["Work desk","Gone","Laptop","Broken","Home","Desk 9"]'
 check "rename onto an existing one refused" sh -c "! sh '$S' rename Home Laptop"
 
 # order, delete
@@ -68,6 +72,30 @@ check "a dot name is refused" sh -c "! sh '$S' delete .profile_order"
 printf '{ "monitors": [] }\n' > "$T/empty.json"
 check "a profile with no monitors is refused" sh -c "! sh '$S' save Empty '$T/empty.json'"
 check "unknown command" sh -c "! sh '$S' frobnicate"
+nl='
+'
+check "a name with a newline is refused" sh -c "! sh '$S' save 'a${nl}b' '$T/new.json'"
+check "a name with a tab is refused" sh -c "! sh '$S' save \"\$(printf 'a\\tb')\" '$T/new.json'"
+check "an empty name is refused" sh -c "! sh '$S' save '' '$T/new.json'"
+
+# names made in hyprmon's own app (it takes any name): saved, listed, renamed, ordered,
+# deleted as they are; shell characters in them stay characters (never run: `ran` would
+# appear in the folder they run in)
+cd "$T" || exit 1
+for n in "Laptop (solo)" "Büro" "Desk+TV" 'x$(touch ran);y' "a'b\"c" "-dash"; do
+    check "save $n" sh "$S" save "$n" "$T/new.json"
+    same "saved $n under its own name" "$(jq -r .name "$P/$n.json" 2>/dev/null)" "$n"
+    same "listed $n" "$(sh "$S" list | jq --arg n "$n" 'map(.name) | index($n) != null')" "true"
+done
+check "rename to a name with ( )" sh "$S" rename "Laptop (solo)" "Laptop (alone)"
+same "renamed with ( )" "$(jq -r .name "$P/Laptop (alone).json" 2>/dev/null)" "Laptop (alone)"
+check "order with such names" sh "$S" order "Büro" "Desk+TV" Laptop
+same "ordered" "$(sh "$S" list | jq -c 'map(.name) | .[0:2]')" '["Büro","Desk+TV"]'
+same "nothing in a name was run" "$(ls "$T" | grep -c '^ran$')" "0"
+for n in "Laptop (alone)" "Büro" "Desk+TV" 'x$(touch ran);y' "a'b\"c" "-dash"; do
+    check "delete $n" sh "$S" delete "$n"
+done
+same "all deleted" "$(sh "$S" list | jq -c 'map(.name)')" '["Laptop","Desk 9","Work desk"]'
 
 # apply: hyprmon's failure is passed on (a fake hyprmon that fails)
 mkdir -p "$T/bin"
@@ -76,6 +104,19 @@ check "a failed hyprmon apply is a failure" sh -c "! PATH='$T/bin:$PATH' sh '$S'
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/hyprmon"
 check "a hyprmon apply that works is a success" env PATH="$T/bin:$PATH" sh "$S" apply Laptop
 rm -rf "$T/bin"
+
+# hyprmon put in Go's bin folder by `go install`, which the shell's PATH often lacks:
+# `which` finds it there, and apply runs it from there
+mkdir -p "$T/gohome/go/bin"
+printf '#!/bin/sh\necho "$*" > "%s/go-args"\nexit 0\n' "$T" > "$T/gohome/go/bin/hyprmon"; chmod +x "$T/gohome/go/bin/hyprmon"
+bare="/usr/bin:/bin"
+same "which: found in ~/go/bin" "$(env -u GOBIN -u GOPATH HOME="$T/gohome" PATH="$bare" sh "$S" which)" "$T/gohome/go/bin/hyprmon"
+check "apply runs hyprmon from ~/go/bin" env -u GOBIN -u GOPATH HOME="$T/gohome" PATH="$bare" sh "$S" apply Laptop
+same "with the profile" "$(cat "$T/go-args" 2>/dev/null)" "-cfg $HYPRMON_CFG -profile Laptop"
+mv "$T/gohome/go/bin" "$T/gohome/gobin"
+same "which: GOBIN when set" "$(env -u GOPATH GOBIN="$T/gohome/gobin" HOME="$T/nowhere" PATH="$bare" sh "$S" which)" "$T/gohome/gobin/hyprmon"
+check "which: not found is a failure" sh -c "! env -u GOBIN -u GOPATH HOME='$T/nowhere' PATH='$bare' sh '$S' which"
+rm -rf "$T/gohome"
 
 # apply with a mirror whose source screen is on another connector now: hyprmon gets a copy
 # with the source renamed (from a private folder); the profile file is left alone
