@@ -287,6 +287,55 @@ Scope {
 
     property var targetScreen: Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
 
+    // The phone's screen went away (unplugged, turned off, or made to mirror another from
+    // Settings > Displays): it moves to the focused screen, open or not, so what was up
+    // (the Settings with their "keep these?" countdown) is seen again, and the next
+    // SUPER + I / SUPER + N opens there instead of closing a phone nobody can see.
+    Connections {
+        target: Quickshell
+        function onScreensChanged() {
+            if (root.targetScreen && Quickshell.screens.indexOf(root.targetScreen) >= 0)
+                return
+            screenGone.restart()
+        }
+    }
+
+    // A moment later: Hyprland says which monitor is focused once its own list is updated.
+    // Qt has already put the window on a screen that is left (so changing `screen` alone
+    // does nothing) but its surface went with the old one: hide it for a frame, so it is
+    // built again on the new screen.
+    Timer {
+        id: screenGone
+        interval: 250
+        onTriggered: {
+            if (root.targetScreen && Quickshell.screens.indexOf(root.targetScreen) >= 0)
+                return
+            const s = root.focusedScreen()
+            if (!s)
+                return
+            root.targetScreen = s
+            root.remap = true
+            remapBack.restart()
+        }
+    }
+
+    property bool remap: false
+
+    Timer {
+        id: remapBack
+        interval: 50
+        onTriggered: {
+            root.remap = false
+            remapSettle.restart()
+        }
+    }
+
+    // A grab released by the window going away and coming back can arrive a little late.
+    Timer {
+        id: remapSettle
+        interval: 600
+    }
+
     // ===== things you're likely to change =====
     property url bannerSource: ""
     property url avatarSource: ""
@@ -1710,7 +1759,7 @@ Scope {
     // drawn above it, see `coverCheat`); the board's own click-away still closes the
     // board, and the grab comes back when the board is gone.
     readonly property bool grabWanted: (open || settingsOpen) && win.shown && !PanelImages.busy
-                                       && !root.useCatcher && !root.coverCheat
+                                       && !root.useCatcher && !root.coverCheat && !root.remap
 
     onGrabWantedChanged: {
         if (grabWanted) {
@@ -1757,7 +1806,8 @@ Scope {
         onCleared: {
             // Not a click away: the focus moved while the phone was turning
             // back from the Settings. Keep the panel, and take hold again.
-            if (root.turningBack || stage.flipping) {
+            // Nor is the window being built again on another screen (see screenGone).
+            if (root.turningBack || stage.flipping || root.remap || remapSettle.running) {
                 grab.active = false
                 grabDelay.restart()
                 return
@@ -1950,7 +2000,8 @@ Scope {
                     win.keepAlive = false
             }
         }
-        visible: shown || keepAlive
+        // `remap`: hidden for one frame to be built again on a new screen (see screenGone).
+        visible: (shown || keepAlive) && !root.remap
         color: "transparent"
 
         // Sits on the bottom edge, centered (no left / right anchor), and
