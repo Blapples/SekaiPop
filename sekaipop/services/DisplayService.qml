@@ -59,6 +59,10 @@ Singleton {
     // saves to the profile `saveTarget` ("" = keep for this session only).
     readonly property bool hyprmon: HyprmonService.on
     property string saveTarget: ""
+    // The handler is hyprmon but hyprmon is not found: Keep saves nothing (a monitors.lua
+    // written now would be overridden by hyprmon.lua, and would later replace the layout
+    // set aside in monitors.lua.hyprmon-off).
+    readonly property bool handlerMissing: HyprmonService.missing
 
     // Keep follows a rename of its profile, and forgets one that was deleted.
     Connections {
@@ -169,6 +173,10 @@ Singleton {
         if (names.length === 0)
             return
         const next = Object.assign({}, root.parked)
+        // Every move goes in one `hyprctl --batch`, which Hyprland runs in order: each one
+        // sent on its own (a detached hyprctl per move) could arrive in any order, and the
+        // workspace that was shown must be moved last to end up shown again.
+        const moves = []
         names.forEach(name => {
             const m = root.live.find(x => x.name === name)
             if (!m) {
@@ -182,11 +190,12 @@ Singleton {
             // the one it showed last, so it ends up shown again
             const order = p.ids.filter(id => id !== p.active).concat(p.ids.indexOf(p.active) >= 0 ? [p.active] : [])
             order.filter(id => alive.indexOf(id) >= 0).forEach(id => {
-                Quickshell.execDetached(["hyprctl", "dispatch",
-                    "hl.dsp.workspace.move({ workspace = " + id + ", monitor = \"" + name + "\" })"])
+                moves.push("dispatch hl.dsp.workspace.move({ workspace = " + id + ", monitor = \"" + name + "\" })")
             })
             delete next[name]
         })
+        if (moves.length > 0)
+            Quickshell.execDetached(["hyprctl", "--batch", moves.join(" ; ")])
         root.parked = next
     }
 
@@ -566,8 +575,9 @@ Singleton {
     }
 
     // Keep: write monitors.lua and stay as it is. With hyprmon: save into the profile
-    // `saveTarget` (which hyprmon then writes to hyprmon.lua); with no profile picked the
-    // screens just stay as they are for this session.
+    // `saveTarget` (which hyprmon then writes to hyprmon.lua); with no profile picked, or
+    // with hyprmon as the handler but not found, the screens just stay as they are for
+    // this session.
     function keep() {
         if (!root.confirming)
             return
@@ -582,6 +592,8 @@ Singleton {
                 HyprmonService.saveProfile(root.saveTarget, root.hyprmonMonitors(root.saveTarget))
             else if (root.saveTarget !== "")
                 HyprmonService.message = "Not saved: there is no profile called " + root.saveTarget + " any more"
+        } else if (root.handlerMissing) {
+            HyprmonService.message = "Kept for this session only: hyprmon is the display handler but isn't found"
         } else {
             runner.exec(["sh", root.script, "save"].concat(root.draftSpecs()))
         }
