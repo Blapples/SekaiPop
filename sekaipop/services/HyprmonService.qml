@@ -5,6 +5,7 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import qs.modules.common
 import "../modules/common/functions/HyprmonMath.js" as HM
+import "../modules/common/functions/DisplayMath.js" as DM
 
 // hyprmon as the display handler (Settings > Hyprland > Displays: "Display handler").
 // hyprmon (github.com/erans/hyprmon) keeps monitor profiles and writes the one in use to
@@ -24,13 +25,27 @@ import "../modules/common/functions/HyprmonMath.js" as HM
 //
 // Only does anything while the handler is hyprmon (`on`). State (the profile used last on
 // each set of screens): ~/.local/state/sekaipop/hyprmon.json.
+//
+// The files follow the setting wherever it is changed from: the card (useHandler), but
+// also a desktop preset worn, Settings > General's reset, or `qs ipc call options set
+// display.handler ...`. When `display.handler` changes and the files were put for the
+// other handler, display-handler.sh is run here (reconcile()), so hyprmon.lua is never
+// left loaded while SekaiPop is said to keep the screens, nor the other way round.
 Singleton {
     id: root
 
-    // hyprmon is installed.
+    // hyprmon is installed (on the PATH, or in Go's bin folder: hyprmon.sh which).
     property bool available: false
+    // Whether hyprmon was looked for yet.
+    property bool checked: false
+    // The handler the setting names ("hyprmon", or "sekaipop" for anything else).
+    readonly property string wantedHandler: SettingsService.get("display.handler") === "hyprmon" ? "hyprmon" : "sekaipop"
     // The handler is hyprmon (and it is there).
-    readonly property bool on: root.available && SettingsService.get("display.handler") === "hyprmon"
+    readonly property bool on: root.available && root.wantedHandler === "hyprmon"
+    // The setting says hyprmon, but hyprmon is not found (uninstalled, or out of the
+    // shell's PATH): the card says so and keeps the way back to SekaiPop. Nothing is
+    // saved to monitors.lua meanwhile (hyprmon.lua would override it).
+    readonly property bool missing: root.checked && !root.available && root.wantedHandler === "hyprmon"
     readonly property bool autoSwitch: root.on && SettingsService.flag("display.hyprmonAuto")
 
     // [{ name, monitors, created_at, updated_at }] in the user's order.
@@ -75,19 +90,26 @@ Singleton {
 
     // ===== reading =====
     function refresh() {
-        if (!root.available)
+        if (!root.available) {
+            // The setting says hyprmon but it was not found: look again (the card asks
+            // every few seconds), so installing it or fixing the PATH shows up.
+            if (root.missing && !checker.running)
+                checker.running = true
             return
+        }
         if (!lister.running)
             lister.running = true
     }
 
     Process {
         id: checker
-        command: ["sh", "-c", "command -v hyprmon >/dev/null 2>&1 && echo yes || echo no"]
+        command: ["sh", root.script, "which"]
         stdout: StdioCollector {
             onStreamFinished: {
-                root.available = text.trim() === "yes"
-                if (root.available)
+                const was = root.available
+                root.available = text.trim() !== ""
+                root.checked = true
+                if (root.available && !was)
                     root.refresh()
             }
         }
@@ -252,7 +274,8 @@ Singleton {
         return true
     }
 
-    // A profile was renamed / deleted from here (DisplayService follows its Keep target).
+    // A profile was renamed / deleted from here (DisplayService follows its Keep target, the
+    // card its picked profile: only once the rename has worked).
     signal profileRenamed(string oldName, string newName)
     signal profileRemoved(string name)
 
@@ -280,6 +303,10 @@ Singleton {
             return
         if (id === SettingsService.get("display.handler"))
             return
+        if (id === "hyprmon" && !root.available) {
+            root.message = "hyprmon isn't found: install it (or put it on the PATH) first"
+            return
+        }
         // The switch waits for a change already under way (a save, an apply): the choice
         // only moves once it is done, so say that it is coming.
         if (root.busy)
@@ -289,22 +316,117 @@ Singleton {
                 root.message = "Couldn't switch the display handler" + (out ? ": " + out.split("\n").slice(-1)[0] : "")
                 return
             }
+            // the files are put for `id` first, so the setting's change below has nothing
+            // left to reconcile
+            root.filesHandler = id
             SettingsService.set("display.handler", id)
-            root.message = id === "hyprmon" ? "hyprmon keeps your screens now" : "SekaiPop keeps your screens now (hyprmon's rules are set aside)"
-            // SekaiPop's saved layout is from another desk: the card asks (saveSekaipopLayout).
-            const miss = (out.split("\n").find(l => l.startsWith("missing ")) || "").slice(8).trim()
-            root.layoutMissing = id === "sekaipop" && miss !== "" ? miss.split(/\s+/) : []
-            if (id === "hyprmon") {
-                root.lastSetKey = ""
-                root.checkSoon(root.autoSwitch ? "choose" : "guard")
-            }
+            root.switched(id, out)
         })
+    }
+
+    // The files were put for `id` (display-handler.sh's output `out`).
+    function switched(id, out) {
+        root.message = id === "hyprmon" ? "hyprmon keeps your screens now" : "SekaiPop keeps your screens now (hyprmon's rules are set aside)"
+        // SekaiPop's saved layout is from another desk: the card asks (saveSekaipopLayout).
+        const miss = (String(out || "").split("\n").find(l => l.startsWith("missing ")) || "").slice(8).trim()
+        root.layoutMissing = id === "sekaipop" && miss !== "" ? miss.split(/\s+/) : []
+        if (id === "hyprmon") {
+            root.lastSetKey = ""
+            root.checkSoon(root.autoSwitch ? "choose" : "guard")
+        }
+    }
+
+    // ===== the files follow the setting =====
+    // The handler the files were last put for ("" until the settings are read: the files
+    // are then taken as they are, so a hyprmon.lua that hyprmon wrote by hand while
+    // SekaiPop was the handler is not set aside at login).
+    property string filesHandler: ""
+    // A reconcile is under way (reading the screens, or display-handler.sh queued).
+    property bool reconciling: false
+    onWantedHandlerChanged: root.reconcile()
+
+    Connections {
+        target: SettingsService
+        function onLoadedChanged() {
+            root.settingsRead()
+        }
+    }
+
+    function settingsRead() {
+        if (SettingsService.loaded && root.filesHandler === "")
+            root.filesHandler = root.wantedHandler
+    }
+
+    // The setting names another handler than the files were put for (a preset, a reset,
+    // `options set`): put the files right. With SekaiPop the screens as they are now are
+    // read first, for a monitors.lua when there is none (as from the card).
+    function reconcile() {
+        if (root.filesHandler === "" || root.reconciling || root.wantedHandler === root.filesHandler)
+            return
+        root.reconciling = true
+        if (root.wantedHandler === "sekaipop") {
+            if (!specReader.running)
+                specReader.running = true
+        } else {
+            root.reconcileWith([])
+        }
+    }
+
+    function reconcileWith(specs) {
+        const id = root.wantedHandler
+        root.run(["sh", root.handlerScript, "use", id].concat(id === "sekaipop" ? specs : []), (ok, out) => {
+            root.reconciling = false
+            if (!ok) {
+                root.message = "Couldn't put the monitor files right for " + (id === "hyprmon" ? "hyprmon" : "SekaiPop")
+                               + (out ? ": " + out.split("\n").slice(-1)[0] : "")
+                return
+            }
+            root.filesHandler = id
+            root.switched(id, out)
+            // changed again while this ran: once more
+            root.reconcile()
+        })
+    }
+
+    // The screens now in displays.sh's form, monitors.lua's fields only (as the card's
+    // DisplayService.plainLiveSpecs()), from `hyprctl -j monitors all`.
+    function plainSpecs(list) {
+        return list.filter(m => m.name !== "FALLBACK" && !String(m.name).startsWith("HEADLESS")).map(m => {
+            const on = m.disabled !== true
+            const modes = DM.parseModes(m.availableModes || [])
+            return DM.spec(String(m.name), on, DM.matchMode(modes, m.width | 0, m.height | 0, Number(m.refreshRate) || 0),
+                           on ? (m.x | 0) : undefined, on ? (m.y | 0) : undefined, Number(m.scale) || 1)
+        })
+    }
+
+    Process {
+        id: specReader
+        command: ["hyprctl", "-j", "monitors", "all"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let specs = []
+                try {
+                    specs = root.plainSpecs(JSON.parse(text))
+                } catch (e) {
+                    // no screens read: an existing monitors.lua is still brought back
+                }
+                root.reconcileWith(specs)
+            }
+        }
     }
 
     // Put a profile on. `why` is "auto" for a switch made by itself (it says so).
     function apply(name, why) {
-        if (!root.on || !HM.validName(name))
+        if (!root.on)
             return
+        if (!HM.validName(name)) {
+            // Refused here, so hyprmon is not run: the screens stay as they are, which after
+            // an unplug may be none lit (a profile with the laptop panel off). The no-screen
+            // check runs as after a failed apply, and the card says why.
+            root.message = "Couldn't apply " + name + ": " + HM.nameProblem(name)
+            guardSoon.restart()
+            return
+        }
         root.quietUntil = Date.now() + root.quietMs
         root.run(["sh", root.script, "apply", name], (ok, out, job) => {
             name = job && job.target ? job.target.name : name
@@ -328,8 +450,12 @@ Singleton {
     // Save screens into a profile (a new one goes last), then put it on with hyprmon so
     // hyprmon.lua is written from it. `monitors` in hyprmon's shape (HM.toProfileMonitor).
     function saveProfile(name, monitors, then) {
-        if (!root.on || !HM.validName(name) || !monitors || monitors.length === 0)
+        if (!root.on || !monitors || monitors.length === 0)
             return false
+        if (!HM.validName(name)) {
+            root.message = "Couldn't save " + name + ": " + HM.nameProblem(name)
+            return false
+        }
         const old = root.profile(name)
         const all = HM.mergeMonitors(old ? old.monitors : [], monitors)
         // The profile goes through a file made by mktemp (a new name, 0600, never an
@@ -346,8 +472,12 @@ Singleton {
     }
 
     function rename(oldName, newName) {
-        if (!root.on || !HM.validName(oldName) || !HM.validName(newName) || oldName === newName)
+        if (!root.on || oldName === newName)
             return
+        if (!HM.validName(oldName) || !HM.validName(newName)) {
+            root.message = "Couldn't rename: " + HM.nameProblem(HM.validName(newName) ? oldName : newName)
+            return
+        }
         if (root.profile(newName)) {
             root.message = "There is already a profile called " + newName
             return
@@ -559,5 +689,6 @@ Singleton {
     Component.onCompleted: {
         checker.running = true
         startCheck.start()
+        root.settingsRead()
     }
 }
