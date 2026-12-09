@@ -32,12 +32,13 @@ const listOf = name => JSON.parse(presets.match(new RegExp("readonly property va
 const keepRoot = { keepExact: listOf("keepExact"), keepPrefix: listOf("keepPrefix") }
 Object.assign(keepRoot, new Function("root", "return {\n" + grabFrom(presets, "keeps") + "\n}")(keepRoot))
 const settingsQml = read("services/SettingsService.qml")
-const sRoot = { defaults: { "display.handler": "sekaipop", "display.hyprmonAuto": true, "bar.clock": true }, values: {}, touched: false }
+const sRoot = { defaults: { "display.handler": "sekaipop", "display.hyprmonAuto": true, "bar.clock": true }, values: {}, fileRead: true, early: [] }  // as after the saved file has been read
 const saverLog = []
-Object.assign(sRoot, new Function("root", "saver", "return {\n" + grabFrom(settingsQml, "applyPreset") + "\n}")(sRoot, { save: j => saverLog.push(j) }))
+Object.assign(sRoot, new Function("root", "saver", "return {\n" + grabFrom(settingsQml, "applyPreset") + ",\n" + grabFrom(settingsQml, "persist") + "\n}")(sRoot, { save: j => saverLog.push(j) }))
 sRoot.values = { "display.handler": "hyprmon", "display.hyprmonAuto": false, "bar.clock": false }
 sRoot.applyPreset({ "bar.clock": true }, k => keepRoot.keeps(k))
 eq(sRoot.values, { "display.handler": "hyprmon", "display.hyprmonAuto": false }, "a preset without display.* leaves the handler and its auto-switch alone")
+eq(saverLog.map(j => JSON.parse(j)), [sRoot.values], "and that is what is saved")
 sRoot.applyPreset({ "display.handler": "sekaipop", "display.hyprmonAuto": true }, k => keepRoot.keeps(k))
 eq(sRoot.values["display.handler"], "hyprmon", "a preset that has display.handler does not change it either")
 
