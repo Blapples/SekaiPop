@@ -7,6 +7,7 @@
 # hyprmon's own `-profile`, which also moves workspaces off screens that went away and
 # writes ~/.config/hypr/hyprmon.lua.
 #
+#   hyprmon.sh which                where hyprmon is (exit 1: not found)
 #   hyprmon.sh list                 every profile as one JSON array, in the user's order
 #   hyprmon.sh active               the profile hyprmon says is on now (empty: none)
 #   hyprmon.sh apply  <name>        hyprmon -profile <name>
@@ -20,6 +21,21 @@
 # and it is passed to hyprmon as -cfg).
 # Before a profile is changed or deleted it is copied to <folder>/backups/<time>/.
 # Needs jq. Exit 2 = bad arguments, 1 = it did not work.
+#
+# Profile names are any name hyprmon can keep as a file (valid_name); they are only ever
+# passed on as quoted arguments, never through a shell's parsing.
+#
+# hyprmon installed with `go install` lands in Go's bin folder, which the shell's PATH
+# (started by Hyprland, not a login shell) often does not have: that folder is looked in
+# too, here and for every hyprmon run below.
+if ! command -v hyprmon >/dev/null 2>&1; then
+    gobin="${GOBIN:-${GOPATH:-$HOME/go}}"
+    [ -n "$GOBIN" ] || gobin="${gobin%%:*}/bin"
+    if [ -x "$gobin/hyprmon" ]; then
+        PATH="$gobin:$PATH"
+        export PATH
+    fi
+fi
 
 # hyprmon's own default is ~/.config/hyprmon whatever XDG_CONFIG_HOME says, so the same here:
 # the files written below must be the ones `hyprmon -profile` reads.
@@ -27,11 +43,11 @@ cfg="${HYPRMON_CFG:-$HOME/.config/hyprmon}"
 dir="$cfg/profiles"
 order="$dir/.profile_order"
 
+# A name hyprmon can keep as profiles/<name>.json (HyprmonMath.js validName says the same):
+# not empty, no "/", no leading ".", no control characters (hyprmon's own app allows
+# "Laptop (solo)", "Büro", "Desk+TV").
 valid_name() {
-    case "$1" in ''|.*|*[!A-Za-z0-9\ _.-]*) return 1 ;; esac
-    [ "${#1}" -le 64 ] || return 1
-    # no leading / trailing space
-    case "$1" in ' '*|*' ') return 1 ;; esac
+    case "$1" in ''|.*|*/*|*[[:cntrl:]]*) return 1 ;; esac
     return 0
 }
 
@@ -84,17 +100,24 @@ current_order() { # the saved order as a JSON array (missing file: [])
     if [ -f "$order" ]; then jq -c 'if type == "array" then map(strings) else [] end' "$order" 2>/dev/null || echo '[]'; else echo '[]'; fi
 }
 
+# The profiles' names (their files), one JSON array, in no order. `profile_names <name>`
+# leaves that one out.
+profile_names() {
+    names=$(cd "$dir" 2>/dev/null && ls -1 -- *.json 2>/dev/null | sed 's/\.json$//')
+    # kept in a variable: no temporary file to guess or follow
+    printf '%s\n' "$names" | jq -R -s -c --arg skip "${1-}" 'split("\n") | map(select(length > 0 and . != $skip))'
+}
+
 case "$1" in
+    which)
+        command -v hyprmon 2>/dev/null || exit 1
+        ;;
     list)
         need_jq
         mkdir -p "$dir" 2>/dev/null
-        names=$(cd "$dir" 2>/dev/null && ls -1 -- *.json 2>/dev/null | sed 's/\.json$//')
-        ord=$(current_order)
         # profiles named in the order first, in that order, then the rest by name
-        # kept in a variable: no temporary file to guess or follow
-        ordered=$(printf '%s\n' "$names" | jq -R -s -c --argjson ord "$ord" '
-            (split("\n") | map(select(length > 0))) as $all
-            | ($ord | map(select(. as $n | $all | index($n)))) + ($all - $ord | sort)')
+        ordered=$(profile_names | jq -c --argjson ord "$(current_order)" '
+            . as $all | ($ord | map(select(. as $n | $all | index($n)))) + ($all - $ord | sort)')
         first=1
         printf '['
         for n in $(printf '%s' "$ordered" | jq -r '.[] | @base64'); do
@@ -158,8 +181,13 @@ case "$1" in
             '{ name: $n, monitors: .monitors, created_at: $c, updated_at: $u }' "$3" > "$tmp" \
             && chmod 600 "$tmp" && mv -f "$tmp" "$dir/$2.json" || { rm -f "$tmp"; exit 1; }
         if [ "$isnew" = 1 ]; then
+            # A new profile goes last as `list` shows them: after the profiles missing from
+            # the order file too (they are listed after the ordered ones, by name, so adding
+            # only the new name would have put it before them). Those are written into the
+            # order where `list` showed them; the rest of the file is kept as it was.
             ord=$(current_order)
-            write_order "$(printf '%s' "$ord" | jq -c --arg n "$2" 'if index($n) then . else . + [$n] end')" || exit 1
+            write_order "$(profile_names "$2" | jq -c --argjson ord "$ord" --arg n "$2" '
+                (. - $ord | sort) as $rest | $ord + $rest + (if ($ord | index($n)) then [] else [$n] end)')" || exit 1
         fi
         ;;
     rename)
@@ -193,7 +221,7 @@ case "$1" in
         write_order "$(jq -c -n '$ARGS.positional' --args "$@")" || exit 1
         ;;
     *)
-        echo "usage: $0 list | active | apply <name> | save <name> <file> | rename <old> <new> | delete <name> | order <name>..." >&2
+        echo "usage: $0 which | list | active | apply <name> | save <name> <file> | rename <old> <new> | delete <name> | order <name>..." >&2
         exit 2
         ;;
 esac

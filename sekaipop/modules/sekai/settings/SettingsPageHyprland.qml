@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import qs.services
 import qs.modules.common
+import "../../common/functions/HyprmonMath.js" as HM
 
 // Hyprland: gaps and borders, window looks, animations, workspaces and input.
 // Values are read from Hyprland itself and changes apply the moment you make
@@ -112,9 +113,10 @@ SettingsPage {
         onTriggered: {
             DisplayService.refresh()
             HyprmonService.refresh()
-            // "Keep saves to" follows the profile that is on, until you pick one yourself.
-            if (!displayCard.targetPicked && HyprmonService.current !== "")
-                DisplayService.saveTarget = HyprmonService.current
+            // "Keep saves to" follows the profile that is on, until you pick one yourself,
+            // and never moves during the "keep these?" countdown.
+            DisplayService.saveTarget = HM.keepTarget(DisplayService.saveTarget, HyprmonService.current,
+                                                      displayCard.targetPicked, DisplayService.confirming)
             displayCard.pickExisting()
         }
     }
@@ -643,6 +645,8 @@ SettingsPage {
         }
 
         // A switch (by itself, or Apply) moves the card to the profile that is on now.
+        // "Keep saves to" follows it too, unless you picked it yourself (that pick stays),
+        // and never during the "keep these?" countdown (HM.keepTarget).
         Connections {
             target: HyprmonService
             function onCurrentChanged() {
@@ -650,8 +654,15 @@ SettingsPage {
                     return
                 displayCard.profilePick = HyprmonService.current
                 displayCard.deleteArmed = ""
-                displayCard.targetPicked = false
-                DisplayService.saveTarget = HyprmonService.current
+                DisplayService.saveTarget = HM.keepTarget(DisplayService.saveTarget, HyprmonService.current,
+                                                          displayCard.targetPicked, DisplayService.confirming)
+            }
+            // Rename moves the pick to the new name only once the rename has worked (a
+            // refused one, onto a name that is taken, left Apply and Delete aimed at the
+            // other profile).
+            function onProfileRenamed(oldName, newName) {
+                if (displayCard.profilePick === oldName)
+                    displayCard.profilePick = newName
             }
             // the list was read again (a delete, a rename): keep the pick on a real profile
             function onProfilesChanged() {
@@ -664,11 +675,13 @@ SettingsPage {
         readonly property string shownScreen: DisplayService.names.indexOf(screenTab) >= 0 ? screenTab
             : (DisplayService.mainName !== "" ? DisplayService.mainName : (DisplayService.names.length > 0 ? DisplayService.names[0] : ""))
 
+        // Shown whenever hyprmon is there, and also when the setting says hyprmon but it is
+        // not found, so there is a way back to SekaiPop.
         SettingChoice {
-            visible: HyprmonService.available
+            visible: HyprmonService.available || HyprmonService.missing
             label: "Display handler"
             sublabel: "Who keeps your screens"
-            current: DisplayService.hyprmon ? "hyprmon" : "sekaipop"
+            current: HyprmonService.wantedHandler
             options: [
                 { id: "sekaipop", label: "SekaiPop", icon: "monitor" },
                 { id: "hyprmon", label: "hyprmon", icon: "view_quilt" }
@@ -679,6 +692,18 @@ SettingsPage {
                 DisplayService.discard()
                 HyprmonService.useHandler(id, DisplayService.plainLiveSpecs())
             }
+        }
+
+        // The handler is hyprmon, but hyprmon is not found.
+        Text {
+            visible: HyprmonService.missing
+            width: displayCard.innerWidth
+            wrapMode: Text.WordWrap
+            text: "hyprmon is the display handler, but it isn't found (uninstalled, or not on the shell's PATH or in ~/go/bin). Hyprland still loads hyprmon.lua, so Keep saves nothing until it is back. Pick SekaiPop above to keep your screens with SekaiPop again."
+            color: mt.pInk
+            font.family: mt.fontFamily
+            font.pixelSize: 16
+            font.weight: Font.ExtraBold
         }
 
         // Just switched to SekaiPop, and its saved layout is from another desk.
@@ -795,15 +820,15 @@ SettingsPage {
         SettingText {
             visible: DisplayService.hyprmon && displayCard.pickedProfile !== null
             label: "Rename"
-            sublabel: "Letters, digits, space, _ . -"
+            sublabel: "Any name without / (and not starting with a dot)"
             value: displayCard.profilePick
             clearable: false
             onSubmitted: text => {
                 const t = text.trim()
                 if (t === "" || t === displayCard.profilePick)
                     return
+                // the pick follows once the rename has worked (onProfileRenamed)
                 HyprmonService.rename(displayCard.profilePick, t)
-                displayCard.profilePick = t
             }
         }
 
@@ -854,7 +879,7 @@ SettingsPage {
         }
 
         Text {
-            visible: DisplayService.hyprmon && HyprmonService.message !== ""
+            visible: (DisplayService.hyprmon || HyprmonService.missing) && HyprmonService.message !== ""
             width: displayCard.innerWidth
             wrapMode: Text.WordWrap
             text: HyprmonService.message
@@ -1120,7 +1145,8 @@ SettingsPage {
             visible: DisplayService.confirming
             icon: "check_circle"
             label: "Keep"
-            detail: !DisplayService.hyprmon ? "Save these screens"
+            detail: DisplayService.handlerMissing ? "For this session only"
+                    : !DisplayService.hyprmon ? "Save these screens"
                     : (DisplayService.saveTarget !== "" ? "Save to " + DisplayService.saveTarget : "For this session only")
             busy: true
             onActivated: DisplayService.keep()

@@ -268,6 +268,22 @@ eq(HyprmonService.held, false, "released by Go back")
 eq(saved.length, 1, "nothing saved without a profile")
 root.hyprmon = false
 
+// the handler is hyprmon but hyprmon is not found (the card runs as SekaiPop's): Keep writes
+// no monitors.lua, which hyprmon.lua would override (and which would later replace the
+// layout set aside in monitors.lua.hyprmon-off)
+root.handlerMissing = true
+root.resetDraft(); root.dirty = false
+root.setScale("HDMI-A-1", "1.25")
+calls.length = 0
+root.apply(); root.keep()
+eq(calls.filter(c => c[2] === "save").length, 0, "hyprmon missing: monitors.lua is not written")
+eq(HyprmonService.message, "Kept for this session only: hyprmon is the display handler but isn't found", "and it says so")
+root.handlerMissing = false
+root.setScale("HDMI-A-1", "1")
+calls.length = 0
+root.apply(); root.keep()
+eq(calls.filter(c => c[2] === "save").length, 1, "with SekaiPop as the handler Keep writes monitors.lua")
+
 // ===== workspaces of a screen that mirrors (or goes off) come back with it =====
 const ws = (id, mon) => ({ id, monitor: { name: mon } })
 root.live = [
@@ -288,8 +304,10 @@ eq(sent.length, 0, "nothing moved while B still mirrors")
 root.revert()
 root.live[1].mirror = ""
 root.unpark()
-eq(sent.map(c => c[2]), ['hl.dsp.workspace.move({ workspace = 3, monitor = "B" })', 'hl.dsp.workspace.move({ workspace = 2, monitor = "B" })'],
-   "after Go back they go back to B, the one it showed last moved last")
+// one `hyprctl --batch`, which Hyprland runs in order (detached calls, one per move, could
+// arrive in any order and leave another workspace shown)
+eq(sent, [["hyprctl", "--batch", 'dispatch hl.dsp.workspace.move({ workspace = 3, monitor = "B" }) ; dispatch hl.dsp.workspace.move({ workspace = 2, monitor = "B" })']],
+   "after Go back they go back to B in one ordered batch, the one it showed last moved last")
 eq(root.parked, {}, "and are forgotten")
 // the home desk: a small screen above a wide one. When the small one mirrors, the wide one
 // stays where it is (no jump to 0, 0, so nothing overlaps while the rules go out)
@@ -323,12 +341,24 @@ root.readFinished(root.applyGen)
 eq(Object.keys(root.parked), ["B"], "a read after Apply, B mirroring: still noted")
 root.revert(); root.live[1].mirror = ""
 root.readFinished(root.applyGen)
-eq(sent.map(c => c[2]), ['hl.dsp.workspace.move({ workspace = 2, monitor = "B" })'], "after Go back a current read brings the workspace back")
+eq(sent, [["hyprctl", "--batch", 'dispatch hl.dsp.workspace.move({ workspace = 2, monitor = "B" })']], "after Go back a current read brings the workspace back")
 root.confirming = false
 
 // a screen unplugged while parked: forgotten, nothing moved
 root.parked = { C: { ids: [5], active: 5 } }; sent.length = 0; root.unpark()
 eq([sent.length, root.parked], [0, {}], "an unplugged screen's note is dropped")
+
+// two screens back at once: still one batch, each screen's shown workspace after its others
+root.live = [
+    { name: "A", desc: "", on: true, w: 1920, h: 1080, hz: 60, x: 0, y: 0, scale: 1, transform: 0, modes: modesHdmi, mirror: "" },
+    { name: "B", desc: "", on: true, w: 1920, h: 1080, hz: 60, x: 1920, y: 0, scale: 1, transform: 0, modes: modesHdmi, mirror: "" },
+    { name: "C", desc: "", on: true, w: 1920, h: 1080, hz: 60, x: 3840, y: 0, scale: 1, transform: 0, modes: modesHdmi, mirror: "" }
+]
+Hyprland.workspaces.values = [ws(1, "A"), ws(2, "A"), ws(3, "A"), ws(4, "A"), ws(5, "A")]
+root.parked = { B: { ids: [2, 3], active: 2 }, C: { ids: [4, 5], active: 4 } }; sent.length = 0; root.unpark()
+eq(sent.length, 1, "two screens: one hyprctl call")
+eq(sent[0].slice(0, 2).concat(sent[0][2].split(" ; ").map(c => c.match(/workspace = (\d+), monitor = "(\w)"/).slice(1).join("@"))),
+   ["hyprctl", "--batch", "3@B", "2@B", "5@C", "4@C"], "in order, the shown ones last per screen")
 
 console.log(fails === 0 ? "service simulation: all passed" : fails + " failed")
 process.exit(fails ? 1 : 0)

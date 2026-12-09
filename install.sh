@@ -374,7 +374,9 @@ case "$HYPR" in
         info "would build the new config from $SRC_HYPR"
         [ -e "$HYPR_DEST" ] && info "would move $HYPR_DEST to $BACKUP_TO"
         info "would keep your monitors.lua, workspaces.lua, sekaipop_overrides.lua and custom/ folder"
-        [ -f "$HYPR_DEST/monitors.lua" ] || info "would make a monitors.lua for the screens connected to this machine"
+        [ -f "$HYPR_DEST/hyprmon.lua" ] && info "would keep hyprmon's hyprmon.lua (and its line in hyprland.lua) and the display handler's set-aside files"
+        [ -f "$HYPR_DEST/monitors.lua" ] || [ -f "$HYPR_DEST/monitors.lua.hyprmon-off" ] \
+            || info "would make a monitors.lua for the screens connected to this machine"
     else
         mkdir -p "$CFG"
         NEW=$(mktemp -d "$CFG/.hypr-sekaipop-new.XXXXXX") || { fail "could not create a temporary folder in $CFG"; NEW=""; }
@@ -384,7 +386,16 @@ case "$HYPR" in
                 [ -f "$HYPR_DEST/$f" ] && cp -a "$HYPR_DEST/$f" "$NEW/$f"
             done
             if [ -d "$HYPR_DEST/custom" ]; then mkdir -p "$NEW/custom"; cp -a "$HYPR_DEST/custom/." "$NEW/custom/"; fi
-            if [ ! -f "$NEW/monitors.lua" ]; then
+            # The display handler's files (Settings > Hyprland > Displays): hyprmon.lua and
+            # its `require("hyprmon")` line in hyprland.lua when hyprmon keeps the screens,
+            # and whichever handler's rules are set aside (scripts/hyprland/display-handler.sh).
+            if [ -d "$HYPR_DEST" ]; then
+                sh "$HERE/sekaipop/scripts/hyprland/display-handler.sh" carry "$HYPR_DEST" "$NEW" \
+                    || warn "could not carry over hyprmon's files: pick the display handler again in Settings > Hyprland > Displays"
+            fi
+            # With hyprmon as the handler SekaiPop's layout is set aside as monitors.lua.hyprmon-off:
+            # a fresh monitors.lua would load beside hyprmon.lua, so none is made then.
+            if [ ! -f "$NEW/monitors.lua" ] && [ ! -f "$NEW/monitors.lua.hyprmon-off" ]; then
                 if gen_monitors_lua "$NEW/monitors.lua"; then
                     ok "monitors.lua made for the screens connected now: $(grep -o 'output = "[^"]*"' "$NEW/monitors.lua" | cut -d'"' -f2 | paste -sd' ' -)"
                 else

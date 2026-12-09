@@ -88,7 +88,8 @@ import "../modules/common/functions/Framing.js" as FR
 //                            Pomodoro times, the screenshot picker, the
 //                            wallpaper video / thumbnail engine, app and system
 //                            colour sync, Wallhaven's sort and filters in the
-//                            Wallpapers picker (the Quick Panel phone's own style and
+//                            Wallpapers picker, the display handler and its
+//                            "Switch by itself" (the Quick Panel phone's own style and
 //                            settings are NOT here: they are the `phone` part below)
 //   each widget's `skip`     (PresetWidgets.qml) the visualizer's audio engine and
 //                            performance switches, the clock's 24-hour format, the
@@ -188,7 +189,10 @@ Singleton {
         "region.",
         "overview.",
         "appTheme.",
-        "systemTheme."
+        "systemTheme.",
+        // who keeps the monitor setup belongs to the machine (and the files in ~/.config/hypr
+        // follow it: HyprmonService.reconcile), not to a look
+        "display."
     ]
 
     // True for a Settings Panel key a preset never reads or writes.
