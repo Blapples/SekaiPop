@@ -4,6 +4,7 @@ import QtQuick.Effects
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
+import "../../common/functions/PaletteMath.js" as PM
 
 // The PRESETS tab of Edit Desktop's shelf (EditTray.qml): the desktop's whole
 // look, saved under a name and worn again with one click. What a preset
@@ -399,7 +400,13 @@ Item {
         readonly property bool favorite: DesktopPresetService.isFavorite(tile.entry)
         readonly property bool selected: DesktopPresetService.isCurrent(tile.d)
         readonly property var themeInfo: tile.d.theme ?? ({})
+        // A custom palette is drawn in the colours the preset carries (it wears those),
+        // whatever that id is here now (docs/CUSTOM-PALETTES.md).
         readonly property var palette: {
+            const own = tile.themeInfo.palettes ? tile.themeInfo.palettes[tile.themeInfo.group] : null
+            const c = own ? PM.parse(own.colors) : null
+            if (c)
+                return PM.toShell(c)
             const g = ThemeService.groups.find(x => x.id === tile.themeInfo.group)
             return g ? g.c : ThemeService.baseGroups[0].c
         }
