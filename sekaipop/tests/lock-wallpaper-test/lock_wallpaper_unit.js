@@ -31,7 +31,7 @@ function handler(name) {              // `onFooChanged: { ... }`
 
 function make(screens) {
     const settings = { "wallpaper.perMonitor": false, "wallpaper.separateLock": false };
-    const log = { lockSaves: [], lockScreenSaves: 0, deskSaves: [], stillJobs: [] };
+    const log = { lockSaves: [], lockScreenSaves: 0, deskSaves: [], stillJobs: [], hooks: [] };
     const Quickshell = { screens: screens.map(n => ({ name: n })) };
     const root = {
         restoring: false, defaultPath: "", screenPaths: {}, lockDefaultPath: "", lockScreenPaths: {}, stills: {},
@@ -50,6 +50,8 @@ function make(screens) {
     const ids = { saver, screensSaver,
         lockSaver: { save: p => log.lockSaves.push(p) },
         lockScreensSaver: { saveAll: () => log.lockScreenSaves++ },
+        // the user's shell hooks (services/HookService.qml, since 646d24f): a change is announced once
+        HookService: { emit: (id, args) => log.hooks.push([id, ...args]) },
         SettingsService: { set: (k, v) => { settings[k] = v; if (k === "wallpaper.perMonitor") root.__perChanged(); if (k === "wallpaper.separateLock") root.__lockChanged(); } } };
     const names = ["pathFor", "pinMissing", "adoptMain", "forgetScreenPicks", "applyWallpaper", "setWallpaper", "setPerMonitor",
         "forgetLockScreenPicks", "lockPathFor", "seedLock", "adoptMainLock", "setSeparateLock",
@@ -234,6 +236,26 @@ t("option off in per-monitor mode: lockscreen mirrors each monitor's desktop wal
     const r = twoMonitors();
     assert.strictEqual(r.lockPathFor("DP-1"), "/w/A.png");
     assert.strictEqual(r.lockPathFor("HDMI-A-1"), "/w/B.png");
+});
+
+// ===== shell hooks =====
+t("a change runs the wallpaper / lockWallpaper hook once; a pick that changes nothing runs none", () => {
+    const r = make(["DP-1"]); r.defaultPath = "/w/A.png";
+    r.setWallpaper("/w/A.png");
+    assert.deepStrictEqual(r.log.hooks, []);
+    r.setWallpaper("/w/B.png");
+    assert.deepStrictEqual(r.log.hooks, [["wallpaper", "/w/B.png", ""]]);
+    r.setSeparateLock(true); r.log.hooks.length = 0;
+    r.setLockWallpaper("/w/C.png");
+    assert.deepStrictEqual(r.log.hooks, [["lockWallpaper", "/w/C.png", ""]]);
+});
+
+t("per-monitor: the hook is told which monitor changed", () => {
+    const r = twoMonitors(); r.setSeparateLock(true); r.log.hooks.length = 0;
+    r.setWallpaper("/w/X.png", "HDMI-A-1");
+    r.setLockWallpaper("/w/C.png", "DP-1");
+    r.setLockWallpaper("/w/C.png", "DP-1");
+    assert.deepStrictEqual(r.log.hooks, [["wallpaper", "/w/X.png", "HDMI-A-1"], ["lockWallpaper", "/w/C.png", "DP-1"]]);
 });
 
 console.log("\n" + n + " passed");
