@@ -43,12 +43,26 @@ Singleton {
     // The theme id worn before the last Apply, so Undo can put it back
     property string prevTheme: ""
 
+    // ===== the named custom palettes (ThemeService; docs/CUSTOM-PALETTES.md) =====
+    // Passed through so the tool's files never name ThemeService (they can't change the
+    // theme by mistake). [{ id, name, colors }]
+    readonly property var saved: ThemeService.customList
+    // The saved palette with exactly the strip's colours ("" if none): Apply wears it
+    // instead of making a copy.
+    readonly property string matchId: ThemeService.customIdFor(root.colors)
+    // The custom palette the shell wears ("" when it wears another theme), and its name:
+    // Apply can put the strip's colours on it instead of making a new one ("Replace").
+    readonly property string wornId: ThemeService.isCustom(ThemeService.current) ? ThemeService.current : ""
+    readonly property string wornName: root.wornId !== "" ? ThemeService.customName(root.wornId) : ""
+    // What a new palette is offered as a name.
+    readonly property string nextName: ThemeService.nextCustomName
+
     readonly property bool isFavorite: PM.isFavorite(root.favorites, root.colors)
     // The shell is wearing exactly the strip's colours right now
-    readonly property bool applied: ThemeService.current === "custom"
+    readonly property bool applied: root.wornId !== ""
         && PM.sameColors(ThemeService.customColors, root.colors)
-    readonly property bool canUndo: ThemeService.current === "custom"
-        && root.prevTheme !== "" && root.prevTheme !== "custom" && ThemeService.has(root.prevTheme)
+    readonly property bool canUndo: root.wornId !== ""
+        && root.prevTheme !== "" && root.prevTheme !== root.wornId && ThemeService.has(root.prevTheme)
 
     // ===== the desktop widget (modules/sekai/desktopWidgets/PaletteWidget.qml) =====
     // Off until you add it (Edit Desktop, Settings -> Desktop, or the ipc): a shell update
@@ -194,14 +208,29 @@ Singleton {
         root.setSize(root.small ? "full" : "2x2")
     }
 
-    // ===== wearing (the only two places the theme changes) =====
-    function apply() {
+    // ===== wearing (the only places the theme changes) =====
+    // The strip's colours become the theme: the saved palette that has them (matchId), or
+    // a new one called `name` (nextName when empty), or, with `replaceId`, that saved
+    // palette takes them. The desktop widget calls it with no arguments.
+    function apply(name, replaceId) {
         if (root.applied)
             return
-        if (ThemeService.current !== "custom")
-            root.prevTheme = ThemeService.current
-        ThemeService.applyPalette(root.colors)
+        const before = ThemeService.current
+        const id = ThemeService.applyPalette(root.colors, typeof name === "string" ? name : "", typeof replaceId === "string" ? replaceId : "")
+        if (id !== "" && id !== before)
+            root.prevTheme = before
         root.persist()
+    }
+
+    // Renaming never changes the colours worn. False when the name is empty or taken.
+    function renameSaved(id, name) {
+        return ThemeService.renameCustom(id, name)
+    }
+
+    // Asked for twice by the tool. The shell (or a monitor) wearing it falls back
+    // (ThemeService.deleteCustom).
+    function deleteSaved(id) {
+        return ThemeService.deleteCustom(id)
     }
 
     function undo() {

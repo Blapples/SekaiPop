@@ -8,6 +8,7 @@ import qs.modules.common
 import "../modules/common/functions/PaletteMath.js" as PM
 import "../modules/common/functions/ScreenThemes.js" as ST
 import "../modules/common/functions/MatugenMath.js" as MG
+import "../modules/common/functions/CustomPalettes.js" as CP
 
 // Which Project Sekai group's colours the shell wears. One value for the
 // whole shell (every monitor follows it), remembered across restarts.
@@ -24,6 +25,8 @@ import "../modules/common/functions/MatugenMath.js" as MG
 //   mono       Monochrome          black / white / greys (no hue anywhere)
 //   matugen    Wallpaper (matugen)  colours pulled from the current wallpaper
 //              by matugen (needs `matugen` installed; see README)
+//   custom, custom-<n>   your own palettes, made with the Palette tool's Apply and
+//              named there (see "custom palettes" below; docs/CUSTOM-PALETTES.md)
 //
 // The chosen theme (a group's accent, or the wallpaper for matugen) is also put on
 // GTK, Qt and KDE apps through matugen, see "System-wide GTK / Qt / KDE colours" below.
@@ -36,6 +39,8 @@ import "../modules/common/functions/MatugenMath.js" as MG
 //   qs -c sekaipop ipc call theme set nightcord
 //   qs -c sekaipop ipc call theme cycle
 //   qs -c sekaipop ipc call theme get
+//   qs -c sekaipop ipc call theme palettes          (the custom palettes: id, name)
+//   qs -c sekaipop ipc call theme set custom-2      (or set "Night", by its name)
 //
 // Each palette is the same set of roles:
 //   border      outlines, shadows, dark text (Theme.colBorder)
@@ -78,53 +83,149 @@ Singleton {
         { id: "mono", name: "Monochrome", c: { mono: true, border: "#444444", A: "#f4f4f4", B: "#bdbdbd", deep: "#1a1a1a", rimHi: "#9a9a9a", bezel: "#333333", wallLight: "#bcbcbc", wallMid: "#757575", wallDark: "#4a4a4a", hardware: "#121212", divider: "#ececec", lens: "#6a6a6a", glint: "#d0d0d0", hoverTint: "#e9e9e9", boardBg: "#f4f4f4", boardDot: "#d4d4d4", lockMint: "#e6e6e6", lockPink: "#9e9e9e" } }
     ]
 
-    // The base groups plus the wallpaper theme. The matugen row carries the
-    // live palette once matugen has produced one (so the picker's swatch
-    // shows the real colours), and Virtual Singer's until then.
+    // The base groups plus the wallpaper theme, then the custom palettes. The matugen row
+    // carries the live palette once matugen has produced one (so the picker's swatch shows
+    // the real colours), and Virtual Singer's until then.
     readonly property var groups: root.baseGroups.concat(root.extraGroups, [
         { id: "matugen", name: "Wallpaper (matugen)", c: root.matugenPalette || root.baseGroups[0].c }
-    ], root.customPalette ? [
-        { id: "custom", name: "Custom palette", c: root.customPalette }
-    ] : [])
+    ], root.customGroups)
 
-    // ===== custom palette (the Palette tool's Apply) =====
-    // Five colours the user applied from the Palette tool (modules/sekai/palette), or
-    // null if they never did. The "custom" row of `groups` exists only once there are
-    // some, and its colours are PaletteMath.toShell of them: the same function the
-    // tool's live preview draws with, so Apply looks like the preview. Nothing in the
-    // tool's preview, shuffling or favourites touches this; only applyPalette() does.
-    property var customColors: null
+    // ===== custom palettes (the Palette tool's Apply; issue #164, docs/CUSTOM-PALETTES.md) =====
+    // Any number of named palettes made from five colours in the Palette tool
+    // (modules/sekai/palette). Each is a row of `groups` with `custom: true`, after Matugen,
+    // so the pickers list them under "Custom"; its colours are PaletteMath.toShell of the five:
+    // the same function the tool's live preview draws with, so Apply looks like the preview.
+    // The rules (ids, names, the move from the one palette of before, presets) are
+    // CustomPalettes.js. Nothing in the tool's preview, shuffling or favourites touches this;
+    // only applyPalette(), renameCustom() and deleteCustom() do, through PaletteService.
+    //
+    //   customStore    { next, palettes: [{ id, name, colors }] }, saved as custom-palettes.json
+    //   customColors   the five colours of the custom palette the shell wears, or null
+    property var customStore: CP.empty()
+    readonly property var customList: root.customStore.palettes
+    readonly property var customGroups: root.customList.map(p => ({ id: p.id, name: p.name, c: PM.toShell(p.colors), custom: true }))
+    readonly property var customColors: {
+        const p = CP.find(root.customStore, root.current)
+        return p ? p.colors : null
+    }
+    // The colours of the worn custom palette as the shell wears them, or null.
     readonly property var customPalette: root.customColors ? PM.toShell(root.customColors) : null
+    // What a new palette is called unless it is given a name ("Custom 1", "Custom 2"...).
+    readonly property string nextCustomName: CP.nextName(root.customStore)
 
     FileView {
         id: customBoot
+        path: root.stateDir + "/custom-palettes.json"
+        blockLoading: true
+        printErrors: false
+    }
+
+    // The one palette of before (theme-state.sh's old save-custom). Read only while there
+    // is no custom-palettes.json, and never written or deleted.
+    FileView {
+        id: legacyCustomBoot
         path: root.stateDir + "/custom-palette"
         blockLoading: true
         printErrors: false
     }
 
     // Read at startup with the other state files, BEFORE the saved theme id comes back
-    // (that is asynchronous), so a saved "custom" id finds its row and is accepted.
+    // (that is asynchronous), so a saved custom id finds its row and is accepted.
     function bootCustom() {
+        let json = ""
+        let legacy = ""
         try {
-            const c = PM.parse(String(customBoot.text()).trim())
-            if (c && root.customColors === null)
-                root.customColors = c
+            json = String(customBoot.text())
         } catch (e) {
         }
+        try {
+            legacy = String(legacyCustomBoot.text())
+        } catch (e) {
+        }
+        root.customStore = CP.load(json, legacy)
     }
 
-    // Wear `colors` (five #rrggbb) as the "custom" theme and remember them. Returns
-    // false if they are not five colours. This is the ONLY way the tool changes the
-    // theme, and it is only called by PaletteService.apply().
-    function applyPalette(colors) {
+    function isCustom(id) {
+        return CP.find(root.customStore, id) !== null
+    }
+
+    // The custom palette whose five colours are `colors`, or "".
+    function customIdFor(colors) {
+        const p = CP.findByColors(root.customStore, colors)
+        return p ? p.id : ""
+    }
+
+    function customName(id) {
+        const p = CP.find(root.customStore, id)
+        return p ? p.name : ""
+    }
+
+    function storeCustom(next) {
+        root.customStore = next
+        customSaver.save(CP.serialize(next))
+    }
+
+    // Wear `colors` (five #rrggbb) as a custom palette and remember it. With `replaceId` (a
+    // custom palette), that palette takes the colours; otherwise a palette that already has
+    // these colours is worn, or a new one is made, called `name` (nextCustomName when
+    // empty). Returns the id worn, or "" if they are not five colours. This is the ONLY way
+    // the tool changes the theme, and it is only called by PaletteService.apply().
+    function applyPalette(colors, name, replaceId) {
         const c = PM.parse(colors)
         if (!c)
+            return ""
+        let id = ""
+        if (typeof replaceId === "string" && root.isCustom(replaceId)) {
+            id = replaceId
+            root.storeCustom(CP.recolor(root.customStore, id, c))
+        } else {
+            id = root.customIdFor(c)
+            if (id === "") {
+                const r = CP.add(root.customStore, typeof name === "string" ? name : "", c)
+                id = r.id
+                root.storeCustom(r.store)
+            }
+        }
+        root.setTheme(id)
+        return id
+    }
+
+    // False when there is no such palette, the name is empty, or another palette has it.
+    function renameCustom(id, name) {
+        const next = CP.rename(root.customStore, id, name)
+        if (!next)
             return false
-        root.customColors = c
-        customSaver.save(c.join(","))
-        root.setTheme("custom")
+        root.storeCustom(next)
         return true
+    }
+
+    // Forget custom palette `id`. The shell, if it wore it, goes back to the default theme
+    // (Virtual Singer); a monitor that wore it follows the main monitor again. Presets keep
+    // their own copy of its colours (see DesktopPresetService), so wearing one brings it back.
+    function deleteCustom(id) {
+        const next = CP.remove(root.customStore, id)
+        if (!next)
+            return false
+        const fall = CP.fallback(root.current, id, root.baseGroups[0].id)
+        if (fall !== root.current)
+            root.setTheme(fall)
+        const screens = CP.screensWithout(root.screenGroups, id)
+        if (Object.keys(screens).length !== Object.keys(root.screenGroups).length)
+            SettingsService.set("theme.screens", Object.keys(screens).length > 0 ? JSON.stringify(screens) : "")
+        root.storeCustom(next)
+        return true
+    }
+
+    // A preset's palettes (its theme.palettes) made to exist here; returns { preset id: id
+    // here } (CustomPalettes.adopt). Monitors wearing a preset id are moved to the id here.
+    function adoptPalettes(part) {
+        const r = CP.adopt(root.customStore, part)
+        if (CP.serialize(r.store) !== CP.serialize(root.customStore))
+            root.storeCustom(r.store)
+        const screens = CP.remapScreens(root.screenGroups, r.map)
+        if (JSON.stringify(screens) !== JSON.stringify(root.screenGroups))
+            SettingsService.set("theme.screens", Object.keys(screens).length > 0 ? JSON.stringify(screens) : "")
+        return r.map
     }
 
     Process {
@@ -132,20 +233,20 @@ Singleton {
 
         property string pending: ""
 
-        function save(csv) {
+        function save(json) {
             if (customSaver.running) {
-                customSaver.pending = csv
+                customSaver.pending = json
                 return
             }
             customSaver.pending = ""
-            customSaver.exec(["sh", root.script, "save-custom", csv])
+            customSaver.exec(["sh", root.script, "save-palettes", json])
         }
 
         onExited: {
             if (customSaver.pending !== "") {
-                const csv = customSaver.pending
+                const json = customSaver.pending
                 customSaver.pending = ""
-                customSaver.exec(["sh", root.script, "save-custom", csv])
+                customSaver.exec(["sh", root.script, "save-palettes", json])
             }
         }
     }
@@ -1271,8 +1372,15 @@ Singleton {
             root.closePicker()
         }
 
+        // A theme id (`list`), or a custom palette's name ("Night", quoted if it has spaces).
         function set(id: string): void {
-            root.setTheme(id)
+            if (root.has(id)) {
+                root.setTheme(id)
+                return
+            }
+            const p = CP.findByName(root.customStore, id)
+            if (p)
+                root.setTheme(p.id)
         }
 
         // Modes: `modeCycle`, `modeSet light|dark|darker`, `modeGet`.
@@ -1346,6 +1454,11 @@ Singleton {
 
         function list(): string {
             return root.groups.map(g => g.id).join(" ")
+        }
+
+        // The custom palettes, one per line: "<id>\t<name>".
+        function palettes(): string {
+            return root.customList.map(p => p.id + "\t" + p.name).join("\n")
         }
 
         // A monitor's own theme (needs theme.perMonitor on); "" (or the main monitor's) to
