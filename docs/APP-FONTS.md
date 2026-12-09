@@ -2,7 +2,7 @@
 
 The font your apps use, and their monospace font, picked in the shell and kept. Issue
 [#98](https://github.com/Blapples/SekaiPop/issues/98). The shell's own font is not this:
-it comes with the shell's theme.
+it is Settings > Desktop > Shell font ([SHELL-FONT.md](SHELL-FONT.md)).
 
 ## Using it
 

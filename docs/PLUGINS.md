@@ -199,6 +199,10 @@ family, the colours of the bar and of its popups:
 - Shape: `borderWidth`, `radiusOuter`, `shadowOffset`
 <!-- /theme-names -->
 
+`fontFamily` is the font the user picked in Settings > Desktop > Shell font, or the shell's own
+when none is (docs/SHELL-FONT.md): use it for every text, and `iconFont` only for icon glyphs,
+so a plugin's widget changes font with the rest of the shell.
+
 ### Settings and secrets
 
 Settings are for things the user may want to change: a URL, an interval, a style. The shell keeps

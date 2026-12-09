@@ -274,6 +274,9 @@ Singleton {
         "appearance.iconTheme": "",
         "appearance.cursorTheme": "",
         "appearance.cursorSize": 24,
+        // The font of the shell's own texts (ShellFont.js, Settings > Desktop > Shell font).
+        // "" = the shell's own, Google Sans Flex; a font that isn't installed falls back to it.
+        "appearance.shellFont": "",
         // The font GTK / Qt / KDE apps use (AppFontService.qml), picked in Settings > Desktop >
         // App fonts and put back at start. "" / 0: not picked here, the system's stays.
         "appFonts.ui": "",
