@@ -50,6 +50,54 @@ same "and does not overwrite it" "$(grep -c 'DP-2' "$HYPR_DIR/monitors.lua")" "0
 out=$(sh "$S" use sekaipop "eDP-1|on|1920x1200@59.95|0|0|1.00")
 same "says nothing when it knows them all" "$out" ""
 
+# carry (install.sh re-run): the handler's files go to the new folder, and hyprmon's
+# require line is put back in the fresh hyprland.lua when it is needed
+OLD="$T/old" NEW="$T/new"
+fresh() { rm -rf "$OLD" "$NEW"; mkdir -p "$OLD" "$NEW"; printf -- '-- SekaiPop: Hyprland configuration\nload("monitors", true)\n' > "$NEW/hyprland.lua"; }
+req() { grep -c '^require("hyprmon")$' "$NEW/hyprland.lua"; }
+# hyprmon keeps the screens: hyprmon.lua and SekaiPop's set-aside layout carried, require kept
+fresh
+printf 'load("monitors", true)\n\n-- hyprmon: managed monitor profile include\nrequire("hyprmon")\n' > "$OLD/hyprland.lua"
+echo 'hl.monitor({ output = "DP-1" })' > "$OLD/hyprmon.lua"
+echo '-- ours' > "$OLD/monitors.lua.hyprmon-off"
+sh "$S" carry "$OLD" "$NEW" || fails=$((fails + 1))
+same "hyprmon: files carried" "$(cd "$NEW" && ls -1 | sort | tr '\n' ' ')" "hyprland.lua hyprmon.lua monitors.lua.hyprmon-off "
+same "hyprmon: rules intact" "$(cat "$NEW/hyprmon.lua")" 'hl.monitor({ output = "DP-1" })'
+same "hyprmon: require put back once" "$(req)" "1"
+same "hyprmon: as hyprmon writes it (its comment too)" "$(tail -n 2 "$NEW/hyprland.lua" | head -n 1)" "-- hyprmon: managed monitor profile include"
+sh "$S" carry "$OLD" "$NEW"
+same "carry twice: still one require" "$(req)" "1"
+# hyprmon's rules there but the old hyprland.lua lost the line: put back anyway (else never loaded)
+fresh
+echo 'load("monitors", true)' > "$OLD/hyprland.lua"
+echo 'hl.monitor({ output = "DP-1" })' > "$OLD/hyprmon.lua"
+sh "$S" carry "$OLD" "$NEW"
+same "real hyprmon.lua: require added" "$(req)" "1"
+# SekaiPop keeps the screens: the stand-in and hyprmon's set-aside rules carried; require
+# kept as it was (hyprmon would add it again on its next apply)
+fresh
+printf 'x\nrequire("hyprmon")\n' > "$OLD/hyprland.lua"
+echo 'hl.monitor({ output = "DP-1" })' > "$OLD/hyprmon.lua"
+HYPR_DIR="$OLD" sh "$S" use sekaipop >/dev/null
+echo '-- ours' > "$OLD/monitors.lua"
+sh "$S" carry "$OLD" "$NEW"
+same "sekaipop: stand-in and set-aside rules carried" "$(cd "$NEW" && ls -1 | sort | tr '\n' ' ')" "hyprland.lua hyprmon.lua hyprmon.lua.sekaipop-off "
+same "sekaipop: require kept (it was there)" "$(req)" "1"
+# never used hyprmon: nothing carried, hyprland.lua untouched
+fresh
+echo 'load("monitors", true)' > "$OLD/hyprland.lua"
+before=$(cat "$NEW/hyprland.lua")
+sh "$S" carry "$OLD" "$NEW"
+same "no hyprmon: nothing carried" "$(cd "$NEW" && ls -1 | tr '\n' ' ')" "hyprland.lua "
+same "no hyprmon: hyprland.lua untouched" "$(cat "$NEW/hyprland.lua")" "$before"
+# a stand-in with no require in the old file: not added (nothing to load)
+fresh
+echo 'load("monitors", true)' > "$OLD/hyprland.lua"
+HYPR_DIR="$OLD" sh "$S" use sekaipop >/dev/null
+sh "$S" carry "$OLD" "$NEW"
+same "stand-in, no old require: none added" "$(req)" "0"
+sh "$S" carry 2>/dev/null; same "carry with no folders refused" "$?" "2"
+
 # bad input
 sh "$S" use neither 2>/dev/null; same "unknown handler refused" "$?" "2"
 

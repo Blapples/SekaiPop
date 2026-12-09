@@ -20,6 +20,15 @@
 #       monitors.lua            -> monitors.lua.hyprmon-off
 #       hyprmon.lua.sekaipop-off -> hyprmon.lua (over the stand-in)
 #
+#   display-handler.sh carry <old hypr folder> <new hypr folder>
+#       for install.sh, which builds a fresh hypr folder and replaces hyprland.lua: the
+#       handler's files are carried over (hyprmon.lua, hyprmon.lua.sekaipop-off,
+#       monitors.lua.hyprmon-off; monitors.lua is the installer's own), and hyprmon's
+#       `require("hyprmon")` line is put back at the end of the new hyprland.lua, as
+#       hyprmon writes it, when the old one had it or hyprmon.lua holds hyprmon's rules
+#       (not the stand-in). Without that line hyprmon.lua is never loaded, and with
+#       monitors.lua set aside the screens would be left to Hyprland's defaults.
+#
 # Running hyprmon by hand afterwards writes its own hyprmon.lua again: that is a choice
 # made in hyprmon, and it wins as before. Nothing is reloaded here (the screens as they
 # are now stay); the files decide the next reload or login.
@@ -31,6 +40,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 STUB_MARK='-- sekaipop:display-handler:stand-in'
 
 is_stub() { [ -f "$1" ] && head -n 1 "$1" | grep -qF -e "$STUB_MARK"; }
+# hyprmon's own line in hyprland.lua (it looks for this line, trimmed, before adding one)
+has_require() { [ -f "$1" ] && grep -qE '^[[:space:]]*require\("hyprmon"\)[[:space:]]*$' "$1"; }
 
 case "$1:$2" in
     use:sekaipop)
@@ -73,8 +84,19 @@ case "$1:$2" in
             mv -f "$dir/hyprmon.lua.sekaipop-off" "$dir/hyprmon.lua" || exit 1
         fi
         ;;
+    carry:*)
+        from=$2 to=$3
+        [ -n "$from" ] && [ -n "$to" ] && [ -d "$to" ] || { echo "usage: $0 carry <old hypr folder> <new hypr folder>" >&2; exit 2; }
+        for f in hyprmon.lua hyprmon.lua.sekaipop-off monitors.lua.hyprmon-off; do
+            if [ -f "$from/$f" ]; then cp -a "$from/$f" "$to/$f" || exit 1; fi
+        done
+        if [ -f "$to/hyprmon.lua" ] && ! has_require "$to/hyprland.lua" \
+            && { has_require "$from/hyprland.lua" || ! is_stub "$to/hyprmon.lua"; }; then
+            printf '\n%s\n%s\n' '-- hyprmon: managed monitor profile include' 'require("hyprmon")' >> "$to/hyprland.lua" || exit 1
+        fi
+        ;;
     *)
-        echo "usage: $0 use sekaipop [<spec>...] | use hyprmon" >&2
+        echo "usage: $0 use sekaipop [<spec>...] | use hyprmon | carry <old> <new>" >&2
         exit 2
         ;;
 esac
