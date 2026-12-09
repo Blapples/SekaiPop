@@ -31,6 +31,7 @@ const other = {
     "modules/sekai/editMode/EditPresetBoard.qml:flick": "sideways row; its handler calls Theme.wheelPx(event, true)",
     "modules/sekai/editMode/EditTray.qml:shelf": "sideways row; its handler calls Theme.wheelPx(event, true)",
     "modules/sekai/palette/PaletteTool.qml:favFlick": "sideways row; its handler calls Theme.wheelPx(event, true)",
+    "modules/sekai/palette/PaletteTool.qml:savedFlick": "sideways row; its handler calls Theme.wheelPx(event, true)",
     "modules/sekai/desktopWidgets/PaletteWidget.qml:favFlick": "sideways row; its handler calls Theme.wheelPx(event, true)",
     "modules/sekai/editMode/EditMatugenControls.qml:flick": "sideways row; its handler calls Theme.wheelPx(event, true)",
     "modules/sekai/dock/DockShelfCard.qml:shelves": "one shelf per notch (it snaps); its own handler calls Theme.wheelPx",
