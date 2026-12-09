@@ -1,6 +1,7 @@
 import QtQuick
 import qs.services
 import qs.modules.common
+import "../../common/functions/ShellFont.js" as SF
 
 // Desktop: the wallpaper and how it changes, the widgets on the desktop,
 // the dock, and the effects that touch the whole screen.
@@ -1209,9 +1210,90 @@ SettingsPage {
         }
     }
 
-    // What was typed in the App fonts fields, for the matches under them.
+    // What was typed in the Shell font and App fonts fields, for the matches under them.
+    property string shellFontQuery: ""
     property string uiFontQuery: ""
     property string monoFontQuery: ""
+
+    // The shell's own texts (ShellFont.js, docs/SHELL-FONT.md): the same type-to-search
+    // picking as App fonts below, from the same list of installed fonts. "" is the
+    // shell's own font; one that isn't installed falls back to it.
+    SectionCard {
+        id: shellFontCard
+        title: "Shell font"
+
+        readonly property string chosen: SettingsService.get("appearance.shellFont")
+        readonly property bool missing: SF.missing(chosen, Qt.fontFamilies())
+
+        Component.onCompleted: AppFontService.refresh()
+
+        Text {
+            width: page.fullWidth
+            text: "The font of the shell itself: the bar, the dock, the panels, the lockscreen and the widgets. Icons and code keep their own. Left empty, it is the shell's own, " + Theme.defaultFontFamily + "."
+            color: Theme.pInkSub
+            font.family: Theme.fontFamily
+            font.pixelSize: 15
+            wrapMode: Text.WordWrap
+        }
+
+        SettingText {
+            id: shellFontField
+            label: "Font"
+            sublabel: shellFontCard.missing
+                ? "Not available to the shell, so it uses " + Theme.defaultFontFamily + " (a font installed after the shell started needs a restart)"
+                : AppFontService.families.length === 0 ? "Looking for fonts…"
+                : "Type part of a name, then pick it below"
+            value: shellFontCard.chosen
+            placeholder: Theme.defaultFontFamily + " (the shell's own)"
+            onEdited: text => page.shellFontQuery = text
+            onSubmitted: text => {
+                if (text.trim() === "") {
+                    SettingsService.set("appearance.shellFont", "")
+                    page.shellFontQuery = ""
+                    return
+                }
+                if (text === shellFontCard.chosen)
+                    return
+                const f = AppFontService.exact(text, false)
+                if (f !== "") {
+                    SettingsService.set("appearance.shellFont", f)
+                    page.shellFontQuery = ""
+                } else {
+                    page.shellFontQuery = text
+                }
+            }
+            onCleared: {
+                SettingsService.set("appearance.shellFont", "")
+                page.shellFontQuery = ""
+            }
+        }
+
+        SettingChoice {
+            readonly property var found: AppFontService.matches(page.shellFontQuery, false, 8)
+            visible: page.shellFontQuery.trim() !== ""
+            label: found.length === 0 ? "No match" : "Matches"
+            sublabel: found.length === 0 ? "No installed font has that in its name" : ""
+            current: shellFontCard.chosen
+            options: found.map(f => ({ id: f, label: f, icon: "font_download" }))
+            onPicked: id => {
+                SettingsService.set("appearance.shellFont", id)
+                page.shellFontQuery = ""
+                shellFontField.reset()
+            }
+        }
+
+        SettingAction {
+            visible: shellFontCard.chosen !== ""
+            icon: "undo"
+            label: "Use the shell's own"
+            detail: Theme.defaultFontFamily
+            onActivated: {
+                SettingsService.set("appearance.shellFont", "")
+                page.shellFontQuery = ""
+                shellFontField.reset()
+            }
+        }
+    }
 
     // GTK, Qt and KDE apps' font (AppFontService.qml, scripts/theming/app-fonts.sh says
     // where each kind of app reads it). Type part of a name, pick it from the matches.
@@ -1222,7 +1304,7 @@ SettingsPage {
 
         Text {
             width: page.fullWidth
-            text: "The font of your GTK, Qt and KDE apps (the shell's own comes with its theme). Open apps change at once, and a font picked here is put back at every start if something else changes it."
+            text: "The font of your GTK, Qt and KDE apps (the shell's own is Shell font, above). Open apps change at once, and a font picked here is put back at every start if something else changes it."
             color: Theme.pInkSub
             font.family: Theme.fontFamily
             font.pixelSize: 15

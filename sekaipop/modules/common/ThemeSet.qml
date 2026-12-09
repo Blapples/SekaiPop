@@ -1,5 +1,6 @@
 import QtQuick
 import qs.services
+import "functions/ShellFont.js" as SF
 
 // One whole theme: the palette and everything worked out from it (surfaces, lines,
 // chips...) plus the sizes. `Theme` is the shell's own one (Theme.qml); with
@@ -374,9 +375,13 @@ QtObject {
         }
     }
 
-    // Free since Nov 2025 on Google Fonts (SIL Open Font License) —
-    // grab it there and drop the .ttf in ~/.local/share/fonts.
-    readonly property string fontFamily: "Google Sans Flex"
+    // The font every text in the shell reads (`font.family: mt.fontFamily`): the one picked
+    // in Settings > Desktop > Shell font (`appearance.shellFont`) when it is installed, else
+    // the shell's own, Google Sans Flex (ShellFont.js; docs/SHELL-FONT.md). Qt.fontFamilies()
+    // is what Qt can draw, so a font installed after the shell started falls back until a
+    // restart rather than leaving the texts in Qt's fallback font.
+    readonly property string defaultFontFamily: SF.DEFAULT_FAMILY
+    readonly property string fontFamily: SF.resolve(SettingsService.get("appearance.shellFont"), Qt.fontFamilies(), defaultFontFamily)
     readonly property int fontSize: 16
 
     // Icons: the Solar Icon Set (assets/icons, SVG), drawn by MaterialIcon.qml
@@ -396,13 +401,11 @@ QtObject {
     // The style every bold text in the shell asks for, next to
     // `font.weight: Font.ExtraBold`. Google Sans Flex is a variable font,
     // and Qt doesn't always pick the instance you want from the weight
-    // alone, so the style is named outright. Black was too heavy at the
-    // small sizes (the 7-10px pill text clogs up), so this is ExtraBold;
-    // try "Bold" for lighter or "Black" for heavier. If the name doesn't
-    // exist on your system Qt falls back to the weight, so nothing
-    // breaks. See what yours has with:
-    //   fc-list "Google Sans Flex" style
-    readonly property string fontStyleBold: "ExtraBold"
+    // alone, so the style is named outright (ExtraBold: Black was too heavy
+    // at the small sizes; ShellFont.js says more). Another shell font may
+    // have no style of that name, so it gets "" and the weight picks.
+    // See what yours has with:  fc-list "Google Sans Flex" style
+    readonly property string fontStyleBold: SF.boldStyle(fontFamily, defaultFontFamily, SF.DEFAULT_BOLD_STYLE)
 
     // Two-line pills (Media, Active Window): bold first line, lighter
     // second line. A pill with only one line uses the idle size.
