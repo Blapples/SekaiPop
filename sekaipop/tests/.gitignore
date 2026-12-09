@@ -1,0 +1,2 @@
+# Python caches from running the tests (python3 evaluate.py, ...); never tracked.
+__pycache__/
