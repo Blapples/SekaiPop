@@ -25,8 +25,11 @@ assert.strictEqual(r.stdout.trim(), '{"a":1}', "the old settings are read from t
 assert.ok(fs.existsSync(cfg("settings.json")) && !fs.existsSync(old("settings.json")), "moved, not copied")
 run("settings-state.sh", "save", '{"a":2}')
 assert.strictEqual(fs.readFileSync(cfg("settings.json"), "utf8").trim(), '{"a":2}', "saves go to ~/.config")
+assert.strictEqual(fs.readFileSync(cfg("settings.json.bak"), "utf8").trim(), '{"a":1}', "a save keeps the file it replaced as settings.json.bak")
+run("settings-state.sh", "save", '{"a":3}')
+assert.strictEqual(fs.readFileSync(cfg("settings.json.bak"), "utf8").trim(), '{"a":2}', "only the one before the last save is kept")
 put(old("settings.json"), '{"a":99}\n')
-assert.strictEqual(run("settings-state.sh", "load").stdout.trim(), '{"a":2}', "a file already in ~/.config is never overwritten")
+assert.strictEqual(run("settings-state.sh", "load").stdout.trim(), '{"a":3}', "a file already in ~/.config is never overwritten")
 
 // ---------- presets ----------
 put(old("presets", "Night.json"), '{"_meta":{"name":"Night","v":1}}\n')

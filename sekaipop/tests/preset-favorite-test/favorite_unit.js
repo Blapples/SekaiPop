@@ -13,6 +13,8 @@ function grab(name) {
     return src.slice(start, src.indexOf("\n    }\n", start) + 7).replace(/^    function /, "function ")
 }
 
+// digestOf() compares custom palettes by colour (CustomPalettes.forDigest); none here.
+const { CP, ThemeService } = require("../lib/custompalettes")
 // ---------- the service ----------
 // Saving a preset hands the sticky notes on the desktop to it (NotesService.adoptSet).
 const noteCalls = []

@@ -11,6 +11,8 @@ function grab(name) {
     return src.slice(start, end + 7).replace(/^    function /, "function ")
 }
 
+// digestOf() compares custom palettes by colour (CustomPalettes.forDigest); none here.
+const { CP, ThemeService } = require("../lib/custompalettes")
 const calls = { clear: [], exec: [], assign: [] }
 // Framing (docs/PICTURE-FRAMING.md): every picture here is centred unless a test frames it.
 const framed = {}

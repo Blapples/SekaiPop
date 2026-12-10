@@ -30,6 +30,8 @@ const rootI = ImageService
 const wf = grab(imgSrc, "wearFrames").replace(/root\./g, "ImageService.")
 ImageService.wearFrames = eval("(" + wf + ")")
 
+// digestOf() compares custom palettes by colour (CustomPalettes.forDigest); none here.
+const { CP, ThemeService } = require("../lib/custompalettes")
 // The widgets go through the REAL registry (services/PresetWidgets.qml) against fake services.
 const PP = require("../lib/presetparts")
 const reg = require("../lib/registry")

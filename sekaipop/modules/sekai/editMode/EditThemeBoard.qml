@@ -19,8 +19,9 @@ import qs.modules.common.widgets
 // The pictures are drawn from each group's own palette (`group.c`), not from
 // the active theme, so every tile shows what you would get. They follow the
 // current Light / Dark / Darker look for their surfaces, so the preview is
-// honest about that too. The last tile is the Matugen (wallpaper) theme; its
-// swatches are the live palette once matugen has made one.
+// honest about that too. After the groups comes the Matugen (wallpaper) theme; its
+// swatches are the live palette once matugen has made one. Last, under a CUSTOM
+// divider, your own named palettes (the Palette tool; docs/CUSTOM-PALETTES.md).
 //
 // Tile size lives in `tileW` / `tileH`. The shelf is 168 tall, so keep
 // tileH under about 140 (the selected badge pokes out above the tile).
@@ -537,12 +538,52 @@ Item {
             }
 
             Repeater {
-                model: ThemeService.groups
+                model: ThemeService.groups.filter(g => g.custom !== true)
 
                 delegate: ThemeTile {
                     required property var modelData
 
                     // Centred in the row, beside the (taller) picture tiles.
+                    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                    group: modelData
+                }
+            }
+
+            // Your own palettes (the Palette tool's Apply; docs/CUSTOM-PALETTES.md), after a
+            // divider headed CUSTOM. Renamed and deleted in the Palette tool.
+            Item {
+                visible: ThemeService.customGroups.length > 0
+                anchors.verticalCenter: parent.verticalCenter
+                width: customHead.implicitWidth
+                height: 120
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: 18
+                    width: 3
+                    height: 102
+                    radius: 2
+                    color: mt.pSurfaceDivider
+                }
+
+                Text {
+                    id: customHead
+                    text: "CUSTOM"
+                    color: mt.pInk
+                    font.family: mt.fontFamily
+                    font.pixelSize: 10
+                    font.weight: Font.ExtraBold
+                    font.styleName: mt.fontStyleBold
+                    font.letterSpacing: 0.8
+                }
+            }
+
+            Repeater {
+                model: ThemeService.customGroups
+
+                delegate: ThemeTile {
+                    required property var modelData
+
                     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                     group: modelData
                 }

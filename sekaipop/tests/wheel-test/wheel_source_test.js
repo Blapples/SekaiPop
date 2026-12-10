@@ -10,6 +10,9 @@
 const assert = require("assert"), fs = require("fs"), path = require("path")
 const top = path.join(__dirname, "..", "..")
 const code = s => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1")   // no comments
+// every file is read through themetext: since 1dbc5ec most say `mt.wheelPx`, their monitor's theme
+const themeText = require("../lib/themetext")
+const read = f => themeText(fs.readFileSync(f, "utf8"))
 
 const files = []
 const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -28,14 +31,17 @@ const other = {
     "modules/sekai/editMode/EditPresetBoard.qml:flick": "sideways row; its handler calls Theme.wheelPx(event, true)",
     "modules/sekai/editMode/EditTray.qml:shelf": "sideways row; its handler calls Theme.wheelPx(event, true)",
     "modules/sekai/palette/PaletteTool.qml:favFlick": "sideways row; its handler calls Theme.wheelPx(event, true)",
+    "modules/sekai/palette/PaletteTool.qml:savedFlick": "sideways row; its handler calls Theme.wheelPx(event, true)",
     "modules/sekai/desktopWidgets/PaletteWidget.qml:favFlick": "sideways row; its handler calls Theme.wheelPx(event, true)",
+    "modules/sekai/editMode/EditMatugenControls.qml:flick": "sideways row; its handler calls Theme.wheelPx(event, true)",
+    "modules/sekai/dock/DockShelfCard.qml:shelves": "one shelf per notch (it snaps); its own handler calls Theme.wheelPx",
 }
 
 // 1. every view has a WheelScroll (or a reason it does not)
 const views = []
 for (const f of files) {
     const rel = path.relative(top, f).split(path.sep).join("/")
-    const c = code(fs.readFileSync(f, "utf8"))
+    const c = code(read(f))
     const re = /\b(ListView|GridView|Flickable)\s*\{\s*id:\s*(\w+)/g
     let m
     while ((m = re.exec(c))) views.push({ rel, id: m[2], c })
@@ -49,10 +55,17 @@ for (const v of views) {
         "(or list it in `other` with the reason)")
 }
 
+// ...and an area listed as having a handler of its own does have one
+for (const [key, why] of Object.entries(other)) {
+    if (!/Theme\.wheelPx/.test(why)) continue
+    const c = code(read(path.join(top, key.split(":")[0])))
+    assert.ok(/Theme\.wheelPx\(/.test(c), key + " is listed as calling Theme.wheelPx, and does not")
+}
+
 // 2. nobody does their own wheel distance maths
 for (const f of files) {
     const rel = path.relative(top, f).split(path.sep).join("/")
-    const c = code(fs.readFileSync(f, "utf8"))
+    const c = code(read(f))
     // a handler that moves contentX / contentY / scrollBy must take its distance from Theme.wheelPx
     const re = /onWheel:\s*\w+\s*=>\s*\{([\s\S]*?)\n\s{0,40}\}\s*\n/g
     let m

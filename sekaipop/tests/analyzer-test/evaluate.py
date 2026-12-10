@@ -1,13 +1,21 @@
 """Runs sekai_analyzer.py on the made-up song and compares with what really
-happened in it. Usage: python3 evaluate.py"""
-import json, subprocess, sys, os
+happened in it. Usage: python3 evaluate.py [engine]
+
+Writes the song (sekai_test_song.raw) and the analyzer's frames
+(sekai_frames_<engine>.jsonl) into $SEKAI_TEST_DIR (run-tests.sh gives each run
+its own), else into a new folder under $TMPDIR, whose path it prints. Never a
+fixed path: two runs at once must not write over each other's files."""
+import json, subprocess, sys, os, tempfile
 import numpy as np
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
 import synth_song
 
 HOP_S = 735 / 44100
-raw = "/tmp/sekai_test_song.raw"
+out_dir = os.environ.get("SEKAI_TEST_DIR") or tempfile.mkdtemp(prefix="sekai-analyzer-")
+if not os.environ.get("SEKAI_TEST_DIR"):
+    print("files in:", out_dir)
+raw = os.path.join(out_dir, "sekai_test_song.raw")
 x, truth = synth_song.make()
 (np.clip(x, -1, 1) * 32767).astype("<i2").tofile(raw)
 engine = sys.argv[1] if len(sys.argv) > 1 else "numpy"
@@ -15,7 +23,8 @@ p = subprocess.run([sys.executable, os.path.join(here, "..", "..", "scripts", "c
                    capture_output=True, text=True)
 print("engine:", p.stderr.strip() or "?")
 frames = [json.loads(l) for l in p.stdout.splitlines()]
-open("/tmp/sekai_frames_%s.jsonl" % engine, "w").write(p.stdout)
+with open(os.path.join(out_dir, "sekai_frames_%s.jsonl" % engine), "w") as f:
+    f.write(p.stdout)
 ev = {"k": [], "s": [], "h": [], "b": []}
 lead = []
 for i, f in enumerate(frames):

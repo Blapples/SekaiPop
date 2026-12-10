@@ -102,6 +102,7 @@ Item {
                 font.letterSpacing: 1.5
             }
 
+            WheelScroll { scroller: list }
             ListView {
                 id: list
                 x: 14

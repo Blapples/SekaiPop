@@ -11,9 +11,11 @@
 #   theme-state.sh load-dark   print "on" or "off" (nothing if never set)
 #   theme-state.sh save-darker on|off   remember the DARKER look (vs the default dark)
 #   theme-state.sh load-darker print "on" or "off" (nothing if never set)
-#   theme-state.sh save-custom <c1,c2,c3,c4,c5>   remember the palette the Palette tool
-#                              applied (five #rrggbb), the colours of the "custom" theme
-#   theme-state.sh load-custom print it (nothing if none)
+#   theme-state.sh save-palettes <json>   remember the custom palettes (ThemeService's
+#                              store, CustomPalettes.js; docs/CUSTOM-PALETTES.md)
+#   theme-state.sh load-palettes   print them (nothing if none saved yet)
+#   theme-state.sh load-custom print the one palette of before there were several
+#                              (custom-palette, five #rrggbb; read, never written now)
 #
 # Lives in ${XDG_STATE_HOME:-~/.local/state}/sekaipop/theme — state, not
 # data, same convention barstyle-state.sh uses.
@@ -24,6 +26,7 @@ file="$dir/theme"
 darkfile="$dir/dark"
 darkerfile="$dir/darker"
 customfile="$dir/custom-palette"
+palettesfile="$dir/custom-palettes.json"
 
 case "$mode" in
     save)
@@ -57,18 +60,26 @@ case "$mode" in
         [ -f "$darkerfile" ] && cat "$darkerfile"
         exit 0
         ;;
-    save-custom)
-        echo "$2" | grep -Eq '^#[0-9a-fA-F]{6}(,#[0-9a-fA-F]{6}){4}$' || exit 2
+    save-palettes)
+        # A JSON object, written whole or not at all.
+        case "$2" in
+            "{"*"}") ;;
+            *) exit 2 ;;
+        esac
         mkdir -p "$dir" || exit 1
-        printf '%s\n' "$2" > "$customfile.tmp" || exit 1
-        mv "$customfile.tmp" "$customfile"
+        printf '%s\n' "$2" > "$palettesfile.tmp" || exit 1
+        mv "$palettesfile.tmp" "$palettesfile"
+        ;;
+    load-palettes)
+        [ -f "$palettesfile" ] && cat "$palettesfile"
+        exit 0
         ;;
     load-custom)
         [ -f "$customfile" ] && cat "$customfile"
         exit 0
         ;;
     *)
-        echo "usage: $0 save <id>|load|save-dark on|off|load-dark|save-darker on|off|load-darker|save-custom <5 colours>|load-custom" >&2
+        echo "usage: $0 save <id>|load|save-dark on|off|load-dark|save-darker on|off|load-darker|save-palettes <json>|load-palettes|load-custom" >&2
         exit 2
         ;;
 esac

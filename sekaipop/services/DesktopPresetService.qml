@@ -5,6 +5,7 @@ import Quickshell.Io
 import qs.modules.common
 import "../modules/common/functions/PresetParts.js" as PP
 import "../modules/common/functions/Framing.js" as FR
+import "../modules/common/functions/CustomPalettes.js" as CP
 
 // Desktop presets: save the whole look of the desktop under a name, wear it
 // again with one click. They live on the PRESETS tab of Edit Desktop's shelf
@@ -26,7 +27,14 @@ import "../modules/common/functions/Framing.js" as FR
 // What a preset holds:
 //   settings    the Settings Panel's switches and numbers (SettingsService)
 //               except the ones listed in `keepExact` / `keepPrefix` below
-//   theme       the colour group and Light / Dark / Darker
+//   theme       the colour group and Light / Dark / Darker, and (`palettes`) the colours
+//               and names of the custom palettes it wears, on the main theme or a monitor
+//               (issue #164; docs/CUSTOM-PALETTES.md). Wearing the preset makes them exist
+//               again (ThemeService.adoptPalettes): the palette here with the same colours,
+//               else the preset's own id if it is free, else a new palette. So a preset
+//               keeps its colours after a palette is renamed, recoloured or deleted, and on
+//               another machine, as it keeps its pictures. A preset from before has no
+//               `palettes` and wears "custom" as before (the palette that id is here)
 //   bar         style, edge, and the left / centre / right arrangement
 //   widgets     every desktop widget listed in PresetWidgets.qml (clock, user card, weather, to-do,
 //               visualizer, calendar card, palette card, sticky notes, image frames): on or off,
@@ -88,7 +96,8 @@ import "../modules/common/functions/Framing.js" as FR
 //                            Pomodoro times, the screenshot picker, the
 //                            wallpaper video / thumbnail engine, app and system
 //                            colour sync, Wallhaven's sort and filters in the
-//                            Wallpapers picker (the Quick Panel phone's own style and
+//                            Wallpapers picker, the display handler and its
+//                            "Switch by itself" (the Quick Panel phone's own style and
 //                            settings are NOT here: they are the `phone` part below)
 //   each widget's `skip`     (PresetWidgets.qml) the visualizer's audio engine and
 //                            performance switches, the clock's 24-hour format, the
@@ -188,7 +197,10 @@ Singleton {
         "region.",
         "overview.",
         "appTheme.",
-        "systemTheme."
+        "systemTheme.",
+        // who keeps the monitor setup belongs to the machine (and the files in ~/.config/hypr
+        // follow it: HyprmonService.reconcile), not to a look
+        "display."
     ]
 
     // True for a Settings Panel key a preset never reads or writes.
@@ -335,6 +347,19 @@ Singleton {
             SettingsService.set("lock.style", l.style)
     }
 
+    // The theme: group and mode, and the custom palettes worn (see the `theme` part above;
+    // only when one is worn, so any other preset reads as it always has).
+    function themePart() {
+        const t = { group: ThemeService.current, mode: ThemeService.mode }
+        // The monitors' choices count even with one theme per monitor off: the preset keeps
+        // theme.screens either way, and the setting may be turned on later.
+        const used = CP.usedIds(ThemeService.current, ThemeService.screenGroups)
+        const part = CP.presetPart(ThemeService.customStore, used)
+        if (Object.keys(part).length > 0)
+            t.palettes = part
+        return t
+    }
+
     function capture() {
         const settings = {}
         for (const k of Object.keys(SettingsService.values).sort()) {
@@ -344,7 +369,7 @@ Singleton {
 
         const out = {
             settings: settings,
-            theme: { group: ThemeService.current, mode: ThemeService.mode },
+            theme: root.themePart(),
             phone: root.phonePart(),
             overview: root.overviewPart(),
             lock: root.lockPart(),
@@ -462,16 +487,18 @@ Singleton {
     }
 
     function refreshLive() {
-        const out = root.digestsOf(root.capture())
+        const out = root.digestsOf(CP.forDigest(root.capture(), ThemeService.customStore))
         root.liveDigests = out
         root.liveDigest = out[root.variantKey(false, false, false, false, false, false, false)]
     }
 
     function digestOf(data) {
+        // A custom palette counts by its colours, not its id or name (CustomPalettes.forDigest).
+        const t = CP.forDigest(data, ThemeService.customStore)
         const c = {}
-        for (const k of Object.keys(data)) {
+        for (const k of Object.keys(t)) {
             if (k !== "_meta")
-                c[k] = data[k]
+                c[k] = t[k]
         }
         // The widgets are compared by the registry (PresetWidgets.qml): a widget the preset
         // has no part for counts as "off" (that is what wearing it does), and a key the
@@ -1132,10 +1159,12 @@ Singleton {
         root.wearOverview(d.overview)
         root.wearLock(d.lock)
 
-        // 2. Colours.
+        // 2. Colours. The preset's custom palettes first (after the settings, which hold
+        // the monitors' themes), so its ids lead to palettes that exist here.
         if (d.theme) {
+            const ids = d.theme.palettes ? ThemeService.adoptPalettes(d.theme.palettes) : ({})
             if (typeof d.theme.group === "string")
-                ThemeService.setTheme(d.theme.group)
+                ThemeService.setTheme(CP.mapId(ids, d.theme.group))
             if (d.theme.mode === "light" || d.theme.mode === "dark" || d.theme.mode === "darker")
                 ThemeService.setModeAndSystem(d.theme.mode)
         }

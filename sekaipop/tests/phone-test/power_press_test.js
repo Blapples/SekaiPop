@@ -17,7 +17,10 @@ const stack = P.split('// The Power button\'s own copies')
 assert.strictEqual(stack.length, 2, 'the power copies are their own repeater')
 assert.ok(/root\.powerStickNow \/ root\.buttonSlices/.test(stack[1]), 'their depth is the pressed depth')
 assert.ok(!/powerSlice/.test(stack[0]), 'the shared stack no longer holds the power button')
-assert.ok(/root\.buttonStick \/ root\.buttonSlices/.test(stack[0]) && !/powerStickNow/.test(stack[0]), 'the lower button keeps its full depth')
+// (only the lower button's own repeater, the last one before the Power button's: since c945a1d the
+// click-away outline further up reads powerStickNow too, on purpose, to follow the pressed button)
+const lower = stack[0].slice(stack[0].lastIndexOf('Repeater {'))
+assert.ok(/root\.buttonStick \/ root\.buttonSlices/.test(lower) && !/powerStickNow/.test(lower), 'the lower button keeps its full depth')
 const keep = +P.match(/powerKeep: ([\d.]+)/)[1]
 assert.ok(keep > 0 && keep < 0.5, 'a little of the button stays out so its side shows')
 assert.ok(/powerStickNow: root\.buttonStick \* \(1 - \(1 - root\.powerKeep\) \* root\.powerPress\)/.test(P))
@@ -29,5 +32,12 @@ assert.ok(/y: root\.powerY \+ 5 \* \(1 - root\.powerPress\)/.test(flat), 'the un
 
 // both report the press, and the click area does not slide away from the pointer
 assert.strictEqual((P.match(/root\.powerHeld = pressed/g) || []).length, 2, 'both areas set powerHeld')
-assert.ok(/id: powerTabArea[\s\S]*?x: root\.faceWidth/.test(flat) && !/id: powerTab\s*\n[\s\S]*?MouseArea/.test(flat.split('id: powerTabArea')[0]), '2D: the click area is not the sliding button\'s child')
+// (the button's own block, cut out by its braces; the regex this replaces also matched the
+// MouseArea as the next sibling, so it failed from the day it was written)
+const tabAt = flat.indexOf('id: powerTab\n'), tabOpen = flat.lastIndexOf('{', tabAt)
+let depth = 0, tabEnd = tabOpen
+do { depth += flat[tabEnd] === '{' ? 1 : flat[tabEnd] === '}' ? -1 : 0; tabEnd++ } while (depth > 0)
+const tab = flat.slice(tabOpen, tabEnd)
+assert.ok(tabAt > 0 && /x: root\.faceWidth - 4 - root\.powerSlide/.test(tab), 'the sliding button is found')
+assert.ok(/id: powerTabArea[\s\S]*?x: root\.faceWidth/.test(flat) && !/MouseArea/.test(tab), '2D: the click area is not the sliding button\'s child')
 console.log('power press: ok')
