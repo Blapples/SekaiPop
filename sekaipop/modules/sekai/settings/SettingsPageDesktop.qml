@@ -9,9 +9,30 @@ SettingsPage {
     id: page
     property string newFilesFolder: ""
     property bool showFilesFolderPath: false
+    property string pendingFolderAction: ""
+    onNewFilesFolderChanged: page.pendingFolderAction = ""
+
+    function confirmFolderAction(action) {
+        if (page.pendingFolderAction === action) {
+            page.pendingFolderAction = ""
+            return true
+        }
+        page.pendingFolderAction = action
+        folderConfirmTimeout.restart()
+        return false
+    }
+
+    Timer {
+        id: folderConfirmTimeout
+        interval: 5000
+        onTriggered: page.pendingFolderAction = ""
+    }
 
     readonly property var src: host ? host.source : null
-    onVisibleChanged: if (visible) AppThemeService.refreshStatus()
+    onVisibleChanged: {
+        page.pendingFolderAction = ""
+        if (visible) AppThemeService.refreshStatus()
+    }
 
     // The lockscreen wallpaper's name (no folder, no extension), for its tile.
     readonly property string lockName: {
@@ -1032,6 +1053,16 @@ SettingsPage {
 
         Text {
             width: page.fullWidth
+            text: "Starting folder: " + FilesStackService.configuredRoot
+            textFormat: Text.PlainText
+            color: page.mt.pInk
+            font.family: page.mt.fontFamily
+            font.pixelSize: 15
+            wrapMode: Text.WrapAnywhere
+        }
+
+        Text {
+            width: page.fullWidth
             text: FilesStackService.folders.length + " folders. Click an icon to change it, the pencil to edit, or ↑ / ↓ to reorder. Removing a shortcut never deletes files."
             color: page.mt.pInkSub
             font.family: page.mt.fontFamily
@@ -1094,29 +1125,29 @@ SettingsPage {
             }
 
             SettingChip {
-                label: "Replace list"
+                label: page.pendingFolderAction === "replace" ? "Confirm replace" : "Replace list"
                 icon: "folder_open"
                 capH: 36
                 fontSize: 15
                 enabled: !FilesStackService.folderPicking
-                onClicked: FilesStackService.pickFolder("replace")
+                onClicked: if (page.confirmFolderAction("replace")) FilesStackService.pickFolder("replace")
             }
 
             SettingChip {
-                label: "Defaults"
+                label: page.pendingFolderAction === "defaults" ? "Confirm defaults" : "Defaults"
                 icon: "restore"
                 capH: 36
                 fontSize: 15
-                onClicked: FilesStackService.restoreDefaultFolders()
+                onClicked: if (page.confirmFolderAction("defaults")) FilesStackService.restoreDefaultFolders()
             }
 
             SettingChip {
-                label: "Clear"
+                label: page.pendingFolderAction === "clear" ? "Confirm clear" : "Clear"
                 icon: "playlist_remove"
                 capH: 36
                 fontSize: 15
                 enabled: FilesStackService.folders.length > 0
-                onClicked: FilesStackService.clearFolders()
+                onClicked: if (page.confirmFolderAction("clear")) FilesStackService.clearFolders()
             }
 
             SettingChip {
@@ -1165,12 +1196,14 @@ SettingsPage {
                         }
 
                         SettingChip {
-                            label: "Use only this folder"
+                            label: page.pendingFolderAction === "path" ? "Confirm replace" : "Use only this folder"
                             icon: "folder"
                             capH: 36
                             fontSize: 15
                             enabled: page.newFilesFolder.trim() !== ""
                             onClicked: {
+                                if (!page.confirmFolderAction("path"))
+                                    return
                                 FilesStackService.replaceFolders(page.newFilesFolder)
                                 page.newFilesFolder = ""
                             }

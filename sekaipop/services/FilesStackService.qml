@@ -23,7 +23,6 @@ import "../modules/common/functions/FilesPlaces.js" as FP
 //   dock.files.hidden      show dotfiles
 //   dock.files.foldersFirst  keep folders above the files (off: one list, sorted together)
 //   dock.files.modified    only what was modified: any | today | week | month | year
-//   dock.files.places.*    overrides for Downloads, Documents, Pictures, Videos, Music
 //   dock.files.readMode    auto | safe | live (auto isolates FUSE / network reads)
 //   dock.files.readTimeout / entryLimit  bounds for the safe snapshot reader
 //   dock.files.thumbnails auto (local only) | all | off
@@ -102,11 +101,7 @@ Singleton {
     // One editable list, initially the usual folders with familiar icons.
     // Explicit custom lists and an intentionally empty [] are never overwritten.
     readonly property string folderListJson: SettingsService.get("dock.files.folderList")
-    readonly property string customFoldersJson: SettingsService.get("dock.files.customPlaces")
-    readonly property string hiddenFoldersJson: SettingsService.get("dock.files.hiddenPlaces")
-    readonly property var legacyCustomFolders: FP.custom(root.customFoldersJson)
-    readonly property var hiddenFolders: FP.hidden(root.hiddenFoldersJson)
-    readonly property var folders: root.folderListJson === "" ? root.initialFolders() : FP.custom(root.folderListJson)
+    readonly property var folders: root.folderListJson === "" ? root.defaultFolders() : FP.custom(root.folderListJson)
     readonly property var allPlaces: root.folders
     readonly property var places: root.folders
     readonly property int placeSlots: Math.max(1, Math.min(10, Number(SettingsService.get("dock.files.placeSlots")) || 6))
@@ -115,41 +110,22 @@ Singleton {
     function defaultFolders() {
         const icons = {
             DOWNLOAD: "download", DOCUMENTS: "description", PICTURES: "image",
-            VIDEOS: "movie", MUSIC: "music_note", TRASH: "delete"
+            VIDEOS: "movie", MUSIC: "music_note", DESKTOP: "desktop_windows", TRASH: "delete"
         }
         const folders = []
         for (const key of Object.keys(icons)) {
             const path = key === "TRASH" ? root.trashPath
-                : root.absolutePath(root.placeOverride(key) || root.userDirs[key] || root.home + "/" + root.placeNames[key])
+                : root.absolutePath(root.userDirs[key] || root.home + "/" + root.placeNames[key])
             folders.push({ key: "CUSTOM_DEFAULT_" + key, label: root.placeNames[key],
                            path: path, iconChoice: icons[key] })
         }
         return FP.custom(JSON.stringify(folders))
     }
 
-    function initialFolders() {
-        const legacy = root.legacyFolders()
-        return legacy.length > 0 || root.legacyCustomFolders.length > 0 || root.hiddenFolders.length > 0
-            ? legacy : root.defaultFolders()
-    }
-
     function restoreDefaultFolders() {
         const folders = root.defaultFolders()
         SettingsService.set("dock.files.folderList", JSON.stringify(folders))
         SettingsService.set("dock.files.folder", folders[0].path)
-    }
-
-    function legacyFolders() {
-        const folders = []
-        for (const key of Object.keys(root.placeNames)) {
-            const override = root.placeOverride(key)
-            if (override !== "" && root.hiddenFolders.indexOf(key) < 0) {
-                const path = root.absolutePath(override)
-                folders.push({ key: "CUSTOM_" + key, label: root.titleFor(path), path: path,
-                               iconChoice: "auto", custom: true })
-            }
-        }
-        return folders.concat(FP.visible(root.legacyCustomFolders, root.hiddenFolders))
     }
 
     function folderPage(index) {
@@ -340,11 +316,6 @@ Singleton {
         }
     }
 
-    function placeOverride(key) {
-        const setting = "dock.files.places." + String(key).toLowerCase()
-        return SettingsService.defaults[setting] !== undefined ? String(SettingsService.get(setting) || "").trim() : ""
-    }
-
     function absolutePath(value) {
         let s = String(value)
         if (s === "~" || s === "$HOME")
@@ -366,9 +337,6 @@ Singleton {
             return folder.path
         if (k === "TRASH")
             return root.trashPath
-        const custom = root.placeOverride(k)
-        if (custom !== "")
-            return root.absolutePath(custom)
         const p = root.userDirs[k]
         if (p && p.startsWith("/"))
             return p
@@ -380,17 +348,9 @@ Singleton {
         return root.networkMounts.some(base => p === base || p.startsWith(base === "/" ? "/" : base + "/"))
     }
 
-    function safeReadFor(path) {
-        if (root.readMode === "safe")
-            return true
-        if (root.readMode === "live")
-            return false
-        return !root.pathsKnown || root.isNetworkPath(path)
-    }
-
     function thumbnailsFor(path) {
         return root.thumbnails === "all"
-            || (root.thumbnails !== "off" && root.pathsKnown && !root.safeReadFor(path) && !root.isNetworkPath(path))
+            || (root.thumbnails !== "off" && root.pathsKnown && root.readMode !== "safe" && !root.isNetworkPath(path))
     }
 
     // What the setting means as an absolute path.

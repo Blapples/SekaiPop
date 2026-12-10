@@ -40,11 +40,7 @@ function automaticIcon(path) {
 }
 
 function iconChoice(item) {
-    if (isIcon(item.iconChoice))
-        return item.iconChoice
-    // Earlier versions always wrote icon:"folder". Treat that as automatic,
-    // unless the new iconChoice field explicitly requests the generic folder.
-    return item.icon !== "folder" && isIcon(item.icon) ? item.icon : "auto"
+    return isIcon(item.iconChoice) ? item.iconChoice : "auto"
 }
 
 // Stored as JSON strings so the existing settings/IPC format stays unchanged.
@@ -74,14 +70,6 @@ function custom(text) {
         icon: iconChoice(item) === "auto" ? automaticIcon(item.path) : iconChoice(item),
         custom: true
     }))
-}
-
-function hidden(text) {
-    return array(text).filter(key => typeof key === "string")
-}
-
-function visible(places, hiddenKeys) {
-    return places.filter(place => hiddenKeys.indexOf(place.key) < 0)
 }
 
 function page(places, slots, index) {

@@ -68,8 +68,9 @@ def paths(home, config_text, mounts_text):
     resolved = {}
     for key, names in PLACES.items():
         path = configured.get(key, "")
-        # xdg-user-dirs uses $HOME to mean "disabled", not a media folder.
-        if not path or path == normalize(home):
+        # Keep a disabled Downloads directory pointing to Home (the stack's
+        # historic start). Other disabled places use the usual media folders.
+        if not path or (key != "DOWNLOAD" and path == normalize(home)):
             candidates = [normalize(home + "/" + name) for name in names]
             path = next((candidate for candidate in candidates if candidate in mounts), candidates[0])
         resolved[key] = path
@@ -81,6 +82,15 @@ def read_optional(path):
         return Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return ""
+
+
+def can_watch(path, mounts_text):
+    # Only called in the timed reader: resolving a symlink may itself block.
+    folder = os.path.realpath(path, strict=True)
+    for mount in mount_paths(mounts_text):
+        if os.path.commonpath([folder, mount]) == mount or os.path.dirname(mount) == folder:
+            return False
+    return bool(mounts_text.strip())
 
 
 def listing(path, hidden, sort_by, reverse, folders_first, limit):
@@ -134,14 +144,16 @@ def main(args):
         config = os.environ.get("XDG_CONFIG_HOME") or home + "/.config"
         return paths(home, read_optional(config + "/user-dirs.dirs"),
                      read_optional("/proc/self/mountinfo"))
-    if len(args) == 7 and args[0] == "list" and os.path.isabs(args[1]):
+    if len(args) == 7 and args[0] in ("auto", "list") and os.path.isabs(args[1]):
         _, path, hidden, sort_by, reverse, folders_first, limit = args
         try:
+            if args[0] == "auto" and can_watch(path, read_optional("/proc/self/mountinfo")):
+                return {"state": "live", "rows": [], "path": path}
             return listing(path, hidden == "1", sort_by, reverse == "1",
                            folders_first == "1", max(100, min(50000, int(limit))))
         except OSError as error:
             return error_result(error)
-    raise ValueError("Usage: files-stack.py paths | list PATH HIDDEN SORT REVERSE FOLDERS_FIRST LIMIT")
+    raise ValueError("Usage: files-stack.py paths | {auto,list} PATH HIDDEN SORT REVERSE FOLDERS_FIRST LIMIT")
 
 
 if __name__ == "__main__":

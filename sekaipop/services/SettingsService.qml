@@ -215,15 +215,8 @@ Singleton {
         "dock.files.readTimeout": 15,   // seconds before giving up on a safe folder read
         "dock.files.entryLimit": 5000,  // maximum entries per safe snapshot
         "dock.files.thumbnails": "auto", // auto: local only | all | off
-        "dock.files.places.download": "",
-        "dock.files.places.documents": "",
-        "dock.files.places.pictures": "",
-        "dock.files.places.videos": "",
-        "dock.files.places.music": "",
-        "dock.files.customPlaces": "[]", // named folder shortcuts; removing one never deletes its folder
-        "dock.files.hiddenPlaces": "[]", // built-in/custom shortcut keys hidden from the card
         "dock.files.placeSlots": 6,      // shortcuts visible at once; arrows reach the other pages
-        "dock.files.folderList": "",    // "" = editable standard folders / old explicit choices; "[]" stays empty
+        "dock.files.folderList": "",    // "" = editable standard folders; "[]" stays empty
         "timer.pomWork": 25,            // Pomodoro: minutes of focus
         "timer.pomShort": 5,            // minutes of short break
         "timer.pomLong": 15,            // minutes of long break

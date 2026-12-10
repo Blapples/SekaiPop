@@ -3,7 +3,7 @@ const fs = require("fs"), vm = require("vm"), assert = require("assert")
 const rootPath = __dirname + "/../../"
 const read = path => fs.readFileSync(rootPath + path, "utf8")
 const FP = vm.runInNewContext(read("modules/common/functions/FilesPlaces.js").replace(".pragma library", "")
-    + "\n;({array, custom, hidden, visible, page, isIcon})", {})
+    + "\n;({array, custom, page, isIcon})", {})
 const plain = value => JSON.parse(JSON.stringify(value))
 const sample = { key: "CUSTOM_TEST", label: "Server music", path: "/mnt/music" }
 assert.deepEqual(plain(FP.custom("broken")), [])
@@ -23,8 +23,7 @@ assert.deepEqual(plain(Array.from({ length: 11 }, (_, i) => FP.page(many, 3, i).
 
 const source = read("services/FilesStackService.qml")
 const defaults = {
-    "dock.files.folderList": "", "dock.files.customPlaces": "[]", "dock.files.hiddenPlaces": "[]",
-    "dock.files.folder": "", "dock.files.places.music": "", "files.chooser": "kdialog"
+    "dock.files.folderList": "", "dock.files.folder": "", "files.chooser": "kdialog"
 }
 const values = { ...defaults }
 const SettingsService = { defaults, get: key => values[key], set: (key, value) => {
@@ -33,14 +32,12 @@ const SettingsService = { defaults, get: key => values[key], set: (key, value) =
 } }
 const root = { home: "/home/test", trashPath: "/home/test/.local/share/Trash/files",
     placeNames: { MUSIC: "Music", DOWNLOAD: "Downloads", TRASH: "Trash", DOCUMENTS: "Documents",
-        PICTURES: "Pictures", VIDEOS: "Videos" },
+        PICTURES: "Pictures", VIDEOS: "Videos", DESKTOP: "Desktop" },
     userDirs: { MUSIC: "/mnt/music" }, placeSlots: 3,
     pickingFor: "", folderNote: "", pickedFolder: "" }
 Object.defineProperties(root, {
-    legacyCustomFolders: { get: () => FP.custom(values["dock.files.customPlaces"]) },
-    hiddenFolders: { get: () => FP.hidden(values["dock.files.hiddenPlaces"]) },
     folders: { get: () => values["dock.files.folderList"] === ""
-        ? root.initialFolders() : FP.custom(values["dock.files.folderList"]) },
+        ? root.defaultFolders() : FP.custom(values["dock.files.folderList"]) },
     allPlaces: { get: () => root.folders },
     places: { get: () => root.folders },
     configuredRoot: { get: () => root.resolve(values["dock.files.folder"]) },
@@ -48,8 +45,8 @@ Object.defineProperties(root, {
 })
 const commands = []
 const folderPicker = { exec: command => commands.push(command) }
-const body = ["absolutePath", "placeOverride", "placePath", "placeKeyOf", "titleFor", "resolve",
-    "legacyFolders", "defaultFolders", "initialFolders", "restoreDefaultFolders", "folderPage", "folderEntry", "addFolder", "replaceFolders",
+const body = ["absolutePath", "placePath", "placeKeyOf", "titleFor", "resolve",
+    "defaultFolders", "restoreDefaultFolders", "folderPage", "folderEntry", "addFolder", "replaceFolders",
     "clearFolders", "updateFolder", "removeFolder", "setPlacePath", "isTrashPlace", "pickFolder"].map(name => {
     const match = source.match(new RegExp("    function " + name + "\\(([^)]*)\\) \\{\\n([\\s\\S]*?)\\n    \\}\\n"))
     assert.ok(match, name)
@@ -58,16 +55,11 @@ const body = ["absolutePath", "placeOverride", "placePath", "placeKeyOf", "title
 new Function("root", "SettingsService", "FP", "folderPicker", "Directories", body)(
     root, SettingsService, FP, folderPicker, { script: path => "/source/" + path })
 
-assert.equal(root.folders.length, 6, "fresh defaults are standard folders, but are ordinary editable entries")
+assert.equal(root.folders.length, 7, "fresh defaults are standard folders, but are ordinary editable entries")
+assert.equal(root.folders.find(folder => folder.label === "Desktop").path, root.home + "/Desktop")
 assert.equal(root.configuredRoot, root.home + "/Downloads")
 assert.equal(root.folders.find(folder => folder.label === "Music").icon, "music_note")
 assert.equal(root.folders.find(folder => folder.label === "Documents").icon, "description")
-values["dock.files.places.music"] = "/mnt/old override"
-values["dock.files.customPlaces"] = JSON.stringify([sample])
-assert.equal(root.folders.length, 2, "only explicit old choices are imported")
-assert.equal(root.folders[0].label, "old override", "migration labels paths, not static categories")
-values["dock.files.hiddenPlaces"] = '["MUSIC"]'
-assert.equal(root.folders.length, 1, "old hidden categories stay excluded")
 root.clearFolders()
 assert.equal(root.folders.length, 0, "[] never resurrects old default or custom entries")
 
@@ -148,4 +140,4 @@ assert.ok(editor.includes("textFormat: Text.PlainText"))
 assert.ok(dock.includes("for (const place of FilesStackService.places)"), "right-click menu uses the chosen list too")
 assert.ok(dock.includes("FilesStackService.openInManager(FilesStackService.placePath(key))"), "manager mode honors chosen paths")
 assert.ok(read("services/DesktopPresetService.qml").includes('"dock.files."'))
-console.log("chosen folders: editable defaults, full-list selection, replacement, removal, migration and picker tests passed")
+console.log("chosen folders: editable defaults, full-list selection, replacement, removal and picker tests passed")

@@ -28,7 +28,7 @@ def mount(path, fs_type="fuse.sshfs"):
 
 class NetworkFilesTest(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="files-stack-", dir="/tmp/opencode")
+        self.temp = tempfile.TemporaryDirectory(prefix="files-stack-")
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
 
@@ -37,9 +37,9 @@ class NetworkFilesTest(unittest.TestCase):
                               kwargs.get("sort", "name"), kwargs.get("reverse", False),
                               kwargs.get("folders_first", False), kwargs.get("limit", 5000))
 
-    def test_disabled_xdg_places_find_media_mounts(self):
+    def test_disabled_xdg_places_find_media_mounts_but_download_stays_home(self):
         home = "/home/test"
-        config = "\n".join(f'XDG_{key}_DIR="$HOME/"' for key in reader.PLACES)
+        config = "\n".join(f'XDG_{key}_DIR="$HOME"' for key in reader.PLACES)
         mounts = "".join(mount(home + "/" + name, "fuse.rclone")
                          for name in ["Pictures", "Musics", "Movies", "Documents"])
         places = reader.paths(home, config, mounts)["places"]
@@ -47,7 +47,21 @@ class NetworkFilesTest(unittest.TestCase):
         self.assertEqual(places["MUSIC"], home + "/Musics")
         self.assertEqual(places["VIDEOS"], home + "/Movies")
         self.assertEqual(places["DOCUMENTS"], home + "/Documents")
-        self.assertEqual(places["DOWNLOAD"], home + "/Downloads")
+        self.assertEqual(places["DOWNLOAD"], home)
+
+    def test_auto_checks_current_mounts_symlinks_and_direct_children(self):
+        drive = self.base / "remote"
+        drive.mkdir()
+        alias = self.base / "Drive"
+        alias.symlink_to(drive)
+        args = ["auto", str(alias), "0", "name", "0", "0", "100"]
+        with patch.object(reader, "read_optional", side_effect=[
+                mount("/", "ext4"), mount(str(drive)), mount(str(drive)), ""]):
+            self.assertEqual(reader.main(args)["state"], "live")
+            self.assertEqual(reader.main(args)["state"], "ready")
+            args[1] = str(self.base)
+            self.assertEqual(reader.main(args)["state"], "ready")
+            self.assertEqual(reader.main(args)["state"], "ready")
 
     def test_explicit_xdg_paths_win_over_detected_aliases(self):
         config = 'XDG_MUSIC_DIR="/mnt/my music/"\nXDG_VIDEOS_DIR="${HOME}/my movies"\n'

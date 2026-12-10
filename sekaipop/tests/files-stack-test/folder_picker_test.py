@@ -16,7 +16,7 @@ SCRIPT = ROOT / "scripts/system/pick-folder.sh"
 
 class FolderPickerTest(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="folder-picker-", dir="/tmp/opencode")
+        self.temp = tempfile.TemporaryDirectory(prefix="folder-picker-")
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
         self.bin = self.base / "bin"

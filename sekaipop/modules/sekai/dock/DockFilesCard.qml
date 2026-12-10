@@ -27,8 +27,8 @@ import qs.modules.common.widgets
 // Local folders use FolderListModel; network/FUSE folders use a timed, cancellable
 // snapshot worker (RemoteFilesModel), refreshed on opening or with F5 / Retry.
 // The Loader is only on while the card is on screen,
-// plus 20 s after it closes (so opening it again a moment later has the list ready),
-// then the model, its watcher and the views are gone: nothing runs in the background.
+// plus 20 s after it closes to reuse the views. The watcher and worker stop on close;
+// reopening the card checks the current mount table before starting a live watcher.
 DockCard {
     id: root
 
@@ -157,7 +157,9 @@ DockCard {
 
             // What the views show (after the "modified" filter) and what the folder holds.
             readonly property int count: root.viewMode === "grid" ? shownGrid.count : shownList.count
-            readonly property bool safeListing: FilesStackService.safeReadFor(root.path)
+            readonly property string livePath: FilesStackService.readMode === "live" ? root.path
+                : FilesStackService.readMode !== "safe" && remoteFiles.livePath === root.path ? remoteFiles.livePath : ""
+            readonly property bool safeListing: stack.livePath === ""
             readonly property var fileModel: stack.safeListing ? remoteFiles.model : localFiles.item
             readonly property int rawCount: stack.fileModel ? stack.fileModel.count : 0
             readonly property bool filtering: FilesStackService.modified !== "any"
@@ -214,10 +216,10 @@ DockCard {
             // Never hand a known network path to Qt's shared folder-watcher thread.
             Loader {
                 id: localFiles
-                active: !stack.safeListing
+                active: root.open && !stack.safeListing
                 sourceComponent: Component {
                     FolderListModel {
-                        folder: stack.hold || root.path === "" ? "" : FilesStackService.fileUrl(root.path)
+                        folder: stack.hold || stack.livePath === "" ? "" : FilesStackService.fileUrl(stack.livePath)
                         showDirs: true
                         showFiles: true
                         showDirsFirst: FilesStackService.foldersFirst
@@ -236,13 +238,13 @@ DockCard {
             RemoteFilesModel {
                 id: remoteFiles
                 path: root.path
-                active: stack.safeListing && root.open
+                active: root.open && FilesStackService.readMode !== "live"
             }
 
             // A fresh read of the folder (the model already follows changes by itself).
             function reload() {
                 FilesStackService.refreshPlaces()
-                if (stack.safeListing) {
+                if (FilesStackService.readMode !== "live") {
                     remoteFiles.reload()
                     return
                 }
@@ -302,8 +304,6 @@ DockCard {
                 function onOpenChanged() {
                     stack.confirmEmpty = false
                     stack.cutoffTick++
-                    if (root.open && stack.safeListing)
-                        remoteFiles.reload()
                 }
 
                 function onPathChanged() {
@@ -1142,6 +1142,7 @@ DockCard {
                                 }
 
                                 DockFilesIcon {
+                                    snapshot: stack.safeListing
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     y: 10
                                     iconSize: 52
@@ -1247,6 +1248,7 @@ DockCard {
                             }
 
                             DockFilesIcon {
+                                snapshot: stack.safeListing
                                 x: 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 iconSize: 32

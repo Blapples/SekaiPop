@@ -12,6 +12,7 @@ Scope {
     property string path: ""
     property bool active: false
     property string state: "loading"
+    property string livePath: ""
     property string note: ""
     property int revision: 0
     property bool pending: false
@@ -21,6 +22,7 @@ Scope {
 
     function reload() {
         root.revision++
+        root.livePath = ""
         entries.clear()
         root.note = ""
         root.state = "loading"
@@ -36,7 +38,8 @@ Scope {
             return
         root.pending = false
         reader.revision = root.revision
-        reader.exec(["python3", Directories.script("system/files-stack.py"), "list", root.path,
+        reader.exec(["python3", Directories.script("system/files-stack.py"),
+                     FilesStackService.readMode === "safe" ? "list" : "auto", root.path,
                      FilesStackService.showHidden ? "1" : "0", FilesStackService.sortBy,
                      FilesStackService.reverse ? "1" : "0", FilesStackService.foldersFirst ? "1" : "0",
                      String(FilesStackService.entryLimit)])
@@ -53,6 +56,7 @@ Scope {
 
     Connections {
         target: FilesStackService
+        function onReadModeChanged() { root.reload() }
         function onShowHiddenChanged() { root.reload() }
         function onSortByChanged() { root.reload() }
         function onReverseChanged() { root.reload() }
@@ -85,6 +89,7 @@ Scope {
                     for (const row of result.rows)
                         entries.append(row)
                     root.note = result.note || ""
+                    root.livePath = result.state === "live" ? result.path : ""
                     root.state = result.state
                 } catch (error) {
                     root.state = "unavailable"

@@ -18,20 +18,13 @@ function functions(source, names, env) {
     new Function(...Object.keys(env), body)(...Object.values(env))
 }
 
-const settings = {}
-const SettingsService = { defaults: { "dock.files.places.music": "" }, get: key => settings[key] || "" }
 const r = { home: "/home/test", readMode: "auto", thumbnails: "auto", pathsKnown: true,
     networkMounts: ["/home/test/Musics", "/mnt/my files"], userDirs: { MUSIC: "/home/test/Musics" }, folders: [],
     placeNames: { MUSIC: "Music" }, trashPath: "/home/test/.local/share/Trash/files" }
-functions(service, ["absolutePath", "placeOverride", "placePath", "isNetworkPath", "safeReadFor", "thumbnailsFor"],
-    { root: r, SettingsService })
+functions(service, ["absolutePath", "placePath", "isNetworkPath", "thumbnailsFor"], { root: r })
 assert.equal(r.placePath("MUSIC"), "/home/test/Musics")
-settings["dock.files.places.music"] = "~/network music/"
-assert.equal(r.placePath("MUSIC"), "/home/test/network music")
 assert.equal(r.isNetworkPath("/mnt/my files/a/b"), true)
 assert.equal(r.isNetworkPath("/mnt/my files2"), false, "path boundary, not just prefix")
-assert.equal(r.safeReadFor("/home/test/Musics/song"), true)
-assert.equal(r.safeReadFor("/home/test/Downloads"), false)
 assert.equal(r.thumbnailsFor("/home/test/Musics/song"), false)
 assert.equal(r.thumbnailsFor("/home/test/Downloads/photo"), true)
 r.thumbnails = "all"
@@ -39,11 +32,9 @@ assert.equal(r.thumbnailsFor("/home/test/Musics/song"), true)
 r.thumbnails = "off"
 assert.equal(r.thumbnailsFor("/home/test/Downloads/photo"), false)
 r.readMode = "safe"
-assert.equal(r.safeReadFor("/home/test/Downloads"), true)
-r.readMode = "live"
-assert.equal(r.safeReadFor("/home/test/Musics"), false)
+r.thumbnails = "auto"
+assert.equal(r.thumbnailsFor("/home/test/Downloads/photo"), false)
 r.readMode = "auto"; r.pathsKnown = false
-assert.equal(r.safeReadFor("/home/test/Musics"), true, "safe until mount metadata is known")
 r.thumbnails = "auto"
 assert.equal(r.thumbnailsFor("/home/test/Downloads/photo"), false)
 
@@ -64,7 +55,7 @@ remote.reload()
 later.shift()()
 assert.equal(reader.revision, remote.revision)
 assert.deepEqual(calls.find(c => c[0] === "python3"), [
-    "python3", "/source/system/files-stack.py", "list", "/mnt/a", "0", "name", "0", "0", "5000"])
+    "python3", "/source/system/files-stack.py", "auto", "/mnt/a", "0", "name", "0", "0", "5000"])
 remote.path = "/mnt/b"
 remote.reload()
 assert.ok(calls.some(c => c[0] === "signal" && c[1] === 9), "navigation kills an old stalled read")
@@ -101,12 +92,19 @@ assert.equal(remote.state, "timeout")
 assert.ok(remote.note.includes("15 seconds"))
 handler("onStreamFinished:", { root: remote, reader, entries, text: JSON.stringify(payload) })()
 assert.equal(remote.state, "timeout", "a late successful response cannot erase a timeout")
+remote.state = "loading"
+handler("onStreamFinished:", { root: remote, reader, entries,
+    text: JSON.stringify({ state: "live", path: remote.path, rows: [] }) })()
+assert.equal(remote.livePath, remote.path, "only the path the worker checked is approved")
+remote.reload()
+assert.equal(remote.livePath, "", "a refresh revokes the previous approval immediately")
 
 assert.ok(model.includes("reader.revision !== root.revision"), "stale stdout is rejected")
 assert.ok(model.includes('root.state = "timeout"') && model.includes("reader.signal(9)"), "deadline kills a hung reader")
 assert.ok(model.includes("Component.onDestruction"), "destroying the card also cancels work")
-assert.ok(card.includes("active: !stack.safeListing"), "Qt folder watcher is not loaded on a known remote mount")
-assert.ok(card.includes("active: stack.safeListing && root.open"), "remote reads only run while open")
+assert.ok(card.includes("active: root.open && !stack.safeListing") && card.includes("remoteFiles.livePath === root.path"),
+    "auto only loads the watcher for the path checked by the current read")
+assert.ok(card.includes('active: root.open && FilesStackService.readMode !== "live"'), "worker only runs while open")
 assert.ok(icon.includes("FilesStackService.thumbnailsFor(root.path)"), "images and videos honor preview policy")
 assert.ok(card.includes('label: "Retry"'), "failed reads have a way back")
 assert.ok(presets.includes('"dock.files."'), "presets preserve machine-specific remote settings")
@@ -116,6 +114,4 @@ for (const key of ["readTimeout", "entryLimit", "thumbnails"]) {
     assert.ok(defaults.includes('"dock.files.' + key + '"'))
     assert.ok(page.includes('"dock.files.' + key + '"'))
 }
-for (const place of ["download", "documents", "pictures", "videos", "music"])
-    assert.ok(defaults.includes('"dock.files.places.' + place + '"'))
 console.log("network files: paths, preview policy, cancellation and wiring passed")

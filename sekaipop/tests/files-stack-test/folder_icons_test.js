@@ -3,7 +3,7 @@ const fs = require("fs"), vm = require("vm"), assert = require("assert")
 const base = __dirname + "/../../"
 const read = path => fs.readFileSync(base + path, "utf8")
 const FP = vm.runInNewContext(read("modules/common/functions/FilesPlaces.js").replace(".pragma library", "")
-    + "\n;({custom, hidden, visible, isIcon, automaticIcon, iconOptions})", {})
+    + "\n;({custom, isIcon, automaticIcon, iconOptions})", {})
 const pairs = {
     "/mnt/Music": "music_note", "/mnt/Musics/": "music_note", "/mnt/Musiques": "music_note",
     "/mnt/Documents": "description", "/mnt/docs": "description",
@@ -20,11 +20,9 @@ assert.equal(FP.isIcon("bad value"), false)
 function parse(item) { return FP.custom(JSON.stringify([item]))[0] }
 const sample = { key: "CUSTOM_EXAMPLE", label: "Example", path: "/mnt/Music" }
 assert.equal(parse(sample).icon, "music_note")
-assert.equal(parse({ ...sample, icon: "folder" }).iconChoice, "auto", "old generic metadata upgrades to automatic")
 assert.equal(parse({ ...sample, iconChoice: "folder" }).icon, "folder", "new explicit generic choices are respected")
 assert.equal(parse({ ...sample, iconChoice: "cloud" }).icon, "cloud")
 assert.equal(parse({ ...sample, iconChoice: "invalid", icon: "invalid" }).icon, "music_note")
-assert.equal(parse({ ...sample, icon: "star" }).icon, "star", "recognized older explicit icons are preserved")
 
 const source = read("services/FilesStackService.qml")
 function duplicateRootProperties(qml) {
@@ -42,15 +40,14 @@ const values = { "dock.files.folderList": "", "dock.files.folder": "" }
 const root = { home: "/home/test", trashPath: "/home/test/.local/share/Trash/files",
     userDirs: { MUSIC: "/mnt/remote audio", PICTURES: "/mnt/remote images" },
     placeNames: { DOWNLOAD: "Downloads", DOCUMENTS: "Documents", PICTURES: "Pictures",
-        VIDEOS: "Videos", MUSIC: "Music", TRASH: "Trash" },
-    legacyCustomFolders: [], hiddenFolders: [], placeOverride: () => "" }
+        VIDEOS: "Videos", MUSIC: "Music", DESKTOP: "Desktop", TRASH: "Trash" } }
 const SettingsService = { set: (key, value) => { values[key] = value } }
 Object.defineProperties(root, {
-    folders: { get: () => values["dock.files.folderList"] === "" ? root.initialFolders()
+    folders: { get: () => values["dock.files.folderList"] === "" ? root.defaultFolders()
         : FP.custom(values["dock.files.folderList"]) },
     configuredRoot: { get: () => values["dock.files.folder"] || root.folders[0]?.path || root.home }
 })
-const names = ["absolutePath", "titleFor", "legacyFolders", "defaultFolders", "initialFolders",
+const names = ["absolutePath", "titleFor", "defaultFolders",
     "restoreDefaultFolders", "folderEntry", "replaceFolders", "clearFolders", "updateFolder",
     "setPlacePath", "removeFolder", "setFolderIcon"]
 const body = names.map(name => {
@@ -60,7 +57,7 @@ const body = names.map(name => {
 }).join("\n")
 new Function("root", "SettingsService", "FP", body)(root, SettingsService, FP)
 
-assert.equal(root.folders.length, 6)
+assert.equal(root.folders.length, 7)
 let music = root.folders.find(folder => folder.label === "Music")
 assert.equal(music.path, "/mnt/remote audio", "defaults follow configured/mounted XDG locations")
 assert.equal(music.icon, "music_note", "standard icons do not depend on a custom mount basename")
@@ -82,16 +79,16 @@ root.setFolderIcon(music.key, "folder")
 root.setPlacePath(music.key, "/mnt/Music")
 assert.equal(root.folders.find(folder => folder.key === music.key).icon, "folder")
 root.removeFolder(music.key)
-assert.equal(root.folders.length, 5, "default entries are removable, not forced categories")
+assert.equal(root.folders.length, 6, "default entries are removable, not forced categories")
 root.clearFolders()
 assert.equal(root.folders.length, 0, "an intentionally empty saved list stays empty")
 root.replaceFolders("/mnt/My own folder")
 saved = values["dock.files.folderList"]
-assert.equal(root.initialFolders().length, 6) // querying defaults does not save them
+assert.equal(root.defaultFolders().length, 7) // querying defaults does not save them
 assert.equal(values["dock.files.folderList"], saved, "existing custom lists are not overwritten by default lookup")
 assert.equal(root.folders.length, 1)
 root.restoreDefaultFolders()
-assert.equal(root.folders.length, 6)
+assert.equal(root.folders.length, 7)
 assert.equal(root.configuredRoot, "/home/test/Downloads")
 assert.equal(root.folders.find(folder => folder.label === "Music").icon, "music_note")
 const editor = read("modules/sekai/settings/FilesPlaceEditor.qml")

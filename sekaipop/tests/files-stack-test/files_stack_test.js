@@ -17,7 +17,7 @@ function grab(name) {
     return m[0].replace(/root\./g, 'R.')
 }
 const R = { home: '/home/miku', userDirs: { DOWNLOAD: '/home/miku/Downloads', PICTURES: '/data/pics' },
-    placeOverride: () => "", folders: [{ key: "CUSTOM_DOWNLOAD", path: "/home/miku/Downloads" }],
+    folders: [{ key: "CUSTOM_DOWNLOAD", path: "/home/miku/Downloads" }],
     placeNames: { DOWNLOAD: 'Downloads', DOCUMENTS: 'Documents', PICTURES: 'Pictures', VIDEOS: 'Videos', MUSIC: 'Music', DESKTOP: 'Desktop' },
     kinds: { pdf: ['PDF', 'application-pdf'], png: ['Image', 'image-x-generic'] }, folderIcons: { Downloads: 'folder-download' },
     imageSuffixes: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'svg'] }

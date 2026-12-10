@@ -32,7 +32,9 @@ Item {
     property real iconSize: 46
 
     readonly property string suffix: FilesStackService.suffixOf(root.name)
-    readonly property bool previewsAllowed: FilesStackService.thumbnailsFor(root.path)
+    property bool snapshot: false
+    readonly property bool previewsAllowed: (!root.snapshot || FilesStackService.thumbnails === "all")
+        && FilesStackService.thumbnailsFor(root.path)
     readonly property bool wantThumb: root.previewsAllowed && !root.isDir && FilesStackService.isImage(root.suffix)
         && root.bytes > 0 && root.bytes <= FilesStackService.thumbMaxBytes
 
