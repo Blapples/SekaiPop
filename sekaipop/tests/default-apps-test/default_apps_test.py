@@ -16,7 +16,7 @@ SCRIPT = ROOT / "scripts/system/default-apps.py"
 
 class DefaultAppsTest(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="default-apps-", dir="/tmp/opencode")
+        self.temp = tempfile.TemporaryDirectory(prefix="default-apps-")
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
         self.user = self.base / "data"
@@ -137,6 +137,17 @@ else:
         path.write_text("not a desktop entry")
         self.assertEqual(self.rows()["files"]["options"], [])
 
+    def test_names_are_disambiguated_only_in_rows_where_they_collide(self):
+        self.app("nvim.desktop", "Neovim", "text/plain;application/pdf;")
+        self.app("wrapper.desktop", "Neovim", "text/plain;")
+        self.state.write_text('{"text/plain": "wrapper.desktop"}')
+        rows = self.rows()
+        self.assertEqual(rows["text"]["options"], [
+            {"id": "nvim.desktop", "label": "Neovim (nvim.desktop)"},
+            {"id": "wrapper.desktop", "label": "Neovim (wrapper.desktop)"}])
+        self.assertEqual(rows["text"]["detail"], "Current: Neovim (wrapper.desktop)")
+        self.assertEqual(rows["pdf"]["options"][0]["label"], "Neovim")
+
     def test_nodisplay_current_default_is_still_visible(self):
         self.app("hidden.desktop", "Helper", "inode/directory;", "NoDisplay=true\n")
         self.assertEqual(self.rows()["files"]["options"], [])
@@ -176,6 +187,30 @@ else:
         (self.base / "bin/xdg-mime").unlink()
         self.assertIn("Install xdg-utils", self.run_script("list", success=False))
 
+    def test_shortcut_only_uses_xdg_open_for_an_explicit_folder_default(self):
+        config = Path(self.env["XDG_CONFIG_HOME"])
+        config.mkdir()
+        for program in ("xdg-open", "dolphin", "nautilus", "nemo", "thunar"):
+            stub = self.base / "bin" / program
+            stub.write_text('#!/bin/sh\nprintf "%s\\n" "${0##*/}" "$@"\n')
+            stub.chmod(0o755)
+
+        def check_opens_with(program):
+            result = subprocess.run([sys.executable, ROOT / "scripts/system/open-file-manager.py"],
+                                    env=self.env, capture_output=True, text=True, check=True)
+            self.assertEqual(result.stdout.splitlines(), [program, self.env["HOME"]])
+
+        self.state.write_text('{"inode/directory": "kitty-open.desktop"}')
+        check_opens_with("dolphin")
+        mimeapps = config / "mimeapps.list"
+        mimeapps.write_text("[Default Applications]\ninode/directory=;\n"
+                            "[Added Associations]\ninode/directory=kitty-open.desktop;\n")
+        for program in ("dolphin", "nautilus", "nemo", "thunar"):
+            check_opens_with(program)
+            (self.base / "bin" / program).unlink()
+        mimeapps.write_text("[Default Applications]\ninode/directory=files.desktop;\n")
+        check_opens_with("xdg-open")
+
     def test_settings_and_shortcut_wiring(self):
         page = (ROOT / "modules/sekai/settings/SettingsPageGeneral.qml").read_text()
         service = (ROOT / "services/DefaultAppsService.qml").read_text()
@@ -185,7 +220,8 @@ else:
         self.assertIn('["python3", root.script, "set", kind, desktopId]', service)
         self.assertNotIn("SettingsService.set", service)
         self.assertNotIn("execDetached", service)
-        self.assertIn('fileManager = "xdg-open \\"$HOME\\""', variables)
+        self.assertIn('fileManager = \'python3 "${XDG_CONFIG_HOME:-$HOME/.config}'
+                      '/quickshell/sekaipop/scripts/system/open-file-manager.py"\'', variables)
 
 
 if __name__ == "__main__":

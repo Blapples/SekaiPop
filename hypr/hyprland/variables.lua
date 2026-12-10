@@ -22,8 +22,8 @@ else
 end
 terminal = terminalName or (launch .. " 'foot' 'kitty' 'alacritty' 'wezterm' 'konsole' 'xterm'")
 
--- Folders follow the system default (Settings > General > Default apps).
-fileManager = "xdg-open \"$HOME\""
+-- Use the saved folder default when there is one, otherwise try known file managers.
+fileManager = 'python3 "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/sekaipop/scripts/system/open-file-manager.py"'
 -- Other app shortcuts (the first one installed is launched).
 browser = launch .. " 'google-chrome-stable' 'zen-browser' 'firefox' 'brave' 'chromium' 'microsoft-edge-stable' 'opera' 'librewolf'"
 codeEditor = launch .. " 'windsurf' 'antigravity' 'code' 'codium' 'cursor' 'zed' 'zeditor' 'kate' 'gnome-text-editor' 'emacs'"

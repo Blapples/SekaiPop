@@ -5,6 +5,7 @@ No desktop entry is launched. Defaults live in mimeapps.list, not shell settings
 so presets, shell resets and restarts leave the user's choices alone.
 """
 
+from collections import Counter
 import configparser
 import json
 import locale
@@ -93,6 +94,12 @@ def snapshot(apps):
                    if mimes[0] in app["mimes"] and (not app["noDisplay"] or app["id"] == current)]
         options.sort(key=lambda app: (app["label"].casefold(), app["id"]))
         name = apps[current]["label"] if current in apps else current
+        counts = Counter(option["label"] for option in options)
+        for option in options:
+            if counts[option["label"]] > 1:
+                option["label"] = f'{option["label"]} ({option["id"]})'
+                if option["id"] == current:
+                    name = option["label"]
         rows.append({"id": kind, "label": label, "current": current, "options": options,
                      "detail": ("Current: " + name if current else "No default set")
                      + (". No compatible apps installed" if not options else "")})
