@@ -40,6 +40,17 @@ expect "install: ok" "$out" "status=ok"
 expect "install: the commit" "$out" "commit=$(git -C "$w" rev-parse HEAD)"
 expect "install: the plugins in it" "$out" "$(printf '\036weather\037Bar.qml')"
 [ -d "$repos/me/widgets/.git" ] && ok "install: cloned into the repos folder" || bad "no clone in the repos folder"
+# git's messages are read in English whatever the system's language: pinned in the script, and,
+# where a German locale is installed, seen working with one (git says "Empfange Objekte" there)
+grep -q '^export LC_ALL=C$' "$here/scripts/state/plugin-repos.sh" && ok "git is run in English" || bad "plugin-repos.sh does not set LC_ALL=C"
+de=$(locale -a 2>/dev/null | grep -i -m1 '^de_DE\.utf-\?8$')
+if [ -n "$de" ]; then
+    out=$(LC_ALL=$de LANG=$de LANGUAGE=de $S install "$url" me/widgets-de)
+    expect "install in German: progress as it goes" "$out" "progress="
+    $S remove me/widgets-de >/dev/null
+else
+    echo "  --   (no German locale here: the install was not run in German)"
+fi
 expect "install again: exists" "$($S install "$url" me/widgets)" "status=exists"
 expect "install: an empty repository is not kept" "$($S install "file://$t/empty.git" me/empty)" "status=noplugin"
 [ ! -e "$repos/me/empty" ] && ok "install: nothing left of it" || bad "an empty repository's clone was left"

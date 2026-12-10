@@ -106,7 +106,9 @@ const data = {
              sunrise: ["2026-10-15T05:48", "2026-10-16T05:48", "2026-10-17T05:47"],
              sunset: ["2026-10-15T17:32", "2026-10-16T17:31", "2026-10-17T17:30"] }
 }
-const c = OM.buildReading(data, { fahrenheit: false })
+// the hour labels follow the clock's 12 / 24-hour setting (time.use24h, since 42a3f49): 24-hour here,
+// the 12-hour labels are checked below
+const c = OM.buildReading(data, { fahrenheit: false, use24h: true })
 eq(c.temperatureText, "27°C"); eq(c.conditionText, "Light rain"); eq(c.iconName, "rainy")
 eq(c.feelsLikeText, "32°C"); eq(c.humidityText, "71%"); eq(c.windText, "12 km/h SW"); eq(c.pressureText, "1008 hPa")
 eq(c.visibilityText, "24 km"); eq(c.uvText, "8", "uv of the current hour"); eq(c.precipText, "0.2 mm")
@@ -118,6 +120,9 @@ eq(c.hourly.length, 8, "eight readings")
 eq(c.hourly.map(h => h.label), ["14:00", "17:00", "20:00", "23:00", "02:00", "05:00", "08:00", "11:00"], "three hours apart, from now, across midnight")
 eq(c.hourly[0], { label: "14:00", iconName: "rainy", condition: "Light rain", temp: "27°", feels: "29°", rain: 40 })
 eq(c.hourly[2].iconName, "partly_cloudy_night", "20:00 is night (is_day 0)")
+eq(OM.buildReading(data, { fahrenheit: false }).hourly.map(h => h.label), ["2 PM", "5 PM", "8 PM", "11 PM", "2 AM", "5 AM", "8 AM", "11 AM"],
+    "a 12-hour clock: the same hours, written 12-hour (the default when use24h is not set)")
+eq(OM.buildReading(data, { fahrenheit: false, use24h: false }).hourly[0], Object.assign({}, c.hourly[0], { label: "2 PM" }), "only the label changes")
 const fh = OM.buildReading(data, { fahrenheit: true })
 eq(fh.temperatureText, "81°F"); eq(fh.feelsLikeText, "89°F"); eq(fh.windText, "8 mph SW"); eq(fh.visibilityText, "15 mi"); eq(fh.precipText, "0.01 in")
 eq(fh.forecast[0].high, "89°"); eq(fh.forecast[0].low, "68°"); eq(fh.hourly[0].temp, "81°")
@@ -139,7 +144,7 @@ assert.throws(() => OM.buildReading(null, {}), /no current/); n++
 const thin = OM.buildReading({ current: { time: "2026-10-15T09:00", temperature_2m: 18.6, weather_code: 3 } }, {})
 eq(thin.temperatureText, "19°C"); eq(thin.humidityText, ""); eq(thin.windText, ""); eq(thin.pressureText, ""); eq(thin.visibilityText, "")
 eq(thin.uvText, ""); eq(thin.forecast, []); eq(thin.hourly, []); eq(thin.sunriseText, ""); eq(thin.iconName, "cloud"); eq(thin.precipText, "0.0 mm")
-const nonow = OM.buildReading(Object.assign({}, data, { current: Object.assign({}, data.current, { time: "2030-01-01T00:00" }) }), {})
+const nonow = OM.buildReading(Object.assign({}, data, { current: Object.assign({}, data.current, { time: "2030-01-01T00:00" }) }), { use24h: true })
 eq(nonow.hourly[0].label, "00:00", "no matching hour: the list starts at its first slot rather than breaking")
 const shortList = OM.buildReading(Object.assign({}, data, { hourly: Object.assign({}, data.hourly, { time: times.slice(0, 20) }) }), {})
 eq(shortList.hourly.length, 2, "fewer readings left than eight: only those")
@@ -151,6 +156,7 @@ const ws = read("services/WeatherSource.qml")
 const code = s => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1")
 const wc = code(ws)
 ok(!/wttr/.test(wc), "WeatherSource still talks to wttr.in")
+ok(/property bool use24h: SettingsService\.flag\("time\.use24h"\)/.test(wc) && /OM\.buildReading\(data, \{[^}]*use24h: root\.use24h/.test(wc), "the hour labels follow the clock's setting")
 ok(/import "\.\.\/modules\/common\/functions\/OpenMeteo\.js" as OM/.test(wc), "imports OpenMeteo.js")
 for (const id of ["geocode", "ipLookup", "fetch"]) ok(new RegExp("Process \\{\\s*id: " + id + "\\b").test(wc), "Process " + id)
 ok(/command: \["curl", "-s", "-m", "10", root\.geocodeUrl\]/.test(wc), "geocode runs curl with the URL as one argument")

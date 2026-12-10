@@ -7,7 +7,7 @@ const top = path.join(__dirname, "..", "..")
 const read = rel => fs.readFileSync(path.join(top, rel), "utf8")
 const code = s => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1")   // no comments
 const dir = "modules/sekai/palette/"
-const view = ["PalettePreview.qml", "PaletteSwatch.qml", "PaletteFavorite.qml", "PaletteButton.qml", "PaletteExtractor.qml", "PaletteTool.qml"]
+const view = ["PalettePreview.qml", "PaletteSwatch.qml", "PaletteFavorite.qml", "PaletteSaved.qml", "PaletteButton.qml", "PaletteExtractor.qml", "PaletteTool.qml"]
 const widgetFile = "modules/sekai/desktopWidgets/PaletteWidget.qml"
 
 // 1. the drawing files never name ThemeService (the preview wears no live palette, and nothing here can set one)
@@ -44,10 +44,18 @@ for (const name of ["setSource", "fillFrom", "shuffle", "toggleLock", "saveFavor
 assert.ok(/ThemeService\.applyPalette/.test(fn("apply")), "apply() applies")
 assert.ok(/ThemeService\.setTheme\(root\.prevTheme\)/.test(fn("undo")), "undo() restores the previous theme")
 
-// 4. the tool: Apply and Undo are single buttons; no IPC, no shuffle, no tab and no favourite applies anything
+// 4. the tool: Apply and Undo are single buttons; no IPC, no shuffle, no tab and no favourite applies anything.
+// Apply (startApply) wears the saved palette with these colours, or opens the name row, whose
+// buttons and Enter are the only other callers (named custom palettes, issue #164).
 const tool = code(read(dir + "PaletteTool.qml"))
-assert.strictEqual((tool.match(/PaletteService\.apply\(\)/g) || []).length, 1, "exactly one PaletteService.apply() call")
-assert.ok(/primary: true[\s\S]{0,400}onClicked: PaletteService\.apply\(\)/.test(tool), "apply() is called by the primary button")
+assert.ok(/primary: true[\s\S]{0,400}onClicked: root\.startApply\(\)/.test(tool), "Apply is the primary button")
+assert.strictEqual((tool.match(/root\.startApply\(\)/g) || []).length, 1, "and only it starts an apply")
+const startApply = tool.match(/function startApply\(\) \{[\s\S]*?\n    \}\n/)[0]
+assert.strictEqual((startApply.match(/PaletteService\.apply\(/g) || []).length, 1, "startApply applies only a palette already saved")
+const toolRaw = read(dir + "PaletteTool.qml")
+const nameRow = code(toolRaw.slice(toolRaw.indexOf("// ===== naming a new palette"), toolRaw.indexOf("// ===== live preview")))
+assert.strictEqual((tool.match(/PaletteService\.apply\(/g) || []).length, 1 + (nameRow.match(/PaletteService\.apply\(/g) || []).length, "every other apply( is in the name row")
+assert.strictEqual((nameRow.match(/PaletteService\.apply\(/g) || []).length, 4, "Enter, Return, Replace and Apply as new")
 assert.strictEqual((tool.match(/PaletteService\.undo\(\)/g) || []).length, 1, "exactly one undo() call")
 // (The tool is built on demand now, so its `palette` IPC handler lives in shell.qml, next to the loader.)
 assert.ok(!/IpcHandler/.test(tool), "the tool is built on demand: its handler is not inside it")
@@ -91,7 +99,7 @@ assert.ok(/root\.fresh = s\.fresh === true/.test(ps), "a saved file from before 
 const th = code(read("services/ThemeService.qml"))
 assert.ok(/blockLoading: true[\s\S]{0,80}/.test(th.match(/id: customBoot[\s\S]*?\}/)[0]), "custom colours are loaded synchronously")
 assert.ok(/root\.bootCustom\(\); root\.bootSaved\(\)/.test(th), "bootCustom runs before bootSaved / the async theme load")
-assert.ok(/root\.customPalette \? \[[\s\S]*?id: "custom"/.test(th), "the custom group exists only once a palette was applied")
+assert.ok(/readonly property var groups:[\s\S]{0,300}root\.customGroups\)/.test(th), "a custom row exists only for each palette applied (none until then)")
 
 // 6. brace balance of every new / edited QML file (strings and comments removed), and every JS import resolves
 // (ThemeService.qml has a template string the crude counter below misreads, so only the

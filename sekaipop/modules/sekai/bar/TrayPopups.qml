@@ -121,7 +121,8 @@ Scope {
     signal closeRequested()
 
     // The app whose menu is showing (null = none), and the path of
-    // submenus drilled into so far (empty = the app's top-level menu).
+    // submenu openers drilled into so far (empty = the app's top-level menu).
+    // Keep every ancestor open: a child entry belongs to its parent's menu.
     property var menuItem: null
     property var menuStack: []
 
@@ -164,7 +165,7 @@ Scope {
     property bool menuReady: false
 
     // How many entries the app's menu has published so far.
-    readonly property int entryCount: opener.children ? opener.children.values.length : 0
+    readonly property int entryCount: activeMenuOpener.children ? activeMenuOpener.children.values.length : 0
     onEntryCountChanged: {
         if (popPending && entryCount > 0)
             popSettle.restart()
@@ -193,9 +194,8 @@ Scope {
     // left for a frame before it disappeared.
     property bool menuOnly: false
 
-    readonly property var menuHandle: menuStack.length > 0
-        ? menuStack[menuStack.length - 1]
-        : (menuItem ? menuItem.menu : null)
+    readonly property var activeMenuOpener: menuStack.length > 0
+        ? menuStack[menuStack.length - 1] : opener
 
     // Bar-window x of the tray button's center, re-read every time the
     // dropdown opens (the clock ticking over can nudge the layout).
@@ -264,7 +264,7 @@ Scope {
     function finishCloseMenu() {
         menuLeaving = false
         menuReady = false
-        menuStack = []
+        clearSubmenus()
         menuItem = null
     }
 
@@ -287,7 +287,7 @@ Scope {
         menuCard.hold()
         menuLeaving = false
         menuPinned = root.source ? root.source.isPinned(item) : false
-        menuStack = []
+        clearSubmenus()
         if (open) {
             menuOnly = false
         } else {
@@ -415,10 +415,44 @@ Scope {
             item.scroll(delta, horizontal)
     }
 
-    // The app's own menu entries. Only reads while there's a menu open.
+    // Keep the root handle open for the entire menu session. Replacing it
+    // with a child entry would release the D-Bus tree owning that entry.
     QsMenuOpener {
         id: opener
-        menu: root.menuHandle
+        menu: root.menuItem ? root.menuItem.menu : null
+    }
+
+    Component {
+        id: submenuComponent
+
+        QsMenuOpener {}
+    }
+
+    function openSubmenu(entry) {
+        if (!entry || !entry.hasChildren)
+            return
+        const child = submenuComponent.createObject(root, { menu: entry })
+        if (child)
+            menuStack = menuStack.concat([child])
+    }
+
+    function backSubmenu() {
+        if (menuStack.length === 0)
+            return
+        const child = menuStack[menuStack.length - 1]
+        menuStack = menuStack.slice(0, -1)
+        // destroy() is deferred; release the handle before its parent.
+        child.menu = null
+        child.destroy()
+    }
+
+    function clearSubmenus() {
+        const previous = menuStack
+        menuStack = []
+        for (let i = previous.length - 1; i >= 0; --i) {
+            previous[i].menu = null
+            previous[i].destroy()
+        }
     }
 
     // Click anywhere else (another window, the desktop) to dismiss.
@@ -637,15 +671,15 @@ Scope {
                         root.finishCloseMenu()
                 }
 
-                entries: opener.children
+                entries: root.activeMenuOpener.children
                 texel: root.uiScale * Screen.devicePixelRatio
                 pinned: root.menuPinned
                 showPin: root.menuStack.length === 0
                 showBack: root.menuStack.length > 0
 
                 onPinRequested: root.pinWithAnimation(root.menuItem)
-                onBackRequested: root.menuStack = root.menuStack.slice(0, -1)
-                onSubmenuRequested: entry => root.menuStack = root.menuStack.concat([entry])
+                onBackRequested: root.backSubmenu()
+                onSubmenuRequested: entry => root.openSubmenu(entry)
                 onEntryTriggered: entry => {
                     entry.triggered()
                     root.closeAll()

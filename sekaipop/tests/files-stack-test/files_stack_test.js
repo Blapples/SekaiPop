@@ -68,7 +68,10 @@ assert.ok(/sourceSize: Qt\.size\(root\.iconSize \* 2/.test(ICON) && /asynchronou
 assert.ok(/DockFilesCard \{\s*\n\s*id: filesCard/.test(DOCK) && /open: dockWindow\.toolOpen === "files"/.test(DOCK))
 assert.ok(/filesCard\.visible \? filesCard/.test(DOCK), 'its input area is in the dock mask')
 assert.ok(/r\.tool === "files" && FilesStackService\.stackOn/.test(DOCK), 'the key opens the stack; "manager" mode keeps the old launch')
-assert.ok(/WlrLayershell\.keyboardFocus:[\s\S]*?toolOpen === "files"[\s\S]*?\? WlrKeyboardFocus\.OnDemand/.test(DOCK), 'Esc can reach the card (including other typing tools)')
+// the dock's keyboard focus is OnDemand when any of several cards is open (the timer card's fields
+// joined in 5734799); the Files stack must be one of them
+const focusWhen = /keyboardFocus:\s*\(([^?]*)\)\s*\?\s*WlrKeyboardFocus\.OnDemand\s*:\s*WlrKeyboardFocus\.None/.exec(DOCK)
+assert.ok(focusWhen && /dockWindow\.toolOpen === "files"/.test(focusWhen[1]), 'Esc can reach the card')
 assert.ok(/function toggleFiles\(\)/.test(DOCK) && /d\.toggleFiles\(\)/.test(SHELL), 'ipc call dock files')
 assert.ok(/openFiles\(\)/.test(DOCK.split('MiddleButton) {')[1].slice(0, 600)), 'middle-click still opens the file manager')
 

@@ -82,19 +82,22 @@ for (const k of ["lock.style", "lock.crop", "lock.powerButtons", "lock.tone"]) {
 assert.ok(!/ctrlHeld/.test(read("modules/sekai/lock/LockSurface.qml")), "the gacha look is unchanged");
 
 // ---- LockContext: powerPress asks twice, sleep / power only act on a really locked session
+// (sleep also stops the fingerprint reader, since 5757f32; `stopFp` is another function of the
+// same LockContext, so QML finds it by name and the fake scope has to provide it)
 function makeContext(phase) {
-    const log = [];
+    const log = [], fp = { stops: 0 };
     const root = { armed: "", ctrlHeld: false, typed: "x", clearText() { this.typed = ""; } };
     const timer = { restarts: 0, stops: 0, restart() { this.restarts++; }, stop() { this.stops++; } };
     const scope = { root, LockState: { phase }, armTimer: timer,
         rebootAction: { set running(v) { log.push("reboot"); } },
         powerOffAction: { set running(v) { log.push("poweroff"); } },
-        sleepAction: { set running(v) { log.push("sleep"); } } };
+        sleepAction: { set running(v) { log.push("sleep"); } },
+        stopFp() { fp.stops++; } };
     const names = Object.keys(scope);
     const bind = f => (...a) => f(...names.map(n => scope[n]), ...a);
     root.powerPress = bind(fn(context, "powerPress", ...names));
     root.sleep = bind(fn(context, "sleep", ...names));
-    return { root, log, timer };
+    return { root, log, timer, fp };
 }
 {
     const c = makeContext("locked");
@@ -110,12 +113,14 @@ function makeContext(phase) {
     assert.strictEqual(c.root.armed, "");
     c.root.armed = "reboot"; c.root.sleep();
     assert.deepStrictEqual(c.log, ["poweroff", "reboot", "sleep"]); assert.strictEqual(c.root.armed, ""); assert.strictEqual(c.root.typed, "", "sleeping wipes what was typed");
+    assert.strictEqual(c.fp.stops, 1, "sleeping stops the fingerprint reader");
 }
 for (const phase of ["idle", "locking", "unlocking"]) {
     const c = makeContext(phase);
     c.root.powerPress("reboot"); c.root.powerPress("reboot"); c.root.powerPress("poweroff"); c.root.sleep();
     assert.deepStrictEqual(c.log, [], "nothing runs in phase " + phase);
     assert.strictEqual(c.root.armed, "", "nothing is armed in phase " + phase);
+    assert.strictEqual(c.fp.stops, 0, "the fingerprint reader is left alone in phase " + phase);
 }
 assert.ok(/ctrlHeld = false\s*\n\s*armed = ""/.test(braceBody(context, context.indexOf("function reset()"))), "a fresh lock starts disarmed");
 assert.ok(/interval: 4000/.test(context) && /onTriggered: root\.armed = ""/.test(context), "an armed key gives up after a few seconds");

@@ -29,6 +29,9 @@ case "$mode" in
     save)
         mkdir -p "$dir" || exit 1
         printf '%s\n' "$2" > "$file.tmp" || exit 1
+        # The file this save replaces is kept as settings.json.bak, so a save that
+        # went wrong (one that lost every option but one did) can be undone with a mv.
+        [ -f "$file" ] && cp -p -- "$file" "$file.bak"
         mv "$file.tmp" "$file"
         ;;
     load)

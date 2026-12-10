@@ -43,6 +43,10 @@ listcache="$cache/plugins-list.json"
 # can point elsewhere (a URL, or a file:// path).
 listurl="${SEKAIPOP_PLUGIN_LIST:-https://raw.githubusercontent.com/Blapples/SekaiPop/main/plugins.json}"
 
+# git's messages are read below (the clone's progress lines, why a clone or fetch failed), so it
+# must speak English whatever the system's language: in German it says "Empfange Objekte", not
+# "Receiving objects", and the install showed no progress.
+export LC_ALL=C
 export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/true SSH_ASKPASS=/bin/true
 export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=15"
 

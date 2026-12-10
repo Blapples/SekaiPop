@@ -23,9 +23,15 @@ import "../../common/functions/PaletteMath.js" as PM
 //
 // LOOKING NEVER CHANGES THE THEME. The strip, the preview, the shuffle, the favourites
 // and the copy buttons only touch PaletteService's own state. The shell changes colour
-// only when you press "Apply to theme" (PaletteService.apply(): the palette becomes the
-// "Custom palette" theme, in Settings -> Quick -> Colours and the Edit Desktop theme
-// row). "Undo" puts the previous theme back.
+// only when you press "Apply to theme" (PaletteService.apply()): the strip becomes one of
+// your named custom palettes, a theme of its own in Settings -> Quick -> Colours and the
+// Edit Desktop theme row (issue #164; docs/CUSTOM-PALETTES.md). If a saved palette already
+// has these colours, Apply wears it; otherwise a row asks for a name ("Custom 1" ready to
+// keep) and offers "Apply as new", or "Replace" to give the colours to the custom palette
+// being worn. "Undo" puts the previous theme back.
+//
+// YOUR PALETTES lists the saved ones (PaletteSaved.qml): click one to bring its colours
+// back onto the strip, the pencil renames it, the bin deletes it (asking first).
 //
 // Ways to open it:
 //   qs -c sekaipop ipc call palette toggle       (also show / hide)
@@ -49,6 +55,39 @@ Scope {
     // the little "copied" tick lives on the swatch; this counts copies for nothing but
     // to let "Copy all" say it did something
     property bool copiedAll: false
+
+    // The name row is up in place of the buttons (Apply, with colours no saved palette has).
+    property bool naming: false
+
+    // Apply: the saved palette with these colours is worn at once; new colours ask for a
+    // name first.
+    function startApply() {
+        if (PaletteService.matchId !== "") {
+            PaletteService.apply()
+            return
+        }
+        root.naming = true
+        nameField.text = PaletteService.nextName
+        Qt.callLater(() => {
+            nameField.forceActiveFocus()
+            nameField.selectAll()
+        })
+    }
+
+    function endNaming() {
+        root.naming = false
+        nameField.focus = false
+        overlayRoot.forceActiveFocus()
+    }
+
+    // The colours changed or the tool closed: a half-typed name goes.
+    Connections {
+        target: PaletteService
+        function onColorsChanged() {
+            if (root.naming)
+                root.endNaming()
+        }
+    }
 
     function focusedScreen() {
         const name = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
@@ -129,6 +168,8 @@ Scope {
     }
 
     onOpenChanged: {
+        if (!open && root.naming)
+            root.endNaming()
         if (open) {
             exitAnim.stop()
             root.closing = false
@@ -414,6 +455,7 @@ Scope {
                         Item {
                             width: parent.width
                             height: 37
+                            visible: !root.naming
 
                             Row {
                                 spacing: 10
@@ -453,13 +495,118 @@ Scope {
                                     onClicked: PaletteService.undo()
                                 }
 
-                                // the ONE button that changes the theme
+                                // the ONE button that changes the theme (new colours ask for
+                                // a name first, in the row below)
                                 PaletteButton {
                                     primary: true
                                     enabled: !PaletteService.applied
                                     icon: PaletteService.applied ? "check" : "format_paint"
                                     label: PaletteService.applied ? "Applied" : "Apply to theme"
-                                    onClicked: PaletteService.apply()
+                                    onClicked: root.startApply()
+                                }
+                            }
+                        }
+
+                        // ===== naming a new palette (in the buttons' place) =====
+                        Item {
+                            width: parent.width
+                            height: 37
+                            visible: root.naming
+
+                            Text {
+                                id: nameLabel
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.verticalCenterOffset: -2
+                                text: "Name"
+                                color: Theme.ink
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 13
+                                font.weight: Font.ExtraBold
+                                font.styleName: Theme.fontStyleBold
+                            }
+
+                            Rectangle {
+                                id: nameBox
+                                anchors.left: nameLabel.right
+                                anchors.leftMargin: 10
+                                anchors.right: nameButtons.left
+                                anchors.rightMargin: 12
+                                y: 0
+                                height: 34
+                                radius: 12
+                                color: Theme.surfaceHover
+                                border.width: 2
+                                border.color: Theme.line
+                                antialiasing: true
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onPressed: nameField.forceActiveFocus()
+                                }
+
+                                TextInput {
+                                    id: nameField
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 12
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    clip: true
+                                    maximumLength: 40
+                                    selectByMouse: true
+                                    color: Theme.ink
+                                    selectionColor: Theme.accentCyan
+                                    selectedTextColor: Theme.colBorder
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 13
+                                    font.weight: Font.ExtraBold
+                                    font.styleName: Theme.fontStyleBold
+
+                                    Keys.onReturnPressed: {
+                                        PaletteService.apply(nameField.text)
+                                        root.endNaming()
+                                    }
+                                    Keys.onEnterPressed: {
+                                        PaletteService.apply(nameField.text)
+                                        root.endNaming()
+                                    }
+                                    Keys.onEscapePressed: event => {
+                                        event.accepted = true
+                                        root.endNaming()
+                                    }
+                                }
+                            }
+
+                            Row {
+                                id: nameButtons
+                                anchors.right: parent.right
+                                spacing: 10
+
+                                PaletteButton {
+                                    icon: "close"
+                                    label: "Cancel"
+                                    onClicked: root.endNaming()
+                                }
+
+                                // the custom palette being worn takes these colours instead
+                                PaletteButton {
+                                    visible: PaletteService.wornId !== ""
+                                    icon: "swap_horiz"
+                                    label: "Replace " + (PaletteService.wornName.length > 16 ? PaletteService.wornName.slice(0, 15) + "…" : PaletteService.wornName)
+                                    onClicked: {
+                                        PaletteService.apply("", PaletteService.wornId)
+                                        root.endNaming()
+                                    }
+                                }
+
+                                PaletteButton {
+                                    primary: true
+                                    icon: "format_paint"
+                                    label: "Apply as new"
+                                    onClicked: {
+                                        PaletteService.apply(nameField.text)
+                                        root.endNaming()
+                                    }
                                 }
                             }
                         }
@@ -534,6 +681,75 @@ Scope {
                                                 font.pixelSize: 10
                                                 font.weight: Font.Bold
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // ===== your palettes (the named custom themes) =====
+                        Column {
+                            width: parent.width
+                            spacing: 8
+
+                            Text {
+                                text: "YOUR PALETTES" + (PaletteService.saved.length > 0 ? " (" + PaletteService.saved.length + ")" : "")
+                                color: Theme.inkSub
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 10
+                                font.weight: Font.ExtraBold
+                                font.letterSpacing: 0.8
+                            }
+
+                            Text {
+                                visible: PaletteService.saved.length === 0
+                                width: parent.width
+                                text: "Apply to theme keeps the palette here under a name, and as a theme of its own under Custom in the theme pickers."
+                                wrapMode: Text.WordWrap
+                                color: Theme.inkSub
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                            }
+
+                            Flickable {
+                                id: savedFlick
+                                visible: PaletteService.saved.length > 0
+                                width: parent.width
+                                height: 62
+                                contentWidth: savedRow.width
+                                contentHeight: height
+                                flickableDirection: Flickable.HorizontalFlick
+                                boundsBehavior: Flickable.StopAtBounds
+                                clip: contentWidth > width
+
+                                // a plain wheel scrolls the row sideways
+                                WheelHandler {
+                                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                    onWheel: event => {
+                                        const d = Theme.wheelPx(event, true)
+                                        savedFlick.contentX = Math.max(0, Math.min(Math.max(0, savedFlick.contentWidth - savedFlick.width), savedFlick.contentX - d))
+                                    }
+                                }
+
+                                Row {
+                                    id: savedRow
+                                    y: 4
+                                    spacing: 10
+
+                                    Repeater {
+                                        model: PaletteService.saved
+
+                                        delegate: PaletteSaved {
+                                            required property var modelData
+
+                                            paletteId: modelData.id
+                                            name: modelData.name
+                                            colors: modelData.colors
+                                            current: PM.sameColors(modelData.colors, PaletteService.colors)
+                                            worn: PaletteService.wornId === modelData.id
+                                            onPicked: PaletteService.useFavorite(modelData.colors)
+                                            onFinished: overlayRoot.forceActiveFocus()
                                         }
                                     }
                                 }
