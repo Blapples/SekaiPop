@@ -188,6 +188,7 @@ Singleton {
     ]
 
     readonly property var keepPrefix: [
+        "dock.files.",
         "updates.",
         "idle.",
         "appFonts.",

@@ -4,25 +4,29 @@ import Quickshell
 import Quickshell.Io
 import qs.services
 import qs.modules.common
+import "../modules/common/functions/FilesPlaces.js" as FP
 
 // === files stack ===
 // What the dock's Files key (Dock.qml, DockFilesCard.qml) needs that is not drawing:
 // which folder it starts in, how things are sorted, how a file is described, and the
 // few things you can do to a file. It holds no file list and watches nothing: the
-// card lists the folder itself (a FolderListModel that only exists while the card is
-// open), so with the card closed this singleton costs a few properties.
+// card owns the local watcher or remote snapshot reader.
 //
 // Settings (Settings -> Desktop -> Files stack):
 //   dock.filesMode         "stack" (the key opens the card) | "manager" (the old behaviour:
 //                          it runs `dock.filesCommand`)
-//   dock.files.folder      where the stack starts: "" (Downloads), a place name (Downloads,
-//                          Documents, Pictures, Videos, Music, Desktop, Trash) or a path (~/Projects)
+//   dock.files.folder      where the stack starts: "" uses the first chosen folder / Home;
+//                          old place names remain readable for compatibility
 //   dock.files.view        grid | list
 //   dock.files.sort        name | date | type
 //   dock.files.reverse     flip the order (dates start with the newest)
 //   dock.files.hidden      show dotfiles
 //   dock.files.foldersFirst  keep folders above the files (off: one list, sorted together)
 //   dock.files.modified    only what was modified: any | today | week | month | year
+//   dock.files.readMode    auto | safe | live (auto isolates FUSE / network reads)
+//   dock.files.readTimeout / entryLimit  bounds for the safe snapshot reader
+//   dock.files.thumbnails auto (local only) | all | off
+//   dock.files.folderList  the complete user-selected list (no fixed categories)
 //
 // Every path that reaches a process goes in as its own argument (or as $1 / $2 of a
 // fixed script), never spliced into a command line, so a name with spaces, quotes or
@@ -43,6 +47,10 @@ Singleton {
     readonly property bool reverse: SettingsService.flag("dock.files.reverse")
     readonly property bool showHidden: SettingsService.flag("dock.files.hidden")
     readonly property bool foldersFirst: SettingsService.flag("dock.files.foldersFirst")
+    readonly property string readMode: SettingsService.get("dock.files.readMode")
+    readonly property int readTimeout: Math.max(3, Math.min(120, Number(SettingsService.get("dock.files.readTimeout")) || 15))
+    readonly property int entryLimit: Math.max(100, Math.min(50000, Number(SettingsService.get("dock.files.entryLimit")) || 5000))
+    readonly property string thumbnails: SettingsService.get("dock.files.thumbnails")
 
     // The "modified" filter: everything, or only what changed since then. It applies to
     // folders too (a folder's date is when something was last added to it or removed).
@@ -80,23 +88,176 @@ Singleton {
     }
 
     // ===== where things are =====
-    // ~/.config/user-dirs.dirs, read once (no watcher). Without it the English names are used.
+    // Read config and /proc mount metadata only; never stat a network path here.
     property var userDirs: ({})
+    property var networkMounts: []
+    property bool pathsKnown: false
 
     readonly property var placeNames: ({
         DOWNLOAD: "Downloads", DOCUMENTS: "Documents", PICTURES: "Pictures",
         VIDEOS: "Videos", MUSIC: "Music", DESKTOP: "Desktop", TRASH: "Trash"
     })
 
-    // The row of places along the top of the Files card (DockFilesCard.qml), in this order.
-    readonly property var places: [
-        { key: "DOWNLOAD",  label: "Downloads", icon: "download" },
-        { key: "DOCUMENTS", label: "Documents", icon: "description" },
-        { key: "PICTURES",  label: "Pictures",  icon: "image" },
-        { key: "VIDEOS",    label: "Videos",    icon: "movie" },
-        { key: "MUSIC",     label: "Music",     icon: "music_note" },
-        { key: "TRASH",     label: "Trash",     icon: "delete" }
-    ]
+    // One editable list, initially the usual folders with familiar icons.
+    // Explicit custom lists and an intentionally empty [] are never overwritten.
+    readonly property string folderListJson: SettingsService.get("dock.files.folderList")
+    readonly property var folders: root.folderListJson === "" ? root.defaultFolders() : FP.custom(root.folderListJson)
+    readonly property var allPlaces: root.folders
+    readonly property var places: root.folders
+    readonly property int placeSlots: Math.max(1, Math.min(10, Number(SettingsService.get("dock.files.placeSlots")) || 6))
+    readonly property var folderIconChoices: FP.iconOptions
+
+    function defaultFolders() {
+        const icons = {
+            DOWNLOAD: "download", DOCUMENTS: "description", PICTURES: "image",
+            VIDEOS: "movie", MUSIC: "music_note", DESKTOP: "desktop_windows", TRASH: "delete"
+        }
+        const folders = []
+        for (const key of Object.keys(icons)) {
+            const path = key === "TRASH" ? root.trashPath
+                : root.absolutePath(root.userDirs[key] || root.home + "/" + root.placeNames[key])
+            folders.push({ key: "CUSTOM_DEFAULT_" + key, label: root.placeNames[key],
+                           path: path, iconChoice: icons[key] })
+        }
+        return FP.custom(JSON.stringify(folders))
+    }
+
+    function restoreDefaultFolders() {
+        const folders = root.defaultFolders()
+        SettingsService.set("dock.files.folderList", JSON.stringify(folders))
+        SettingsService.set("dock.files.folder", folders[0].path)
+    }
+
+    function folderPage(index) {
+        return FP.page(root.folders, root.placeSlots, index)
+    }
+
+    function folderEntry(path) {
+        const absolute = root.absolutePath(String(path).trim())
+        const key = "CUSTOM_" + Date.now().toString(36).toUpperCase() + "_"
+            + Math.random().toString(36).slice(2, 10).toUpperCase()
+        return { key: key, label: root.titleFor(absolute), path: absolute, iconChoice: "auto" }
+    }
+
+    function addFolder(path) {
+        if (String(path).trim() === "")
+            return
+        const folder = root.folderEntry(path)
+        if (root.folders.some(item => item.path === folder.path))
+            return
+        const first = root.folders.length === 0
+        SettingsService.set("dock.files.folderList", JSON.stringify(root.folders.concat([folder])))
+        if (first)
+            SettingsService.set("dock.files.folder", folder.path)
+    }
+
+    function replaceFolders(path) {
+        if (String(path).trim() === "")
+            return
+        const folder = root.folderEntry(path)
+        SettingsService.set("dock.files.folderList", JSON.stringify([folder]))
+        SettingsService.set("dock.files.folder", folder.path)
+    }
+
+    function clearFolders() {
+        SettingsService.set("dock.files.folderList", "[]")
+        SettingsService.set("dock.files.folder", root.home)
+    }
+
+    function updateFolder(key, label, path) {
+        const old = root.folders.find(folder => folder.key === key)
+        if (!old)
+            return
+        const start = root.configuredRoot === old.path
+        const absolute = root.absolutePath(path)
+        const folders = root.folders.map(folder => folder.key !== key ? folder : ({
+            key: key, label: label, path: absolute, iconChoice: old.iconChoice || "auto"
+        }))
+        SettingsService.set("dock.files.folderList", JSON.stringify(folders))
+        if (start)
+            SettingsService.set("dock.files.folder", absolute)
+    }
+
+    function removeFolder(key) {
+        const old = root.folders.find(folder => folder.key === key)
+        const start = old && root.configuredRoot === old.path
+        const folders = root.folders.filter(folder => folder.key !== key)
+        SettingsService.set("dock.files.folderList", JSON.stringify(folders))
+        if (start)
+            SettingsService.set("dock.files.folder", folders.length > 0 ? folders[0].path : root.home)
+    }
+
+    function moveFolder(key, direction) {
+        if (direction !== -1 && direction !== 1)
+            return
+        const folders = root.folders.slice()
+        const from = folders.findIndex(folder => folder.key === key)
+        const to = from + direction
+        if (from < 0 || to < 0 || to >= folders.length)
+            return
+        const folder = folders.splice(from, 1)[0]
+        folders.splice(to, 0, folder)
+        SettingsService.set("dock.files.folderList", JSON.stringify(folders))
+    }
+
+    function setPlacePath(key, path) {
+        const folder = root.folders.find(item => item.key === key)
+        if (folder)
+            root.updateFolder(key, root.titleFor(root.absolutePath(path)), path)
+    }
+
+    function setFolderIcon(key, icon) {
+        if (!FP.isIcon(icon) || !root.folders.some(folder => folder.key === key))
+            return
+        const folders = root.folders.map(folder => folder.key !== key ? folder
+            : Object.assign({}, folder, { iconChoice: icon }))
+        SettingsService.set("dock.files.folderList", JSON.stringify(folders))
+    }
+
+    function isTrashPlace(key) {
+        return root.placePath(key) === root.trashPath
+    }
+
+    // The phone steps aside via QuickPanel while the native chooser is open.
+    property string pickingFor: ""
+    property string pickedFolder: ""
+    property string folderNote: ""
+    readonly property bool folderPicking: root.pickingFor !== ""
+
+    function pickFolder(target) {
+        if (root.folderPicking)
+            return
+        root.pickedFolder = ""
+        root.folderNote = ""
+        root.pickingFor = target
+        folderPicker.exec(["env", "SEKAIPOP_CHOOSER=" + SettingsService.get("files.chooser"),
+                           "sh", Directories.script("system/pick-folder.sh"), root.home])
+    }
+
+    Process {
+        id: folderPicker
+        stdout: StdioCollector {
+            onStreamFinished: root.pickedFolder = text.replace(/[\r\n]+$/, "")
+        }
+        stderr: StdioCollector {
+            onStreamFinished: root.folderNote = text.trim()
+        }
+        onExited: (code, status) => {
+            if (code === 0 && root.pickedFolder.startsWith("/")) {
+                if (root.pickingFor === "add")
+                    root.addFolder(root.pickedFolder)
+                else if (root.pickingFor === "replace")
+                    root.replaceFolders(root.pickedFolder)
+                else if (root.pickingFor === "root")
+                    SettingsService.set("dock.files.folder", root.pickedFolder)
+                else
+                    root.setPlacePath(root.pickingFor, root.pickedFolder)
+            } else if (code !== 1 && root.folderNote === "") {
+                root.folderNote = "Could not choose a folder. You can still enter its path."
+            }
+            root.pickingFor = ""
+        }
+    }
 
     // ===== the trash =====
     // The freedesktop trash of the home partition: files/ holds what was deleted, info/
@@ -123,7 +284,7 @@ Singleton {
         let bestLen = 0
         for (const pl of root.places) {
             const base = root.placePath(pl.key)
-            if ((p === base || p.startsWith(base + "/")) && base.length > bestLen) {
+            if ((p === base || p.startsWith(base === "/" ? "/" : base + "/")) && base.length > bestLen) {
                 best = pl.key
                 bestLen = base.length
             }
@@ -131,42 +292,33 @@ Singleton {
         return best
     }
 
-    readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (root.home + "/.config")
+    function refreshPlaces() {
+        if (!pathReader.running)
+            pathReader.running = true
+    }
 
-    FileView {
-        path: root.configHome + "/user-dirs.dirs"
-        printErrors: false      // no such file is normal on a minimal system
-        onLoaded: {
-            const out = {}
-            for (const line of text().split("\n")) {
-                const m = line.match(/^XDG_([A-Z]+)_DIR="?([^"]*)"?\s*$/)
-                if (m)
-                    out[m[1]] = m[2].replace(/^\$HOME/, root.home)
+    Component.onCompleted: root.refreshPlaces()
+
+    Process {
+        id: pathReader
+        command: ["python3", Directories.script("system/files-stack.py"), "paths"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const result = JSON.parse(text)
+                    root.userDirs = result.places
+                    root.networkMounts = result.mounts
+                    root.pathsKnown = true
+                } catch (error) {
+                    console.warn("FilesStackService: could not read folder paths")
+                }
             }
-            root.userDirs = out
         }
     }
 
-    function placePath(key) {
-        const k = String(key).toUpperCase()
-        if (k === "TRASH")
-            return root.trashPath
-        const p = root.userDirs[k]
-        if (p && p.startsWith("/"))
-            return p
-        return root.home + "/" + (root.placeNames[k] ?? "Downloads")
-    }
-
-    // What the setting means as an absolute path.
-    function resolve(setting) {
-        let s = String(setting ?? "").trim()
-        if (s === "")
-            return root.placePath("DOWNLOAD")
-        for (const k of Object.keys(root.placeNames)) {
-            if (s.toLowerCase() === root.placeNames[k].toLowerCase())
-                return root.placePath(k)
-        }
-        if (s === "~")
+    function absolutePath(value) {
+        let s = String(value)
+        if (s === "~" || s === "$HOME")
             s = root.home
         else if (s.startsWith("~/"))
             s = root.home + s.substring(1)
@@ -176,6 +328,41 @@ Singleton {
             s = root.home + "/" + s
         s = s.replace(/\/{2,}/g, "/")
         return s.length > 1 ? s.replace(/\/+$/, "") : s
+    }
+
+    function placePath(key) {
+        const k = String(key).toUpperCase()
+        const folder = root.folders.find(item => item.key === k)
+        if (folder)
+            return folder.path
+        if (k === "TRASH")
+            return root.trashPath
+        const p = root.userDirs[k]
+        if (p && p.startsWith("/"))
+            return p
+        return root.home + "/" + (root.placeNames[k] ?? "Downloads")
+    }
+
+    function isNetworkPath(path) {
+        const p = root.absolutePath(path)
+        return root.networkMounts.some(base => p === base || p.startsWith(base === "/" ? "/" : base + "/"))
+    }
+
+    function thumbnailsFor(path) {
+        return root.thumbnails === "all"
+            || (root.thumbnails !== "off" && root.pathsKnown && root.readMode !== "safe" && !root.isNetworkPath(path))
+    }
+
+    // What the setting means as an absolute path.
+    function resolve(setting) {
+        let s = String(setting ?? "").trim()
+        if (s === "")
+            return root.folders.length > 0 ? root.folders[0].path : root.home
+        for (const k of Object.keys(root.placeNames)) {
+            if (s.toLowerCase() === root.placeNames[k].toLowerCase())
+                return root.placePath(k)
+        }
+        return root.absolutePath(s)
     }
 
     readonly property string configuredRoot: root.resolve(SettingsService.get("dock.files.folder"))
@@ -266,7 +453,7 @@ Singleton {
     }
 
     function requestVideoThumb(key, path) {
-        if (!root.videoThumbsOk || root.videoDone[key] === true || root.videoFailed[key] === true)
+        if (!root.thumbnailsFor(path) || !root.videoThumbsOk || root.videoDone[key] === true || root.videoFailed[key] === true)
             return
         if (root.thumbQueue.some(j => j.key === key) || root.thumbJobs.some(j => j !== null && j.key === key))
             return
@@ -281,6 +468,7 @@ Singleton {
 
     function pumpThumbs() {
         const workers = [jobA, jobB]
+        root.thumbQueue = root.thumbQueue.filter(j => root.thumbnailsFor(j.path))
         for (let i = 0; i < workers.length; i++) {
             if (root.thumbQueue.length === 0 || !root.videoThumbsOk)
                 return

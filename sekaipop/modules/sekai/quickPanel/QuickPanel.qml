@@ -1789,6 +1789,31 @@ Scope {
         }
     }
 
+    // Return to this very shell instance after choosing a stack folder, including
+    // when running from a checkout rather than the installed -c sekaipop config.
+    property bool returnFromFilesPicker: false
+    Connections {
+        target: FilesStackService
+        function onFolderPickingChanged() {
+            if (FilesStackService.folderPicking && root.settingsOpen) {
+                root.returnFromFilesPicker = true
+                root.close()
+            } else if (!FilesStackService.folderPicking && root.returnFromFilesPicker) {
+                root.returnFromFilesPicker = false
+                filesPickerReturn.restart()
+            }
+        }
+    }
+
+    Timer {
+        id: filesPickerReturn
+        interval: 450
+        onTriggered: {
+            if (!root.up && !root.settingsOpen && !LockState.locked)
+                root.openSettings(root.targetScreen)
+        }
+    }
+
     // Same for the Windows cursor chooser (Settings -> Desktop -> Icons & cursor);
     // IconCursorService opens the Settings again afterwards.
     Connections {

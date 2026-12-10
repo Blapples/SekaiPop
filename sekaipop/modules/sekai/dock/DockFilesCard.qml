@@ -7,12 +7,12 @@ import qs.modules.common
 import qs.modules.common.widgets
 
 // The Files key's folder stack (Dock.qml): the card that opens over the key and shows
-// what is in a real folder (Downloads to begin with). A folder you click opens in
+// what is in the selected starting folder (Home until one is chosen). A folder you click opens in
 // place (the arrow in the header goes back), a file opens in its default application
 // and the card closes; clicking the key again, clicking outside it or Esc closes it.
 //
-// A row of places sits under the header (Downloads, Documents, Pictures, Videos, Music and
-// the Trash): one click jumps there. In the Trash a row can be put back (Restore) and the
+// The user-chosen folder list sits under the header: one click jumps there.
+// In the Trash a row can be put back (Restore) and the
 // header has an Empty button (it asks twice, the first click only arms it).
 //
 // The tune key in the footer: Folders first (off by default, so folders and files are
@@ -24,10 +24,11 @@ import qs.modules.common.widgets
 // hand it the file.
 //
 // === cost ===
-// The listing is a FolderListModel (a thread of its own, watching the folder) that
-// lives inside the Loader below. The Loader is only on while the card is on screen,
-// plus 20 s after it closes (so opening it again a moment later has the list ready),
-// then the model, its watcher and the views are gone: nothing runs in the background.
+// Local folders use FolderListModel; network/FUSE folders use a timed, cancellable
+// snapshot worker (RemoteFilesModel), refreshed on opening or with F5 / Retry.
+// The Loader is only on while the card is on screen,
+// plus 20 s after it closes to reuse the views. The watcher and worker stop on close;
+// reopening the card checks the current mount table before starting a live watcher.
 DockCard {
     id: root
 
@@ -66,6 +67,7 @@ DockCard {
 
     onOpenChanged: {
         if (root.open) {
+            FilesStackService.refreshPlaces()
             const o = FilesStackService.takeOverride()
             root.rootPath = o !== "" ? o : FilesStackService.configuredRoot
             root.path = root.rootPath
@@ -89,7 +91,7 @@ DockCard {
     readonly property real footH: 42
     readonly property real sec: 10
     // The row of places sits under the header: 8 above, 32 high, 8 below; the listing starts after it.
-    readonly property real placesH: 40
+    readonly property real placesH: FilesStackService.places.length > 0 ? 40 : 0
     readonly property real placesTop: root.headH + 8
     readonly property real bodyTop: root.placesTop + root.placesH + 8
 
@@ -107,7 +109,7 @@ DockCard {
     readonly property int n: body.item ? body.item.count : 0
     readonly property real bodyTarget: {
         if (root.n <= 0)
-            return 132
+            return 148
         const grid = root.viewMode === "grid"
         const natural = grid ? Math.ceil(root.n / root.cols) * (root.tileH + root.cellGap)
                              : root.n * (root.rowH + 2)
@@ -155,14 +157,19 @@ DockCard {
 
             // What the views show (after the "modified" filter) and what the folder holds.
             readonly property int count: root.viewMode === "grid" ? shownGrid.count : shownList.count
-            readonly property int rawCount: files.count
+            readonly property string livePath: FilesStackService.readMode === "live" ? root.path
+                : FilesStackService.readMode !== "safe" && remoteFiles.livePath === root.path ? remoteFiles.livePath : ""
+            readonly property bool safeListing: stack.livePath === ""
+            readonly property var fileModel: stack.safeListing ? remoteFiles.model : localFiles.item
+            readonly property int rawCount: stack.fileModel ? stack.fileModel.count : 0
             readonly property bool filtering: FilesStackService.modified !== "any"
             property int cutoffTick: 0
             readonly property real cutoff: {
                 stack.cutoffTick
                 return FilesStackService.cutoffFor(FilesStackService.modified, stack.cutoffTick)
             }
-            readonly property bool ready: files.status === FolderListModel.Ready
+            readonly property bool ready: stack.safeListing ? remoteFiles.state === "ready"
+                : localFiles.item !== null && localFiles.item.status === FolderListModel.Ready
 
             // "" until asked: missing | notdir | denied | ok. Only asked when the list
             // is empty (an empty folder, one that is gone, one that can't be read all
@@ -172,6 +179,8 @@ DockCard {
             property bool hold: false
 
             readonly property string shownState: {
+                if (stack.safeListing && remoteFiles.state !== "ready")
+                    return remoteFiles.state
                 if (stack.count > 0)
                     return "items"
                 if (stack.filtering && stack.ready && stack.rawCount > 0)
@@ -204,30 +213,48 @@ DockCard {
             }
 
             // ===== the listing =====
-            FolderListModel {
-                id: files
-                folder: stack.hold || root.path === "" ? "" : FilesStackService.fileUrl(root.path)
-                showDirs: true
-                showFiles: true
-                showDirsFirst: FilesStackService.foldersFirst
-                showDotAndDotDot: false
-                showHidden: FilesStackService.showHidden
-                sortCaseSensitive: false
-                sortField: FilesStackService.sortBy === "date" ? FolderListModel.Time
-                           : (FilesStackService.sortBy === "type" ? FolderListModel.Type : FolderListModel.Name)
-                // Dates start with the newest; the reverse switch flips whichever order it is.
-                sortReversed: (FilesStackService.sortBy === "date") !== FilesStackService.reverse
-                onStatusChanged: stack.maybeProbe()
-                onCountChanged: stack.maybeProbe()
+            // Never hand a known network path to Qt's shared folder-watcher thread.
+            Loader {
+                id: localFiles
+                active: root.open && !stack.safeListing
+                sourceComponent: Component {
+                    FolderListModel {
+                        folder: stack.hold || stack.livePath === "" ? "" : FilesStackService.fileUrl(stack.livePath)
+                        showDirs: true
+                        showFiles: true
+                        showDirsFirst: FilesStackService.foldersFirst
+                        showDotAndDotDot: false
+                        showHidden: FilesStackService.showHidden
+                        sortCaseSensitive: false
+                        sortField: FilesStackService.sortBy === "date" ? FolderListModel.Time
+                                   : (FilesStackService.sortBy === "type" ? FolderListModel.Type : FolderListModel.Name)
+                        sortReversed: (FilesStackService.sortBy === "date") !== FilesStackService.reverse
+                        onStatusChanged: stack.maybeProbe()
+                        onCountChanged: stack.maybeProbe()
+                    }
+                }
+            }
+
+            RemoteFilesModel {
+                id: remoteFiles
+                path: root.path
+                active: root.open && FilesStackService.readMode !== "live"
             }
 
             // A fresh read of the folder (the model already follows changes by itself).
             function reload() {
+                FilesStackService.refreshPlaces()
+                if (FilesStackService.readMode !== "live") {
+                    remoteFiles.reload()
+                    return
+                }
                 stack.hold = true
                 Qt.callLater(() => stack.hold = false)
             }
 
             function maybeProbe() {
+                if (stack.safeListing)
+                    return
                 if (root.path !== "" && stack.count === 0 && stack.ready)
                     stack.probe()
                 else if (stack.count > 0)
@@ -235,11 +262,14 @@ DockCard {
             }
 
             function probe() {
+                if (stack.safeListing)
+                    return
                 if (check.running) {
                     stack.probeAgain = true
                     return
                 }
-                check.exec(["sh", "-c",
+                check.path = root.path
+                check.exec(["timeout", String(FilesStackService.readTimeout), "sh", "-c",
                     "if [ ! -e \"$1\" ]; then echo missing; elif [ ! -d \"$1\" ]; then echo notdir; "
                     + "elif [ ! -r \"$1\" ] || [ ! -x \"$1\" ]; then echo denied; else echo ok; fi",
                     "sh", root.path])
@@ -247,8 +277,12 @@ DockCard {
 
             Process {
                 id: check
+                property string path: ""
                 stdout: StdioCollector {
-                    onStreamFinished: stack.health = text.trim()
+                    onStreamFinished: {
+                        if (check.path === root.path && !stack.safeListing)
+                            stack.health = text.trim()
+                    }
                 }
                 onExited: {
                     if (stack.probeAgain) {
@@ -261,7 +295,7 @@ DockCard {
             // A folder that never says it is ready is asked about as well.
             Timer {
                 interval: 1200
-                running: stack.shownState === "loading" && root.path !== ""
+                running: !stack.safeListing && stack.shownState === "loading" && root.path !== ""
                 onTriggered: stack.probe()
             }
 
@@ -411,7 +445,7 @@ DockCard {
                     { id: "goplace", label: "Open", icon: "folder_open" },
                     { id: "placemanager", label: "Open in file manager", icon: "open_in_new" }
                 ]
-                if (key === "TRASH") {
+                if (FilesStackService.isTrashPlace(key)) {
                     rows.push({ sep: true })
                     rows.push({ id: "emptytrash", label: "Empty Trash", icon: "delete_sweep" })
                 }
@@ -440,7 +474,7 @@ DockCard {
                 } else if (id === "goplace") {
                     root.goPlace(t.place)
                 } else if (id === "placemanager") {
-                    if (t.place === "TRASH")
+                    if (FilesStackService.isTrashPlace(t.place))
                         FilesStackService.openTrashInManager()
                     else
                         FilesStackService.openInManager(FilesStackService.placePath(t.place))
@@ -603,13 +637,47 @@ DockCard {
                 y: root.placesTop
                 width: parent.width
                 height: root.placesH
+                visible: height > 0
 
-                readonly property int n: FilesStackService.places.length
-                readonly property real keyW: 52
-                readonly property real gap: placesRow.n > 1 ? Math.max(2, (placesRow.width - placesRow.n * placesRow.keyW) / (placesRow.n - 1)) : 0
+                property int pageIndex: 0
+                readonly property var page: FilesStackService.folderPage(placesRow.pageIndex)
+                readonly property int n: placesRow.page.items.length
+                readonly property real navW: placesRow.page.count > 1 ? 40 : 0
+                readonly property real availableWidth: width - 2 * navW
+                readonly property real keyW: Math.min(52, (placesRow.availableWidth - Math.max(0, placesRow.n - 1) * 2) / Math.max(1, placesRow.n))
+                readonly property real gap: placesRow.n > 1 ? Math.max(2, (placesRow.availableWidth - placesRow.n * placesRow.keyW) / (placesRow.n - 1)) : 0
+                onPageChanged: {
+                    if (placesRow.pageIndex !== placesRow.page.index)
+                        placesRow.pageIndex = placesRow.page.index
+                }
+
+                DockButton {
+                    visible: placesRow.navW > 0
+                    width: 34
+                    height: 34
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "chevron_left"
+                    iconSize: 18
+                    enabled: placesRow.page.index > 0
+                    opacity: enabled ? 1 : 0.4
+                    onClicked: placesRow.pageIndex = placesRow.page.index - 1
+                }
+
+                DockButton {
+                    visible: placesRow.navW > 0
+                    width: 34
+                    height: 34
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "chevron_right"
+                    iconSize: 18
+                    enabled: placesRow.page.index < placesRow.page.count - 1
+                    opacity: enabled ? 1 : 0.4
+                    onClicked: placesRow.pageIndex = placesRow.page.index + 1
+                }
 
                 Repeater {
-                    model: FilesStackService.places
+                    model: placesRow.page.items
 
                     delegate: Item {
                         id: pl
@@ -617,13 +685,14 @@ DockCard {
                         required property var modelData
                         required property int index
 
-                        x: pl.index * (placesRow.keyW + placesRow.gap)
+                        x: placesRow.navW + pl.index * (placesRow.keyW + placesRow.gap)
                         width: placesRow.keyW
                         height: placesRow.height
 
                         HoverHandler {
                             onHoveredChanged: stack.hover(hovered, "place:" + pl.modelData.key,
-                                                          pl.modelData.key === "TRASH" ? "Trash  ·  right-click for Empty Trash" : pl.modelData.label)
+                                                          FilesStackService.isTrashPlace(pl.modelData.key) ? "Trash  ·  right-click for Empty Trash"
+                                                          : pl.modelData.label + "  ·  " + FilesStackService.placePath(pl.modelData.key))
                         }
 
                         DockButton {
@@ -685,12 +754,14 @@ DockCard {
                 Column {
                     anchors.centerIn: parent
                     width: parent.width - 32
-                    visible: stack.count === 0 && stack.shownState !== "loading"
+                    visible: stack.count === 0
                     spacing: 6
 
                     MaterialIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        name: stack.shownState === "filtered" ? "filter_alt_off"
+                        name: stack.shownState === "loading" ? "hourglass_top"
+                              : stack.shownState === "timeout" || stack.shownState === "unavailable" ? "cloud_off"
+                              : stack.shownState === "filtered" ? "filter_alt_off"
                               : stack.trashGone ? "delete"
                               : stack.shownState === "missing" ? "folder_off"
                               : (stack.shownState === "denied" ? "lock"
@@ -702,7 +773,10 @@ DockCard {
                     Text {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
-                        text: stack.shownState === "filtered" ? "Nothing modified here"
+                        text: stack.shownState === "loading" ? "Loading folder…"
+                              : stack.shownState === "timeout" ? "Folder took too long"
+                              : stack.shownState === "unavailable" ? "Folder / mount unavailable"
+                              : stack.shownState === "filtered" ? "Nothing modified here"
                               : stack.trashGone ? "Trash is empty"
                               : stack.shownState === "missing" ? "Folder not found"
                               : (stack.shownState === "denied" ? "Can't open this folder"
@@ -719,7 +793,8 @@ DockCard {
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideMiddle
                         textFormat: Text.PlainText
-                        text: stack.shownState === "filtered" ? FilesStackService.modifiedLabel(FilesStackService.modified)
+                        text: stack.safeListing && remoteFiles.note !== "" ? remoteFiles.note
+                              : stack.shownState === "filtered" ? FilesStackService.modifiedLabel(FilesStackService.modified)
                               : stack.shownState === "denied" ? "You don't have permission to read it"
                               : (stack.trashGone ? "What you delete waits here" : root.path)
                         color: mt.inkSub
@@ -740,16 +815,30 @@ DockCard {
                         onClicked: SettingsService.set("dock.files.modified", "any")
                     }
 
-                    // The stack's own folder is gone or unreadable: a way out.
-                    DockButton {
-                        visible: root.atRoot && stack.shownState !== "empty" && stack.shownState !== "filtered" && !stack.trashGone && root.path !== FilesStackService.home
+                    Row {
+                        visible: stack.shownState !== "loading" && stack.shownState !== "filtered"
                         anchors.horizontalCenter: parent.horizontalCenter
-                        height: 34
-                        icon: "home"
-                        label: "Go to Home"
-                        fontSize: 14
-                        iconSize: 20
-                        onClicked: root.enter(FilesStackService.home)
+                        spacing: 8
+
+                        // The stack's own folder is gone or unreadable: a way out.
+                        DockButton {
+                            visible: root.atRoot && stack.shownState !== "empty" && !stack.trashGone && root.path !== FilesStackService.home
+                            height: 34
+                            icon: "home"
+                            label: "Go to Home"
+                            fontSize: 14
+                            iconSize: 20
+                            onClicked: root.enter(FilesStackService.home)
+                        }
+
+                        DockButton {
+                            height: 34
+                            icon: "refresh"
+                            label: "Retry"
+                            fontSize: 14
+                            iconSize: 20
+                            onClicked: stack.reload()
+                        }
                     }
                 }
             }
@@ -777,6 +866,7 @@ DockCard {
                     elide: Text.ElideMiddle
                     textFormat: Text.PlainText
                     text: stack.hoverInfo !== "" ? stack.hoverInfo
+                          : stack.safeListing && remoteFiles.note !== "" ? remoteFiles.note
                           : (stack.filtering ? FilesStackService.modifiedLabel(FilesStackService.modified) + "  ·  " : "") + stack.sortText
                     color: mt.inkSub
                     font.family: mt.fontFamily
@@ -1052,6 +1142,7 @@ DockCard {
                                 }
 
                                 DockFilesIcon {
+                                    snapshot: stack.safeListing
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     y: 10
                                     iconSize: 52
@@ -1157,6 +1248,7 @@ DockCard {
                             }
 
                             DockFilesIcon {
+                                snapshot: stack.safeListing
                                 x: 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 iconSize: 32
@@ -1242,7 +1334,7 @@ DockCard {
 
             FilesFilterModel {
                 id: shownGrid
-                source: files
+                source: stack.fileModel
                 active: stack.filtering
                 cutoff: stack.cutoff
                 delegate: gridDelegate
@@ -1250,7 +1342,7 @@ DockCard {
 
             FilesFilterModel {
                 id: shownList
-                source: files
+                source: stack.fileModel
                 active: stack.filtering
                 cutoff: stack.cutoff
                 delegate: listDelegate

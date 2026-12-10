@@ -8,6 +8,7 @@ const SVC = rd('services/FilesStackService.qml'), CARD = rd('modules/sekai/dock/
 const ICON = rd('modules/sekai/dock/DockFilesIcon.qml'), DOCK = rd('modules/sekai/dock/Dock.qml')
 const SET = rd('services/SettingsService.qml'), PRE = rd('services/DesktopPresetService.qml')
 const PAGE = rd('modules/sekai/settings/SettingsPageDesktop.qml'), SHELL = rd('shell.qml')
+const EDITOR = rd('modules/sekai/settings/FilesPlaceEditor.qml')
 
 // --- the service's functions, run with the few things they lean on stubbed ---
 function grab(name) {
@@ -16,10 +17,11 @@ function grab(name) {
     return m[0].replace(/root\./g, 'R.')
 }
 const R = { home: '/home/miku', userDirs: { DOWNLOAD: '/home/miku/Downloads', PICTURES: '/data/pics' },
+    folders: [{ key: "CUSTOM_DOWNLOAD", path: "/home/miku/Downloads" }],
     placeNames: { DOWNLOAD: 'Downloads', DOCUMENTS: 'Documents', PICTURES: 'Pictures', VIDEOS: 'Videos', MUSIC: 'Music', DESKTOP: 'Desktop' },
     kinds: { pdf: ['PDF', 'application-pdf'], png: ['Image', 'image-x-generic'] }, folderIcons: { Downloads: 'folder-download' },
     imageSuffixes: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'svg'] }
-const F = new Function('R', ['placePath', 'resolve', 'titleFor', 'suffixOf', 'isImage', 'iconNameFor', 'typeLabel', 'sizeText', 'oneLine']
+const F = new Function('R', ['absolutePath', 'placePath', 'resolve', 'titleFor', 'suffixOf', 'isImage', 'iconNameFor', 'typeLabel', 'sizeText', 'oneLine']
     .map(n => grab(n).replace('function ' + n, 'R.' + n + ' = function')).join('\n') + '; return R')(R)
 
 assert.strictEqual(F.resolve(''), '/home/miku/Downloads', 'empty = Downloads')
@@ -77,7 +79,7 @@ assert.ok(/openFiles\(\)/.test(DOCK.split('MiddleButton) {')[1].slice(0, 600)), 
 for (const k of ['dock.filesMode', 'dock.files.folder', 'dock.files.view', 'dock.files.sort', 'dock.files.reverse', 'dock.files.hidden']) {
     assert.ok(new RegExp('"' + k.replace(/\./g, '\\.') + '":').test(SET), k + ' has a default')
     assert.ok(PRE.includes('"' + k + '"'), k + ' is left alone by presets')
-    assert.ok(PAGE.includes('"' + k + '"'), k + ' is in the settings page')
+    assert.ok((PAGE + EDITOR).includes('"' + k + '"'), k + ' is controlled in settings or its folder row')
 }
 assert.ok(/"dock\.filesCommand"/.test(SET), 'the old file-manager command is still there')
 console.log('files stack: ok')
