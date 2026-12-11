@@ -3,6 +3,7 @@ import Quickshell.Io
 import QtQuick
 import qs.services
 import "../modules/common/functions/OpenMeteo.js" as OM
+import "../modules/common/functions/AqiMath.js" as AM
 
 // The system side of the bar's weather pill and its dropdown
 // (WeatherPopup.qml) and of the desktop weather card -- with MediaSource.qml,
@@ -47,6 +48,14 @@ import "../modules/common/functions/OpenMeteo.js" as OM
 // shared state across monitors) -- but weather barely moves minute to
 // minute, so this refreshes far less often than those do. Opening the
 // popup asks for a fresh reading when the last one is a few minutes old.
+//
+// Air quality is part of the same reading: the place that is found once is used for both,
+// and one refresh, one timer and one `loading` ask Open-Meteo for the forecast and for the
+// air together (two requests, as they are two APIs). The air is kept apart in `air`
+// (air.aqi, air.level, air.pollutants, ...), so a failed air request never spoils the
+// weather, and the other way round. The popup's Air quality tab (AqiPanel.qml) reads
+// `air`. Settings -> General -> Weather has optional latitude / longitude fields that read
+// the air for another place. The plain logic is modules/common/functions/AqiMath.js.
 Scope {
     id: root
 
@@ -111,10 +120,100 @@ Scope {
     // True while a request is in flight; failed is true when the last try
     // didn't produce anything usable (the previous readings stay on show, unless
     // the place itself was the problem).
-    readonly property bool loading: geocode.running || ipLookup.running || fetch.running
+    readonly property bool loading: geocode.running || ipLookup.running || fetch.running || airFetch.running
     property bool failed: false
     property string problemText: ""
     property double lastFetchMs: 0
+
+    // ===== air quality, fetched with the weather =====
+    // The place the air is read for: the optional override in Settings (both fields, or
+    // none), else the place found for the weather, else null.
+    readonly property var airOverride: AM.override(SettingsService.get("aqi.latitude"), SettingsService.get("aqi.longitude"))
+    readonly property var airPlace: AM.resolve(root.airOverride, root.place)
+    readonly property string airUrl: root.airPlace ? AM.airUrl(root.airPlace.lat, root.airPlace.lon) : ""
+
+    // What AqiPanel reads (it has the same shape as before: ready, aqi, level, levels,
+    // pollutants, dominantInfo, loading, failed, problemText, updatedText, noPlace, refresh()).
+    readonly property var air: airState
+
+    QtObject {
+        id: airState
+
+        property bool ready: false
+        property string error: ""
+        property string updatedText: ""
+        property int aqi: 0
+        property string dominant: ""          // pollutant key, e.g. "pm2_5"
+        property var pollutants: []           // [{key, label, name, value, unit, sub}]
+
+        readonly property bool loading: root.loading
+        readonly property bool noPlace: root.airPlace === null
+        // No place at all because the weather could not find one: say that, not "air".
+        readonly property bool failed: airState.error !== "" || (root.failed && airState.noPlace)
+        readonly property string problemText: root.failed && airState.noPlace ? root.problemText : "Air quality unavailable"
+        readonly property string placeLabel: root.airPlace ? root.airPlace.label : ""
+
+        readonly property var levels: AM.LEVELS
+        readonly property int levelIndex: AM.levelIndexFor(airState.aqi)
+        readonly property var level: AM.LEVELS[airState.levelIndex]
+        function levelFor(v) { return AM.levelFor(v) }
+
+        // The main pollutant's row (or null).
+        readonly property var dominantInfo: {
+            for (let i = 0; i < airState.pollutants.length; i++)
+                if (airState.pollutants[i].key === airState.dominant)
+                    return airState.pollutants[i]
+            return null
+        }
+
+        // The same refresh as the weather's: one for both.
+        function refresh() { root.refresh() }
+
+        // Forget the reading: it was for somewhere else.
+        function clear() {
+            airState.ready = false
+            airState.aqi = 0
+            airState.dominant = ""
+            airState.pollutants = []
+            airState.error = ""
+            airState.updatedText = ""
+        }
+    }
+
+    // The URL the running request was started for: an answer for another place is dropped.
+    property string airAsked: ""
+    property bool airRerun: false
+
+    function fetchAir() {
+        if (!root.airPlace)
+            return
+        if (airFetch.running) {
+            root.airRerun = true      // asked again meanwhile: look again when it exits
+            return
+        }
+        root.airAsked = root.airUrl
+        airFetch.running = true
+    }
+
+    // Both requests of "step 2", for the weather and the air.
+    function fetchAll() {
+        fetch.running = true
+        root.fetchAir()
+    }
+
+    // Another place typed in Settings (latitude and longitude arrive one after the other,
+    // so look once, a moment later, with both).
+    onAirOverrideChanged: {
+        airState.clear()
+        if (root.place)
+            airDebounce.restart()
+    }
+
+    Timer {
+        id: airDebounce
+        interval: 400
+        onTriggered: root.fetchAir()
+    }
 
     // Where: what is typed in Settings -> General -> Weather (see the top).
     readonly property string location: String(SettingsService.get("weather.location") || "").trim()
@@ -153,6 +252,7 @@ Scope {
     // A new place: forget what the old one showed and look again.
     onLocationChanged: {
         root.clearReading()
+        airState.clear()
         root.place = null
         root.failed = false
         root.problemText = ""
@@ -163,6 +263,7 @@ Scope {
             geocode.running = false
             ipLookup.running = false
             fetch.running = false
+            airFetch.running = false
         } else {
             root.refresh()
         }
@@ -187,7 +288,7 @@ Scope {
         if (q.kind === "auto" && root.place && Date.now() - root.placeMs > 60 * 60 * 1000)
             root.place = null
         if (root.place) {
-            fetch.running = true
+            root.fetchAll()
             return
         }
         if (q.kind === "coords") {
@@ -207,7 +308,7 @@ Scope {
         root.place = p
         root.placeMs = Date.now()
         root.areaText = p.label
-        fetch.running = true
+        root.fetchAll()
     }
 
     // For the popup: only bother Open-Meteo again if the reading is old.
@@ -361,6 +462,40 @@ Scope {
         onExited: (code, status) => {
             if (code !== 0 && !root.restartPending && !root.failed)
                 root.fail("Couldn't reach Open-Meteo")
+            root.processEnded()
+        }
+    }
+
+    // Step 2, the air quality for the same place (see `air` above). A failure here only
+    // marks the air; the weather is untouched.
+    Process {
+        id: airFetch
+        command: ["curl", "-s", "-m", "10", root.airUrl]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (root.restartPending || root.airAsked !== root.airUrl)
+                    return
+                try {
+                    const r = AM.buildReading(JSON.parse(text))
+                    airState.pollutants = r.pollutants
+                    airState.dominant = r.dominant
+                    airState.aqi = r.aqi
+                    airState.error = ""
+                    airState.ready = true
+                    const now = new Date()
+                    airState.updatedText = "Updated " + OM.pad(now.getHours()) + ":" + OM.pad(now.getMinutes())
+                } catch (e) {
+                    airState.error = "Couldn't reach Open-Meteo"
+                }
+            }
+        }
+        onExited: (code, status) => {
+            if (code !== 0 && !root.restartPending && root.airAsked === root.airUrl)
+                airState.error = "Couldn't reach Open-Meteo"
+            if (root.airRerun) {
+                root.airRerun = false
+                root.fetchAir()
+            }
             root.processEnded()
         }
     }
