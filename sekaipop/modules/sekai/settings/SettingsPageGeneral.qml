@@ -113,7 +113,7 @@ SettingsPage {
                 ? "Not a number from -180 to 180, so the weather's place is used"
                 : (page.aqiOverride.invalid
                    ? "Needs the latitude too, so the weather's place is used"
-                   : "Optional. Empty = the weather's place. Degrees, east is positive (New York is -74.01)")
+                   : "Optional. Empty = the weather's place. Degrees, east is positive")
             value: SettingsService.get("aqi.longitude")
             placeholder: "from the weather's place"
             onSubmitted: text => SettingsService.set("aqi.longitude", text.trim())
