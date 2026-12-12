@@ -67,7 +67,7 @@
 - Apps: two-line names, a letter icon for apps with no icon, the list refreshes when the Apps screen opens.
 - Shadows: tiled windows get shadows again with a stronger default; the phone casts a soft, airbrushed shadow (one small picture, no blur); Settings > Quick > Phone shadow switches it off.
 - Lockscreen: optional lyrics under the clock (gacha style; Settings > General).
-
+- Air quality: fetched together with the weather; the weather popup has an "Air quality" tab and the classic desktop weather card an air key (US AQI, pollutants, advice), for the place the weather found. Settings > General > Weather has optional latitude / longitude fields to read another place.
 ## 1.0.0 - First release
 - Themes: new Monochrome theme and a Custom color theme (make your own palette).
 - Windows cursor porter: import .cur / .ani packs (animated too); they show up in Settings > Icons & cursor.
