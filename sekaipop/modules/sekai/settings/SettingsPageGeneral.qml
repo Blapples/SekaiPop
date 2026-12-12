@@ -2,12 +2,16 @@ import QtQuick
 import Quickshell
 import qs.services
 import qs.modules.common
+import "../../common/functions/AqiMath.js" as AM
 
 // General: how the shell behaves, apart from how it looks. Time and units,
 // what the Quick Panel and notifications do, the launcher, the lockscreen,
 // and the shell itself.
 SettingsPage {
     id: page
+
+    // The optional air quality place typed below (see AqiMath.js: both fields, or none).
+    readonly property var aqiOverride: AM.override(SettingsService.get("aqi.latitude"), SettingsService.get("aqi.longitude"))
 
     SectionCard {
         title: "Time & alerts"
@@ -88,6 +92,32 @@ SettingsPage {
             placeholder: "automatic (from your IP)"
             onSubmitted: text => SettingsService.set("weather.location", text)
             onCleared: SettingsService.set("weather.location", "")
+        }
+
+        SettingText {
+            label: "Air quality latitude"
+            sublabel: page.aqiOverride.latTyped && !page.aqiOverride.latOk
+                ? "Not a number from -90 to 90, so the weather's place is used"
+                : (page.aqiOverride.invalid
+                   ? "Needs the longitude too, so the weather's place is used"
+                   : "Optional. Empty = the weather's place. Degrees, north is positive")
+            value: SettingsService.get("aqi.latitude")
+            placeholder: "from the weather's place"
+            onSubmitted: text => SettingsService.set("aqi.latitude", text.trim())
+            onCleared: SettingsService.set("aqi.latitude", "")
+        }
+
+        SettingText {
+            label: "Air quality longitude"
+            sublabel: page.aqiOverride.lonTyped && !page.aqiOverride.lonOk
+                ? "Not a number from -180 to 180, so the weather's place is used"
+                : (page.aqiOverride.invalid
+                   ? "Needs the latitude too, so the weather's place is used"
+                   : "Optional. Empty = the weather's place. Degrees, east is positive")
+            value: SettingsService.get("aqi.longitude")
+            placeholder: "from the weather's place"
+            onSubmitted: text => SettingsService.set("aqi.longitude", text.trim())
+            onCleared: SettingsService.set("aqi.longitude", "")
         }
 
         SettingChoice {

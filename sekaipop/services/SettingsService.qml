@@ -157,6 +157,11 @@ Singleton {
         // ===== Weather =====
         "weather.location": "",         // "" = a guess from your IP; else a city name ("Paris", "Springfield, Illinois") or lat,lon
         "weather.view": "days",         // the popup's second row: days | hourly
+        // Air quality (fetched with the weather by WeatherSource.qml) is read for the place the weather found. These two are an
+        // OPTIONAL override, as text so a text field can hold it: plain degrees, latitude -90..90 (north +)
+        // and longitude -180..180 (east +; New York is -74.01). Both or none; "" = the weather's place.
+        "aqi.latitude": "",
+        "aqi.longitude": "",
         // Stars stuck on days in the calendar popup: "2026-10-09:2,..." (date : attribute colour 1-5).
         "calendar.marks": "",
         // ===== Desktop =====
@@ -299,20 +304,11 @@ Singleton {
     // What has been changed from the defaults.
     property var values: ({})
 
-    // True once the saved file has been read (or there is none) and every change
-    // made before that has been put back on top of it, so `values` is final.
+    // True once the saved file has been read (or there is none).
     property bool loaded: false
-
-    // A change made before the saved file has been read (an `ipc call bar hide`
-    // from an exec-once, a keybind pressed while the shell starts) can't be saved
-    // yet: saving then writes a file holding that one change and nothing else, and
-    // every other option is back at its default on the next start. Nor can it be
-    // dropped when the file arrives. So until then it is shown at once but not
-    // saved, and kept here as the call itself, to be made again on top of what
-    // the file says (finishLoad). Made again, a toggle flips the saved value,
-    // not the default it flipped the first time.
-    property bool fileRead: false
-    property var early: []
+    // Set once something was changed this session, so the startup load below
+    // can't land late and undo it.
+    property bool touched: false
 
     function get(key) {
         const v = root.values
@@ -354,44 +350,26 @@ Singleton {
     function set(key, value) {
         if (!(key in root.defaults))
             return
+        root.touched = true
         // Nothing to do when the option already has this value. Sliders (SettingSlider.qml)
         // call this on every mouse-move event, and most of those land on the value the
         // slider already snapped to; each call used to replace `values`, which re-runs
         // every binding that reads an option (about 190 of them across the shell), and to
-        // start a save of the settings file. Only once the saved file has been read: before
-        // that the value shown is the default, and the file may say otherwise.
-        if (!root.fileRead)
-            root.early.push(() => root.set(key, value))
-        else if (root.get(key) === value)
+        // start a save of the settings file. Only once the saved file has been read, so a
+        // change made before that still gets written.
+        if (root.loaded && root.get(key) === value)
             return
-        root.change(key, value)
-    }
-
-    function toggle(key) {
-        if (!(key in root.defaults))
-            return
-        if (!root.fileRead) {
-            root.early.push(() => root.toggle(key))
-            root.change(key, !root.flag(key))
-            return
-        }
-        root.set(key, !root.flag(key))
-    }
-
-    function change(key, value) {
         const next = Object.assign({}, root.values)
         if (value === root.defaults[key])
             delete next[key]
         else
             next[key] = value
         root.values = next
-        root.persist(next)
+        saver.save(JSON.stringify(next))
     }
 
-    // Saves `next`, once the saved file has been read (see `early`).
-    function persist(next) {
-        if (root.fileRead)
-            saver.save(JSON.stringify(next))
+    function toggle(key) {
+        root.set(key, !root.flag(key))
     }
 
     // Wears a preset's switches (DesktopPresetService.qml): every key the
@@ -401,8 +379,7 @@ Singleton {
     // One write for the whole lot. Unknown keys and values of the wrong type
     // are dropped, the same way restore() does.
     function applyPreset(incoming, keeps) {
-        if (!root.fileRead)
-            root.early.push(() => root.applyPreset(incoming, keeps))
+        root.touched = true
         const next = {}
         for (const k in root.values) {
             if (keeps(k))
@@ -415,33 +392,13 @@ Singleton {
                 next[k] = incoming[k]
         }
         root.values = next
-        root.persist(next)
+        saver.save(JSON.stringify(next))
     }
 
     function reset() {
-        if (!root.fileRead)
-            root.early.push(() => root.reset())
+        root.touched = true
         root.values = ({})
-        root.persist({})
-    }
-
-    // The saved file has been read (`text` is empty when there is none): take its
-    // values, make the early changes again on top of them (they save now), and only
-    // then say `loaded`, so whatever waits for it reads the final values.
-    function finishLoad(text) {
-        if (root.fileRead)
-            return
-        // From the defaults, not from what the early changes left in `values`: made
-        // again on that, each would find its own value already there and not save.
-        root.values = ({})
-        if (text.trim() !== "")
-            root.restore(text)
-        root.fileRead = true
-        const calls = root.early
-        root.early = []
-        for (const call of calls)
-            call()
-        root.loaded = true
+        saver.save("{}")
     }
 
     // ===== persistence =====
@@ -465,13 +422,14 @@ Singleton {
     Process {
         running: true
         command: ["sh", root.script, "load"]
-        // Finished here and only here: streamFinished comes when the script closes its
-        // output or exits, so it comes for an empty or missing file too, while `exited`
-        // may come before the text has been handed over (saying `loaded` then would
-        // let a change save over the file before it was read).
         stdout: StdioCollector {
-            onStreamFinished: root.finishLoad(text)
+            onStreamFinished: {
+                if (!root.touched && text.trim() !== "")
+                    root.restore(text)
+                root.loaded = true
+            }
         }
+        onExited: root.loaded = true
     }
 
     Process {
