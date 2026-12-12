@@ -50,6 +50,13 @@ import qs.modules.sekai.editMode
 //            in one lane (time, glyph, temperature; the first is "now" on a mint tab).
 //            No gauges, no Hourly / Days switch, no top-line readout.
 //
+// Air quality: on the classic style a key on the plate (left of the view key) swaps the
+// plate, gauges and forecast for the air quality (US AQI, status, main pollutant, advice).
+// It is part of the same reading as the weather: WeatherSource.qml fetches both, and the
+// bar's weather popup shows the same. Press the key again to come back. Not remembered
+// between restarts.
+//
+
 // Feels like, pressure and visibility are not here (there is no room); they
 // are in the popup. Settings -> General -> Weather picks the place and
 // Fahrenheit. Nothing runs on its own: the pop-ins play when a reading lands or
@@ -343,6 +350,19 @@ PanelWindow {
     readonly property real windNum: WM.firstNumber(win.windP.speed)
     readonly property string windUnit: String(win.windP.speed).replace(/^[\d.\s-]+/, "")
     readonly property real uv: WM.firstNumber(win.hasData ? wx.uvText : "")
+
+    // ===== air quality =====
+    // The classic card's second view: the plate, gauges and forecast give way to the air
+    // quality (index, status, main pollutant, advice). The key on the plate flips it. Only
+    // the classic style has it (the minimal one stays weather only), and the readings are
+    // fetched with the weather by the same WeatherSource (`wx.air`), so nothing extra is started.
+    property bool airView: false
+    readonly property bool airOn: win.airView && !win.minimal
+    onAirOnChanged: waveAnim.restart()
+
+    readonly property color airColor: wx.air.ready ? wx.air.level.color : mt.accentMint
+    readonly property string airStatus: wx.air.ready ? wx.air.level.status
+    : (wx.air.loading ? "Loading\u2026" : (wx.air.failed ? wx.air.problemText : "No air data"))
 
     // ===== the pop-ins =====
     property real wave: 1
@@ -802,7 +822,7 @@ PanelWindow {
                                         x: 14
                                         y: 9
                                         width: 188
-                                        text: win.readout !== "" ? win.readout : condLabel.toUpperCase()
+                                        text: win.airOn ? win.airStatus.toUpperCase() : (win.readout !== "" ? win.readout : condLabel.toUpperCase())
                                         color: Qt.rgba(mt.colBorder.r, mt.colBorder.g, mt.colBorder.b, 0.82)
                                         font.pixelSize: 10
                                         font.letterSpacing: win.readout !== "" ? 0.3 : 1.3
@@ -816,7 +836,7 @@ PanelWindow {
                                         id: tempNum
                                         x: 6
                                         y: 13
-                                        text: win.hasData ? win.temp.num : "--"
+                                        text: win.airOn ? (wx.air.ready ? String(wx.air.aqi) : "--") : (win.hasData ? win.temp.num : "--")
                                         pixelSize: 42
                                         fillColor: plate.numberFill
                                         ringColor: plate.numberRing
@@ -826,7 +846,7 @@ PanelWindow {
                                         id: tempUnit
                                         x: tempNum.x + tempNum.width - 6
                                         y: 19
-                                        text: win.hasData ? win.temp.unit : ""
+                                        text: win.airOn ? "AQI" : (win.hasData ? win.temp.unit : "")
                                         pixelSize: 17
                                         fillColor: plate.numberFill
                                         ringColor: plate.numberRing
@@ -834,7 +854,7 @@ PanelWindow {
 
                                     // Today's high and low, stacked beside the number.
                                     Column {
-                                        visible: win.today !== null
+                                        visible: win.today !== null && !win.airOn
                                         x: tempUnit.x + tempUnit.width + 2
                                         y: 42
                                         spacing: 0
@@ -895,9 +915,10 @@ PanelWindow {
 
                                         WeatherGlyph {
                                             anchors.centerIn: parent
-                                            name: wx.iconName
+                                            name: win.airOn ? "air" : wx.iconName
                                             size: 42
-                                            color: mt.dark ? (win.night ? mt.accentCyan : mt.accentMint) : mt.colBorder
+                                            color: win.airOn ? (mt.dark ? win.airColor : Qt.darker(win.airColor, 1.6))
+                                                : (mt.dark ? (win.night ? mt.accentCyan : mt.accentMint) : mt.colBorder)
                                             scale: 0.5 + 0.5 * Math.min(win.wave * 1.2, 1.15)
                                         }
                                     }
@@ -953,7 +974,7 @@ PanelWindow {
                                     readonly property string label: win.hasData && wx.areaText !== "" ? wx.areaText : "Weather"
                                     x: 2
                                     y: 74
-                                    width: Math.min(placeProbe.implicitWidth + 44 + height * skew, 204)
+                                    width: Math.min(placeProbe.implicitWidth + 44 + height * skew, 160)
                                     height: 26
                                     skew: 0.2
                                     radius: 9
@@ -992,7 +1013,7 @@ PanelWindow {
 
                                 // The view key: Hourly <-> Days (the popup's own setting).
                                 Item {
-                                    visible: win.canSwitch
+                                    visible: win.canSwitch && !win.airOn
                                     x: head.width - 34 - 6 - 34
                                     y: 71
                                     width: 34
@@ -1022,6 +1043,40 @@ PanelWindow {
                                         acceptedButtons: Qt.LeftButton
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: SettingsService.set("weather.view", win.hourlyView ? "days" : "hourly")
+                                    }
+                                }
+
+                                // The air key: Weather <-> Air quality. Shows the view it will switch TO.
+                                Item {
+                                    x: head.width - 3 * 34 - 2 * 6
+                                    y: 71
+                                    width: 34
+                                    height: 31
+
+                                    Pill {
+                                        anchors.fill: parent
+                                        shadowDy: 3
+                                        cornerRadius: 11
+                                        ringWidth: mt.borderWidth + mt.whiteLine
+                                        fillColor: mt.chipFill
+                                        pressed: airKeyArea.pressed
+
+                                        MaterialIcon {
+                                            anchors.centerIn: parent
+                                            name: win.airOn ? "thermostat" : "air"
+                                            fill: 0
+                                            size: 18
+                                            weight: 600
+                                            color: mt.chipInk
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: airKeyArea
+                                        anchors.fill: parent
+                                        acceptedButtons: Qt.LeftButton
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: win.airView = !win.airView
                                     }
                                 }
 
@@ -1073,11 +1128,269 @@ PanelWindow {
                                 }
                             }
 
+                            // ===== the air quality body =====
+                            Item {
+                                id: airBody
+                                y: 106
+                                visible: win.airOn
+                                width: card.contentW
+                                height: card.contentH - 106
+
+                                Text {
+                                    visible: !wx.air.ready
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: 44
+                                    text: wx.air.loading ? "Fetching air quality\u2026" : (wx.air.failed ? wx.air.problemText + " \u00b7 press refresh" : "")
+                                    color: mt.pInkSub
+                                    font.family: mt.fontFamily
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                }
+
+                                Row {
+                                    visible: wx.air.ready
+                                    spacing: 8
+
+                                    // -- the index --
+                                    Item {
+                                        id: idxTile
+                                        width: 94
+                                        height: 54
+                                        readonly property real t: WM.clamp01((win.wave * win.waveMs - 0) / 300)
+
+                                        Item {
+                                            anchors.fill: parent
+                                            scale: (0.55 + 0.45 * WM.outBack(idxTile.t, 2.2)) * (idxArea.containsMouse ? 1.05 : 1)
+                                            opacity: Math.min(1, idxTile.t * 2.5)
+                                            rotation: idxArea.containsMouse ? 0 : -1.6
+                                            transformOrigin: Item.Center
+                                            Behavior on rotation { NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 2 } }
+
+                                            Pill {
+                                                anchors.fill: parent
+                                                shadowDy: 4
+                                                cornerRadius: 13
+                                                ringWidth: 3
+                                                fillColor: mt.pSurfaceHover
+
+                                                TileLabel { x: 9; y: 8; width: parent.width - 14; text: "US AQI" }
+                                                Text {
+                                                    x: 9
+                                                    y: 17
+                                                    text: wx.air.ready ? String(wx.air.aqi) : ""
+                                                    color: mt.pInk
+                                                    font.family: mt.fontFamily
+                                                    font.pixelSize: 24
+                                                    font.weight: Font.ExtraBold
+                                                    font.styleName: mt.fontStyleBold
+                                                }
+                                                // The level's colour, as a bar under the figure.
+                                                Rectangle {
+                                                    x: 9
+                                                    y: parent.height - 1
+                                                    width: Math.max(10, (parent.width - 18) * Math.min(1, wx.air.aqi / 300) * WM.outBack(idxTile.t, 1.4))
+                                                    height: 4
+                                                    radius: 2
+                                                    color: win.airColor
+                                                }
+                                            }
+                                        }
+                                        MouseArea { id: idxArea; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+                                    }
+
+                                    // -- the status, with five diamonds for the severity --
+                                    Item {
+                                        id: stTile
+                                        width: 100
+                                        height: 54
+                                        readonly property real t: WM.clamp01((win.wave * win.waveMs - 55) / 300)
+
+                                        Item {
+                                            anchors.fill: parent
+                                            scale: (0.55 + 0.45 * WM.outBack(stTile.t, 2.2)) * (stArea.containsMouse ? 1.05 : 1)
+                                            opacity: Math.min(1, stTile.t * 2.5)
+                                            rotation: stArea.containsMouse ? 0 : 1.2
+                                            transformOrigin: Item.Center
+                                            Behavior on rotation { NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 2 } }
+
+                                            Pill {
+                                                anchors.fill: parent
+                                                shadowDy: 4
+                                                cornerRadius: 13
+                                                ringWidth: 3
+                                                fillColor: mt.pSurfaceHover
+
+                                                TileLabel { x: 9; y: 8; width: parent.width - 14; text: "STATUS" }
+                                                Text {
+                                                    x: 9
+                                                    y: 19
+                                                    width: parent.width - 14
+                                                    elide: Text.ElideRight
+                                                    text: wx.air.ready ? wx.air.level.status : ""
+                                                    color: mt.pInk
+                                                    font.family: mt.fontFamily
+                                                    font.pixelSize: 12
+                                                    font.weight: Font.ExtraBold
+                                                    font.styleName: mt.fontStyleBold
+                                                }
+                                                Row {
+                                                    x: 10
+                                                    y: 38
+                                                    spacing: 5
+                                                    Repeater {
+                                                        model: 5
+                                                        delegate: DiamondDot {
+                                                            required property int index
+                                                            size: 7
+                                                            offColor: Qt.rgba(mt.pInk.r, mt.pInk.g, mt.pInk.b, 0.2)
+                                                            lit: wx.air.ready && index <= wx.air.levelIndex
+                                                            litColor: win.airColor
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        MouseArea { id: stArea; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+                                    }
+
+                                    // -- the main pollutant --
+                                    Item {
+                                        id: polTile
+                                        width: 76
+                                        height: 54
+                                        readonly property real t: WM.clamp01((win.wave * win.waveMs - 110) / 300)
+                                        readonly property var info: wx.air.ready ? wx.air.dominantInfo : null
+
+                                        Item {
+                                            anchors.fill: parent
+                                            scale: (0.55 + 0.45 * WM.outBack(polTile.t, 2.2)) * (polArea.containsMouse ? 1.05 : 1)
+                                            opacity: Math.min(1, polTile.t * 2.5)
+                                            rotation: polArea.containsMouse ? 0 : -1.2
+                                            transformOrigin: Item.Center
+                                            Behavior on rotation { NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 2 } }
+
+                                            Pill {
+                                                anchors.fill: parent
+                                                shadowDy: 4
+                                                cornerRadius: 13
+                                                ringWidth: 3
+                                                fillColor: mt.pSurfaceHover
+
+                                                TileLabel { x: 9; y: 8; width: parent.width - 12; text: "MAIN" }
+                                                Text {
+                                                    x: 9
+                                                    y: 17
+                                                    width: parent.width - 12
+                                                    elide: Text.ElideRight
+                                                    text: polTile.info ? polTile.info.label : ""
+                                                    color: mt.pInk
+                                                    font.family: mt.fontFamily
+                                                    font.pixelSize: 17
+                                                    font.weight: Font.ExtraBold
+                                                    font.styleName: mt.fontStyleBold
+                                                }
+                                                Text {
+                                                    x: 9
+                                                    y: 37
+                                                    width: parent.width - 12
+                                                    elide: Text.ElideRight
+                                                    text: polTile.info ? polTile.info.value.toFixed(1) + " " + polTile.info.unit : ""
+                                                    color: mt.pInkSub
+                                                    font.family: mt.fontFamily
+                                                    font.pixelSize: 8
+                                                    font.weight: Font.Bold
+                                                }
+                                            }
+                                        }
+                                        MouseArea { id: polArea; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+                                    }
+                                }
+
+                                // The scale: six segments (Good .. Hazardous), the current one lit,
+                                // with a marker at the value.
+                                Item {
+                                    id: airBar
+                                    visible: wx.air.ready
+                                    y: 66
+                                    width: card.contentW
+                                    height: 8
+                                    opacity: Math.min(1, WM.clamp01((win.wave * win.waveMs - 130) / 250) * 2)
+
+                                    Repeater {
+                                        model: wx.air.ready ? wx.air.levels : []
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            required property int index
+                                            readonly property real from: index === 0 ? 0 : wx.air.levels[index - 1].max
+                                            readonly property real to: Math.min(500, modelData.max)
+                                            x: from / 500 * airBar.width + (index === 0 ? 0 : 1)
+                                            width: Math.max(0, (to - from) / 500 * airBar.width - (index === 0 ? 1 : 2))
+                                            height: airBar.height
+                                            radius: 4
+                                            color: modelData.color
+                                            opacity: index === wx.air.levelIndex ? 1 : 0.35
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: 5
+                                        height: 14
+                                        y: -3
+                                        radius: 2.5
+                                        color: mt.pInk
+                                        border.width: 2
+                                        border.color: mt.pLine
+                                        antialiasing: true
+                                        x: wx.air.ready ? Math.min(1, wx.air.aqi / 500 * WM.outBack(WM.clamp01(win.wave * win.waveMs / 500), 1.4))
+                                        * (airBar.width - width) : 0
+                                    }
+                                }
+
+                                // What to do at this level.
+                                Rectangle {
+                                    id: adviceBox
+                                    visible: wx.air.ready
+                                    y: 84
+                                    width: card.contentW
+                                    height: airBody.height - 84
+                                    radius: 13
+                                    color: mt.pSurfaceHover
+                                    border.width: 2
+                                    border.color: mt.pLine
+                                    antialiasing: true
+                                    opacity: Math.min(1, WM.clamp01((win.wave * win.waveMs - 170) / 250) * 2)
+
+                                    Rectangle {
+                                        x: 10
+                                        y: 9
+                                        width: 4
+                                        height: parent.height - 18
+                                        radius: 2
+                                        color: win.airColor
+                                    }
+                                    Text {
+                                        x: 22
+                                        y: 0
+                                        width: parent.width - 32
+                                        height: parent.height
+                                        verticalAlignment: Text.AlignVCenter
+                                        wrapMode: Text.WordWrap
+                                        maximumLineCount: 3
+                                        elide: Text.ElideRight
+                                        text: wx.air.ready ? wx.air.level.tip : ""
+                                        color: mt.pInk
+                                        font.family: mt.fontFamily
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+                            }
+
                             // ===== the gauges =====
                             Row {
                                 id: gauges
                                 y: 106
-                                visible: win.hasData
+                                visible: win.hasData && !win.airOn
                                 spacing: 8
 
                                 // -- humidity: a tank --
@@ -1274,7 +1587,7 @@ PanelWindow {
                             Item {
                                 id: hourly
                                 y: 166
-                                visible: win.hourlyView
+                                visible: win.hourlyView && !win.airOn
                                 width: card.contentW
                                 height: 72
 
@@ -1435,7 +1748,7 @@ PanelWindow {
                             Column {
                                 id: days
                                 y: 166
-                                visible: win.hasData && !win.hourlyView && wx.forecast.length > 0
+                                visible: win.hasData && !win.hourlyView && wx.forecast.length > 0 && !win.airOn
                                 width: card.contentW
                                 spacing: 3
 
