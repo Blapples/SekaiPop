@@ -67,7 +67,7 @@
 - Apps: two-line names, a letter icon for apps with no icon, the list refreshes when the Apps screen opens.
 - Shadows: tiled windows get shadows again with a stronger default; the phone casts a soft, airbrushed shadow (one small picture, no blur); Settings > Quick > Phone shadow switches it off.
 - Lockscreen: optional lyrics under the clock (gacha style; Settings > General).
-
+- Calendar card: a third, disc size (just today's date), reached with a new corner key that steps full → 2 × 2 → disc.
 ## 1.0.0 - First release
 - Themes: new Monochrome theme and a Custom color theme (make your own palette).
 - Windows cursor porter: import .cur / .ani packs (animated too); they show up in Settings > Icons & cursor.
