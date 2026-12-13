@@ -351,6 +351,20 @@ PanelWindow {
         win.monthShift = win.monthShift + by
     }
 
+    // The third size: just today's date as a small disc. Saved with the size
+    // (CalendarCardService.tiny), so a reload keeps it.
+    readonly property bool tiny: CalendarCardService.tiny
+
+    // The corner key's cycle: full -> 2 x 2 -> disc -> full.
+    function cycleSize() {
+        if (win.tiny)
+            CalendarCardService.toggleSize()      // disc -> full (the service clears tiny)
+        else if (CalendarCardService.small)
+            CalendarCardService.setTiny(true)     // 2 x 2 -> disc
+        else
+            CalendarCardService.toggleSize()      // full -> 2 x 2
+    }
+
     function goToday() {
         win.monthShift = 0
         if (!win.forming)
@@ -617,12 +631,14 @@ PanelWindow {
                 // The 2 x 2 size (CalendarCardService.size) is the footprint the clock, user card
                 // and weather card share: 286 x 238 of content, 320 x 276 with the housing.
                 readonly property bool small: CalendarCardService.small
-                readonly property int contentW: card.small ? 286 : 312
-                readonly property int contentH: card.small ? 238 : col.implicitHeight
-                readonly property int inset: mt.borderWidth + mt.outerRingWidth + 10
+                readonly property bool tiny: win.tiny
+                readonly property int contentW: card.tiny ? 84 : (card.small ? 286 : 312)
+                readonly property int contentH: card.tiny ? 84 : (card.small ? 238 : col.implicitHeight)
+                // The disc has no housing around it, so no inset.
+                readonly property int inset: card.tiny ? 0 : mt.borderWidth + mt.outerRingWidth + 10
 
                 width: card.contentW + card.inset * 2
-                height: card.contentH + card.inset * 2 + mt.shadowOffset
+                height: card.contentH + card.inset * 2 + (card.tiny ? 4 : mt.shadowOffset)
 
                 scale: Math.max(0, win.reveal) * (win.placed ? 1 : 0)
                 opacity: win.reveal > 0.001 ? 1 : 0
@@ -643,6 +659,7 @@ PanelWindow {
                 // The housing: the same navy outline / pale ring / surface fill / hard
                 // shadow as the bar, the dock, the To-Do card and the clock.
                 Pill {
+                    visible: !card.tiny
                     anchors.fill: parent
                     cornerRadius: mt.radiusOuter
                     ringWidth: mt.borderWidth + mt.outerRingWidth
@@ -703,11 +720,102 @@ PanelWindow {
                     onToggled: CalendarCardService.toggleSize()
                 }
 
+                // The size key, on the desktop: a small round button in the card's top-left
+                // corner. Each click goes one step down: full -> 2 x 2 -> a disc with just
+                // today's date -> full again. Hover it to see it at full strength; it rests
+                // faded so it stays quiet.
+                Rectangle {
+                    id: sizeBtn
+                    z: 3
+                    x: 4
+                    y: 4
+                    width: 22
+                    height: 22
+                    radius: 8
+                    border.width: 2
+                    border.color: mt.pLine
+                    color: mt.chipFill
+                    antialiasing: true
+                    opacity: sizeArea.containsMouse || sizeArea.pressed ? 1 : 0.6
+                    scale: sizeArea.pressed ? 0.9 : 1
+
+                    Behavior on opacity {
+                        NumberAnimation { duration: 120 }
+                    }
+
+                    Behavior on scale {
+                        NumberAnimation { duration: 90 }
+                    }
+
+                    MaterialIcon {
+                        anchors.centerIn: parent
+                        name: card.tiny ? "open_in_full" : (card.small ? "circle" : "close_fullscreen")
+                        size: 14
+                        weight: 700
+                        color: mt.chipInk
+                    }
+
+                    MouseArea {
+                        id: sizeArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: win.cycleSize()
+                    }
+                }
+
+                // ===== the disc: just today's date =====
+                // The weekday over the day number on the same dark disc as the plate's
+                // "today" key. Click the corner key for the next size.
+                Item {
+                    id: tinyFace
+                    z: 2
+                    visible: card.tiny
+                    anchors.fill: parent
+
+                    Pill {
+                        id: tinyDisc
+                        x: 0
+                        y: 0
+                        width: parent.width
+                        height: parent.height - 4
+                        cornerRadius: width / 2
+                        ringWidth: mt.borderWidth + mt.whiteLine
+                        shadowDy: 4
+                        fillColor: mt.chipFill
+
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: -4
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: CM.weekdayShort(win.today.getDay())
+                                color: mt.dark ? mt.accentMint : mt.chipInk
+                                font.family: mt.fontFamily
+                                font.pixelSize: 13
+                                font.weight: Font.ExtraBold
+                                font.styleName: mt.fontStyleBold
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: String(win.today.getDate())
+                                color: mt.chipInk
+                                font.family: mt.fontFamily
+                                font.pixelSize: 36
+                                font.weight: Font.ExtraBold
+                                font.styleName: mt.fontStyleBold
+                            }
+                        }
+                    }
+                }
+
                 // ===== the content =====
                 Item {
                     id: content
                     z: 2
-                    visible: !card.small
+                    visible: !card.small && !card.tiny
                     x: card.inset
                     y: card.inset
                     width: card.contentW
@@ -1483,7 +1591,7 @@ PanelWindow {
                     z: 2
                     x: card.inset
                     y: card.inset
-                    active: card.small
+                    active: card.small && !card.tiny
                     sourceComponent: miniFace
                 }
 
