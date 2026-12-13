@@ -67,6 +67,7 @@
 - Apps: two-line names, a letter icon for apps with no icon, the list refreshes when the Apps screen opens.
 - Shadows: tiled windows get shadows again with a stronger default; the phone casts a soft, airbrushed shadow (one small picture, no blur); Settings > Quick > Phone shadow switches it off.
 - Lockscreen: optional lyrics under the clock (gacha style; Settings > General).
+- Google Calendar: optional (off by default). Settings > General > Google Calendar shows your Google events on the calendar popup and the desktop card, through gcalcli. See docs/GOOGLE-CALENDAR.md.
 
 ## 1.0.0 - First release
 - Themes: new Monochrome theme and a Custom color theme (make your own palette).
