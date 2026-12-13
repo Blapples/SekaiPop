@@ -175,3 +175,196 @@ function outBack(t, s) {
     var u = t - 1;
     return 1 + (c + 1) * u * u * u + c * u * u;
 }
+
+// ===== Google Calendar (gcalcli) =====
+// The plain parts of services/GoogleCalendarService.qml: the command, the reading of what
+// gcalcli printed, and the shapes the popup and the desktop card want. No QML in here.
+
+var GCAL_FAILED = "__GCAL_FAILED__";
+var GCAL_MISSING = "__GCAL_MISSING__";
+
+// The calendar names typed in Settings ("Work, Family") as a list: split on commas or
+// new lines, trimmed, empty and repeated ones dropped. Empty list = every calendar.
+function splitCalendars(text) {
+    var out = [];
+    var seen = {};
+    var parts = String(text === undefined || text === null ? "" : text).split(/[,\n]/);
+    for (var i = 0; i < parts.length; i++) {
+        var name = parts[i].trim();
+        if (name !== "" && !seen[name]) {
+            seen[name] = true;
+            out.push(name);
+        }
+    }
+    return out;
+}
+
+// What is asked of Google: from the 1st of last month to the 1st of 14 months ahead.
+function googleRange(today) {
+    var a = monthStart(today, -1);
+    var b = monthStart(today, 14);
+    return {
+        from: dayKey(a.getFullYear(), a.getMonth(), a.getDate()),
+        to: dayKey(b.getFullYear(), b.getMonth(), b.getDate())
+    };
+}
+
+// The whole command line (for Process.command). `script` is scripts/state/google-agenda-state.sh,
+// which looks for gcalcli, runs it, and keeps a copy of the answer; `gcalcli` is the program
+// (a name on the PATH, or a full path); `calendars` is splitCalendars()'s list.
+function gcalcliCommand(script, gcalcli, calendars, from, to) {
+    var cmd = ["sh", script, "fetch", gcalcli];
+    for (var i = 0; i < (calendars || []).length; i++)
+        cmd.push("--calendar", calendars[i]);
+    return cmd.concat(["--nocolor", "agenda", "--tsv", from, to]);
+}
+
+// The time the kept copy was made ("12:30"), from its "# synced 12:30" first line, or "".
+function syncStamp(text) {
+    var m = /^# synced (\d{2}:\d{2})\s*$/m.exec(String(text || ""));
+    return m ? m[1] : "";
+}
+
+// What the script printed -> { ok, error, agenda, syncedAt }. It prints the copy it kept
+// ("# synced HH:MM" and gcalcli's tsv), or the marks above after gcalcli's own message.
+function agendaResult(text) {
+    var t = String(text || "");
+    if (t.indexOf(GCAL_MISSING) >= 0)
+        return { ok: false, error: "gcalcli not found", agenda: {}, syncedAt: "" };
+    if (t.indexOf(GCAL_FAILED) >= 0) {
+        var lines = t.split("\n").map(function (s) { return s.trim(); })
+            .filter(function (s) { return s.length > 0 && s !== GCAL_FAILED; });
+        var first = lines.length > 0 ? lines[0] : "gcalcli failed";
+        if (first.length > 140)
+            first = first.slice(0, 137) + "...";
+        return { ok: false, error: first, agenda: {}, syncedAt: "" };
+    }
+    var stamp = syncStamp(t);
+    if (stamp === "")
+        return { ok: false, error: "No answer from gcalcli", agenda: {}, syncedAt: "" };
+    return { ok: true, error: "", agenda: parseAgenda(t), syncedAt: stamp };
+}
+
+// ===== events (from `gcalcli agenda --tsv`) =====
+// Each line is: start_date, start_time, end_date, end_time, title. An all-day event has an
+// empty start_time and an end_date that is the day AFTER its last day (Google's convention).
+
+function parseKey(s) {
+    var p = s.split("-");
+    return new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+}
+
+function byTime(a, b) {
+    if (a.allDay !== b.allDay)
+        return a.allDay ? -1 : 1;
+    return a.time < b.time ? -1 : (a.time > b.time ? 1 : 0);
+}
+
+// Turns the tsv text into { "2026-11-12": [ {title, time, end, allDay}, ... ] }, one entry per
+// day an event touches (at most 61 days for one event), all-day ones first, then by time.
+// Lines that are not events (gcalcli's header, "# synced ...", warnings) are skipped.
+function parseAgenda(text) {
+    var out = {};
+    var lines = String(text || "").split("\n");
+    var dateRe = /^\d{4}-\d{2}-\d{2}$/;
+    for (var i = 0; i < lines.length; i++) {
+        var c = lines[i].replace(/\r$/, "").split("\t");
+        if (c.length < 5 || !dateRe.test(c[0]) || !dateRe.test(c[2]))
+            continue;
+        var start = parseKey(c[0]);
+        var endD = parseKey(c[2]);
+        var allDay = c[1] === "";
+        var span = Math.round((Date.UTC(endD.getFullYear(), endD.getMonth(), endD.getDate())
+                               - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 86400000);
+        // The end day is exclusive for all-day events, and for a timed one that ends
+        // exactly at midnight.
+        if (span > 0 && (allDay || c[3] === "00:00"))
+            span -= 1;
+        span = Math.max(0, Math.min(span, 60));
+        for (var k = 0; k <= span; k++) {
+            var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + k);
+            var key = dayKey(d.getFullYear(), d.getMonth(), d.getDate());
+            if (!out[key])
+                out[key] = [];
+            out[key].push({ title: c[4] || "(no title)", time: c[1], end: c[3], allDay: allDay });
+        }
+    }
+    Object.keys(out).forEach(function (k) {
+        out[k].sort(byTime);
+    });
+    return out;
+}
+
+// parseAgenda()'s map as a flat list in the desktop card's own entry shape ({id, title, date,
+// time, note, color, kind, done}), so EventMath.js (monthSummary, upcoming, dayMarks ...) treats
+// them like any other. `google: true` marks them read-only. An empty time = all day.
+function googleEntries(agenda, color) {
+    var out = [];
+    var keys = Object.keys(agenda || {});
+    for (var i = 0; i < keys.length; i++) {
+        var list = agenda[keys[i]];
+        for (var j = 0; j < list.length; j++) {
+            var e = list[j];
+            out.push({
+                id: "g:" + keys[i] + ":" + j,
+                title: e.title,
+                date: keys[i],
+                time: e.allDay ? "" : e.time,
+                note: (!e.allDay && e.end) ? "until " + e.end : "",
+                color: color,
+                kind: "event",
+                done: false,
+                google: true
+            });
+        }
+    }
+    return out;
+}
+
+// The popup's map plus the desktop card's own entries (CalendarCardService.events: {title,
+// date, time, done ...}). Returns a new map in the same shape, done entries left out, all-day
+// first and then by time. Google's own entries in `entries` (google: true) are not added twice.
+function mergeLocal(agenda, entries) {
+    var out = {};
+    var keys = Object.keys(agenda || {});
+    for (var i = 0; i < keys.length; i++)
+        out[keys[i]] = agenda[keys[i]].slice();
+    var dateRe = /^\d{4}-\d{2}-\d{2}$/;
+    var touched = {};
+    for (var j = 0; j < (entries || []).length; j++) {
+        var e = entries[j];
+        if (!e || e.google || e.done || !dateRe.test(e.date))
+            continue;
+        if (!out[e.date])
+            out[e.date] = [];
+        out[e.date].push({ title: e.title || "(no title)", time: e.time || "", end: "", allDay: !e.time });
+        touched[e.date] = true;
+    }
+    Object.keys(touched).forEach(function (k) {
+        out[k].sort(byTime);
+    });
+    return out;
+}
+
+// The desktop card's day map ({ "2026-11-12": [entry, ...] }, CalendarCardService.byDay) with
+// googleEntries()'s list added. Only days that got one are re-sorted (no time = all day, first).
+function mergeDays(local, google) {
+    var out = {};
+    var keys = Object.keys(local || {});
+    for (var i = 0; i < keys.length; i++)
+        out[keys[i]] = local[keys[i]].slice();
+    var touched = {};
+    for (var j = 0; j < (google || []).length; j++) {
+        var g = google[j];
+        if (!out[g.date])
+            out[g.date] = [];
+        out[g.date].push(g);
+        touched[g.date] = true;
+    }
+    Object.keys(touched).forEach(function (k) {
+        out[k].sort(function (a, b) {
+            return a.time < b.time ? -1 : (a.time > b.time ? 1 : 0);
+        });
+    });
+    return out;
+}
