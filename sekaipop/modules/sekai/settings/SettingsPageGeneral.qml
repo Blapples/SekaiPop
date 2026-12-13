@@ -144,6 +144,38 @@ SettingsPage {
     }
 
     SectionCard {
+        title: "Google Calendar"
+
+        SettingToggle {
+            icon: "event"
+            label: "Show Google Calendar"
+            detail: SettingsService.flag("google.enabled") ? "On the calendar popup and the desktop card" : "OFF (needs gcalcli, see docs/GOOGLE-CALENDAR.md)"
+            checked: SettingsService.flag("google.enabled")
+            onToggled: SettingsService.toggle("google.enabled")
+        }
+
+        SettingText {
+            visible: SettingsService.flag("google.enabled")
+            label: "Calendars"
+            sublabel: "Names separated by commas, like Work, Family. Empty: all of them"
+            value: SettingsService.get("google.calendars")
+            placeholder: "all calendars"
+            onSubmitted: text => SettingsService.set("google.calendars", text.trim())
+            onCleared: SettingsService.set("google.calendars", "")
+        }
+
+        SettingText {
+            visible: SettingsService.flag("google.enabled")
+            label: "gcalcli path"
+            sublabel: "Only if gcalcli is not found. Empty: gcalcli from the PATH"
+            value: SettingsService.get("google.gcalcliPath")
+            placeholder: "gcalcli"
+            onSubmitted: text => SettingsService.set("google.gcalcliPath", text.trim())
+            onCleared: SettingsService.set("google.gcalcliPath", "")
+        }
+    }
+
+    SectionCard {
         title: "Screen region"
 
         SettingToggle {
