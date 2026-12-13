@@ -51,6 +51,10 @@ Singleton {
     // shows on the card while it is selected in Edit Desktop, or `ipc call calendarcard size 2x2|full`.
     property string size: "full"
     readonly property bool small: root.size === "2x2"
+    // The disc (just today's date) is a third face of the 2 x 2 footprint. Only ever true
+    // while `small` is true; remembered across restarts like `size`. The corner key on the
+    // card steps full -> 2 x 2 -> disc -> full (CalendarCardWidget.cycleSize).
+    property bool tiny: false
     property real posX: -1           // -1 = never placed; widget picks a default
     property real posY: -1
     // The shell scale (ShellScale) posX / posY were saved at, in design pixels
@@ -144,6 +148,16 @@ Singleton {
         if (v === root.size)
             return
         root.size = v
+        root.tiny = false          // any full <-> 2 x 2 change leaves the disc
+        root.persist()
+    }
+
+    // The disc on or off. It needs the 2 x 2 size: asking for it at full size is "off".
+    function setTiny(value) {
+        const v = !!value && root.small
+        if (v === root.tiny)
+            return
+        root.tiny = v
         root.persist()
     }
 
@@ -162,6 +176,7 @@ Singleton {
             screen: root.screenName,
             shown: root.shown,
             size: root.size,
+            tiny: root.tiny,
             events: root.events
         })
     }
@@ -179,6 +194,7 @@ Singleton {
                 root.screenName = s.screen
             root.shown = s.shown !== false
             root.size = s.size === "2x2" ? "2x2" : "full"
+            root.tiny = s.tiny === true && root.size === "2x2"
             root.setEvents(EM.parseAll(s.events))
         } catch (e) {
             // No file yet (first run) or an unreadable one: start with none.
