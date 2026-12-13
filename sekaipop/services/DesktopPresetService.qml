@@ -151,6 +151,9 @@ Singleton {
         "weather.fahrenheit",
         "weather.location",
         "calendar.marks",
+        "google.enabled",      // the Google account is the person's, not the look's
+        "google.calendars",
+        "google.gcalcliPath",
         "dock.filesCommand",
         "dock.filesMode",
         "dock.files.folder",
