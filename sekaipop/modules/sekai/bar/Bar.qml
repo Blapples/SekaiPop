@@ -142,11 +142,14 @@ PanelWindow {
     readonly property real transparentExtraGap: 5
     // Capsule takes only the gaps_out off (no extra): its strip already holds an 8 px
     // gap under the bar, so the windows end up that far below the bar's shadow.
+    readonly property real outerGap: Qt.platform.os === "osx"
+        ? Number(SettingsService.get("aqua.padding"))
+        : HyprlandSettings.num("general.gaps_out")
     readonly property real transparentTrim: win.barStyle === 2
-    ? Math.min(Math.max(0, HyprlandSettings.num("general.gaps_out")) + Math.round(win.transparentExtraGap * win.uiScale),
+    ? Math.min(Math.max(0, win.outerGap) + Math.round(win.transparentExtraGap * win.uiScale),
                Math.round(win.stripSize * 0.6))
     : (win.barStyle === 3
-    ? Math.min(Math.max(0, HyprlandSettings.num("general.gaps_out")), Math.round(win.stripSize * 0.6))
+    ? Math.min(Math.max(0, win.outerGap), Math.round(win.stripSize * 0.6))
     : 0)
     // An auto-hiding bar reserves nothing: the windows use the whole screen and the bar
     // slides in over them.

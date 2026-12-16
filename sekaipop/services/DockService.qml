@@ -31,7 +31,15 @@ Singleton {
     // window address -> the workspace id it was minimized from
     property var origins: ({})
 
+    function macWinId(t) {
+        const addr = t && t.address !== undefined ? String(t.address) : ""
+        const id = parseInt(addr.replace(/^0x/i, ""), 16)
+        return isNaN(id) ? "" : String(id)
+    }
+
     function isMinimized(t) {
+        if (root.isMac)
+            return Boolean(t && ((t.wayland && t.wayland.minimized) || (t.lastIpcObject && t.lastIpcObject["is-minimized"])))
         const n = t && t.workspace ? (t.workspace.name ?? "") : ""
         return n === "special:" + root.specialName
     }
@@ -78,6 +86,12 @@ Singleton {
     function minimize(t) {
         if (!t || root.isMinimized(t))
             return
+        if (root.isMac) {
+            const wid = root.macWinId(t)
+            if (wid !== "")
+                Quickshell.execDetached(["yabai", "-m", "window", wid, "--minimize"])
+            return
+        }
         const ws = t.workspace ? t.workspace.id : null
         const next = Object.assign({}, root.origins)
         if (ws !== null && ws > 0)
@@ -90,6 +104,15 @@ Singleton {
     function restore(t, focus) {
         if (!t || !root.isMinimized(t))
             return
+        if (root.isMac) {
+            const wid = root.macWinId(t)
+            if (wid !== "") {
+                Quickshell.execDetached(["yabai", "-m", "window", wid, "--deminimize"])
+                if (focus !== false)
+                    Quickshell.execDetached(["yabai", "-m", "window", "--focus", wid])
+            }
+            return
+        }
         let ws = root.origins[t.address]
         if (ws === undefined || ws === null || ws <= 0)
             ws = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 1
@@ -163,8 +186,6 @@ Singleton {
     }
 
     function refresh() {
-        if (root.isMac)
-            return
         if (getClients.running || getMonitors.running) {
             root.again = true
             return
@@ -176,7 +197,7 @@ Singleton {
     property bool again: false
 
     function afterFetch() {
-        if (root.again && (root.isMac || !getClients.running) && !getMonitors.running) {
+        if (root.again && !getClients.running && !getMonitors.running) {
             root.again = false
             root.refresh()
         }
@@ -246,6 +267,13 @@ Singleton {
                 mon = m
                 break
             }
+        }
+        if (!mon && root.isMac && root.monitors.length > 0) {
+            const scr = Quickshell.screens.find(s => s.name === screenName)
+            if (scr)
+                mon = root.monitors.find(m => m.x === scr.x && m.y === scr.y && m.width === scr.width && m.height === scr.height) || root.monitors[0]
+            else
+                mon = root.monitors[0]
         }
         if (!mon || !mon.activeWorkspace)
             return false

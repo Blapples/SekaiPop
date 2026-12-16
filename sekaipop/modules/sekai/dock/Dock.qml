@@ -1564,7 +1564,10 @@ PanelWindow {
     //   0 = the windows touch.
     readonly property real pinnedWindowGap: 8
     readonly property real pinnedInvisible: dockWindow.look === "transparent" ? dockWindow.pillPaddingV : 0
-    readonly property real pinnedTrim: Math.max(0, HyprlandSettings.num("general.gaps_out"))
+    readonly property real outerGap: Qt.platform.os === "osx"
+        ? Number(SettingsService.get("aqua.padding"))
+        : HyprlandSettings.num("general.gaps_out")
+    readonly property real pinnedTrim: Math.max(0, dockWindow.outerGap)
                                        - Math.round(dockWindow.pinnedWindowGap * dockWindow.uiScale)
                                        + Math.round(dockWindow.pinnedInvisible * dockWindow.uiScale)
     Binding {
