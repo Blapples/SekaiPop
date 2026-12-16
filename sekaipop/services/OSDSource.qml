@@ -349,7 +349,7 @@ Singleton {
         id: gammaRead
         property var pendingCallback: null
         command: root.isMac
-            ? ["sh", "-c", "which nightlight >/dev/null && nightlight temp 2>/dev/null || echo 100"]
+            ? ["sh", "-c", "hyprctl hyprsunset gamma 2>/dev/null | head -n1"]
             : ["sh", "-c", "timeout 2 hyprctl hyprsunset gamma 2>/dev/null | head -n1"]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -394,7 +394,7 @@ Singleton {
     Process {
         id: gammaSet
         command: root.isMac
-            ? ["sh", "-c", "which nightlight >/dev/null && nightlight temp " + Math.round(root.gamma) + " || true"]
+            ? ["hyprctl", "hyprsunset", "gamma", String(Math.round(root.gamma))]
             : ["sh", "-c",
                 "pidof hyprsunset >/dev/null || { setsid hyprsunset >/dev/null 2>&1 & sleep 0.6; }; hyprctl hyprsunset gamma "
                 + Math.round(root.gamma)]

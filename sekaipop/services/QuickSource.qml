@@ -388,8 +388,8 @@ Scope {
         "mm=0",
         "sv=0",
         "mv=0",
-        "nl=$(which nightlight >/dev/null && nightlight status 2>/dev/null | grep -q 'on' && echo 4000 || echo 6000)",
-        "gg=$(which nightlight >/dev/null && nightlight temp 2>/dev/null || echo 100)",
+        "nl=$(hyprctl hyprsunset temperature 2>/dev/null | head -n1)",
+        "gg=$(hyprctl hyprsunset gamma 2>/dev/null | head -n1)",
         "gm=1",
         "gmm=0",
         "ee=0",
@@ -415,8 +415,8 @@ Scope {
     ].join("\n")
 
     readonly property string macNightlightScript: [
-        "nl=$(which nightlight >/dev/null && nightlight status 2>/dev/null | grep -q 'on' && echo 4000 || echo 6000)",
-        "gg=$(which nightlight >/dev/null && nightlight temp 2>/dev/null || echo 100)",
+        "nl=$(hyprctl hyprsunset temperature 2>/dev/null | head -n1)",
+        "gg=$(hyprctl hyprsunset gamma 2>/dev/null | head -n1)",
         "printf 'nl=%s\\ngg=%s\\n' \"$nl\" \"$gg\""
     ].join("\n")
 
@@ -724,7 +724,7 @@ Scope {
     Process {
         id: gammaAction
         command: root.isMac
-            ? ["sh", "-c", "which nightlight >/dev/null && nightlight temp " + Math.round(root.gamma) + " || true"]
+            ? ["hyprctl", "hyprsunset", "gamma", String(Math.round(root.gamma))]
             : ["sh", "-c",
                 "pidof hyprsunset >/dev/null || { setsid hyprsunset >/dev/null 2>&1 & sleep 0.6; }; hyprctl hyprsunset gamma "
                 + Math.round(root.gamma)]
@@ -1022,9 +1022,7 @@ Scope {
     Process {
         id: nightLightAction
         command: root.isMac
-            ? ["sh", "-c", root.nightLightOn
-                ? "which nightlight >/dev/null && { nightlight on; nightlight temp 50; } || true"
-                : "which nightlight >/dev/null && nightlight off || true"]
+            ? ["hyprctl", "hyprsunset", "temperature", String(root.nightLightOn ? root.nightLightTemperature : root.nightLightMaxKelvin)]
             : ["sh", "-c", root.nightLightOn
                 ? "pidof hyprsunset >/dev/null || { setsid hyprsunset >/dev/null 2>&1 & sleep 0.6; }; hyprctl hyprsunset temperature " + root.nightLightTemperature
                 : "hyprctl hyprsunset temperature " + root.nightLightMaxKelvin]
