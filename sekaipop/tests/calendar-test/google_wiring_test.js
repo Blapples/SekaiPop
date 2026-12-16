@@ -8,7 +8,8 @@ const assert = require("assert")
 const fs = require("fs")
 const locate = require("../lib/locate")
 
-const read = rel => require("../lib/themetext")(fs.readFileSync(locate(rel), "utf8"))
+const raw = rel => fs.readFileSync(locate(rel), "utf8")
+const read = rel => require("../lib/themetext")(raw(rel))
 const service = read("services/GoogleCalendarService.qml")
 const settings = read("services/SettingsService.qml")
 const popup = read("modules/sekai/bar/CalendarPopup.qml")
@@ -51,8 +52,30 @@ assert.ok(/if \(!root\.focusCell\.inMonth\)[\s\S]*else if \(evs\.length > 0\)[\s
 assert.ok(!/^\s*if \(evs\.length > 0\)/m.test(hint), "it is not a separate if before the chain")
 
 // ---- the monitor's theme ----
-assert.ok(!/\bTheme\.(?!of\b|classicFor\b)/.test(popup), "the popup reads mt., not Theme.")
-assert.ok(!/\bTheme\.(?!of\b|classicFor\b)/.test(card), "the card reads mt., not Theme.")
+// On the raw files: themetext() turns every mt. into Theme., so through it this could never pass.
+assert.ok(!/\bTheme\.(?!of\b|classicFor\b)/.test(raw("modules/sekai/bar/CalendarPopup.qml")), "the popup reads mt., not Theme.")
+assert.ok(!/\bTheme\.(?!of\b|classicFor\b)/.test(raw("modules/sekai/desktopWidgets/CalendarCardWidget.qml")), "the card reads mt., not Theme.")
+
+// ---- only the calendar names re-ask Google, not any setting saved anywhere ----
+assert.ok(/readonly property string calendarsText: String\(SettingsService\.get\("google\.calendars"\)/.test(service),
+          "the names are watched as their raw string")
+assert.ok(/onCalendarsTextChanged: root\.settingsChanged\(\)/.test(service) && !/onCalendarsChanged/.test(service),
+          "not as a list rebuilt (and so 'changed') on every settings save")
+
+// ---- switched off, the kept copy (private titles) goes ----
+assert.ok(/\bclear\)\s*\n\s*rm -f "\$file"/.test(script), "the script can delete the copy")
+assert.ok(/^umask 077$/m.test(script), "and keeps it readable by its owner only")
+assert.ok(/command: \["sh", root\.script, "clear"\]/.test(service) && /else\s*\{[\s\S]*clearProc\.running = true/.test(service),
+          "switching off deletes it")
+assert.ok(/timeout "\$limit"/.test(script), "gcalcli gets a time limit of the script's own")
+
+// ---- Google's rows can't be ticked, edited or deleted on the card ----
+const eventCard = raw("modules/sekai/desktopWidgets/CalendarEventCard.qml")
+assert.ok(/readonly property bool readOnly: ec\.ev\.google === true/.test(eventCard), "a Google row is read only")
+assert.ok(/Row \{\s*visible: !ec\.readOnly/.test(eventCard), "and shows no Done / Edit / Delete")
+for (const fn of ["toggleDone", "deleteEvent"])
+    assert.ok(new RegExp("function " + fn + "\\(e\\) \\{\\s*if \\(e\\.google\\)\\s*return").test(card), fn + " ignores a Google row")
+assert.ok(/onEditRequested: \{\s*if \(!modelData\.google\)/.test(card), "Edit never opens a new-entry form for a Google row")
 
 // ---- the refresh keys are there only when it is on ----
 assert.ok(/id: refreshKey\s*visible: root\.googleOn/.test(popup), "the popup's refresh key needs it on")

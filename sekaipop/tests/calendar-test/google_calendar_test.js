@@ -10,7 +10,7 @@ const locate = require("../lib/locate")
 // A QML library (.pragma library): run it as plain JS and take its functions.
 const src = fs.readFileSync(locate("modules/sekai/bar/CalendarMath.js"), "utf8").replace(/^\.pragma.*$/m, "")
 const CM = new Function(src + "\nreturn { splitCalendars, googleRange, gcalcliCommand, syncStamp, agendaResult, "
-    + "parseAgenda, googleEntries, mergeLocal, mergeDays, GCAL_FAILED, GCAL_MISSING }")()
+    + "parseAgenda, googleEntries, mergeLocal, mergeDays, GCAL_FAILED, GCAL_MISSING, GCAL_TIMEOUT, syncLabel, gcalError }")()
 
 const tsv = lines => lines.join("\n") + "\n"
 const H = "start_date\tstart_time\tend_date\tend_time\ttitle"
@@ -31,25 +31,56 @@ assert.deepStrictEqual(CM.googleRange(new Date(2026, 0, 31)), { from: "2025-12-0
 assert.deepStrictEqual(CM.gcalcliCommand("/s/state.sh", "gcalcli", [], "2026-11-01", "2028-02-01"),
     ["sh", "/s/state.sh", "fetch", "gcalcli", "--nocolor", "agenda", "--tsv", "2026-11-01", "2028-02-01"])
 assert.deepStrictEqual(CM.gcalcliCommand("/s/state.sh", "/home/me/.local/bin/gcalcli", ["Work", "Team calendar"], "a", "b"),
-    ["sh", "/s/state.sh", "fetch", "/home/me/.local/bin/gcalcli", "--calendar", "Work", "--calendar", "Team calendar",
-     "--nocolor", "agenda", "--tsv", "a", "b"], "one --calendar per name, each its own argument (no quoting)")
+    ["sh", "/s/state.sh", "fetch", "/home/me/.local/bin/gcalcli", "--calendar=Work", "--calendar=Team calendar",
+     "--nocolor", "agenda", "--tsv", "a", "b"], "one --calendar=NAME per name, each its own argument (no quoting)")
+assert.deepStrictEqual(CM.gcalcliCommand("/s", "gcalcli", ["-x"], "a", "b")[4], "--calendar=-x",
+    "a name starting with - stays a name, not an option")
 
 // ---- what the script printed ----
 assert.strictEqual(CM.syncStamp("# synced 09:05\n" + H), "09:05")
 assert.strictEqual(CM.syncStamp("nothing"), "")
 assert.strictEqual(CM.syncStamp("# synced 9:5"), "", "not a time")
+assert.strictEqual(CM.syncStamp("# synced 2026-12-14 09:05\n" + H), "2026-12-14 09:05", "the stamp carries the date")
+
+// ---- "Synced ..." says the day unless it was today ----
+assert.strictEqual(CM.syncLabel("2026-12-16 14:05", new Date(2026, 11, 16, 20)), "14:05", "today: the time alone")
+assert.strictEqual(CM.syncLabel("2026-12-14 09:05", new Date(2026, 11, 16)), "Dec 14, 09:05", "days ago: the day too")
+assert.strictEqual(CM.syncLabel("2025-12-31 23:59", new Date(2026, 0, 2)), "Dec 31 2025, 23:59", "another year: the year too")
+assert.strictEqual(CM.syncLabel("09:05", new Date(2026, 11, 16)), "09:05", "a copy kept before the date was written")
+assert.strictEqual(CM.syncLabel("", new Date()), "")
 
 let r = CM.agendaResult(CM.GCAL_MISSING + "\n")
 assert.ok(!r.ok && r.error === "gcalcli not found", "gcalcli is not installed: said plainly, not as 'sh: line 1: gcalcli: command not found'")
 assert.deepStrictEqual(r.agenda, {})
 
-r = CM.agendaResult("Authentication failed: run gcalcli init\nmore text\n" + CM.GCAL_FAILED + "\n")
+r = CM.agendaResult("Something odd happened\n" + CM.GCAL_FAILED + "\n")
 assert.ok(!r.ok)
-assert.strictEqual(r.error, "Authentication failed: run gcalcli init", "gcalcli's own first line")
+assert.strictEqual(r.error, "Something odd happened", "gcalcli's own line when it is a plain one")
 r = CM.agendaResult(CM.GCAL_FAILED + "\n")
 assert.strictEqual(r.error, "gcalcli failed", "failed with nothing to say")
 r = CM.agendaResult("x".repeat(300) + "\n" + CM.GCAL_FAILED)
 assert.ok(r.error.length <= 140 && r.error.endsWith("..."), "a long message is cut")
+r = CM.agendaResult(CM.GCAL_TIMEOUT + "\n")
+assert.ok(!r.ok && /in time/.test(r.error), "a timeout is said as one")
+
+// ---- gcalcli fails with a Python traceback: never show its first line ----
+const tb = (last) => ["Traceback (most recent call last):",
+    '  File "/usr/bin/gcalcli", line 8, in <module>',
+    "    sys.exit(main())",
+    "             ^^^^^^",
+    '  File "/usr/lib/python3.13/site-packages/gcalcli/cli.py", line 120, in main',
+    "    gcal = GoogleCalendarInterface(...)", last].join("\n") + "\n" + CM.GCAL_FAILED + "\n"
+r = CM.agendaResult(tb("google.auth.exceptions.RefreshError: ('invalid_grant: Token has been expired or revoked.', {'error': 'invalid_grant'})"))
+assert.ok(!/Traceback/.test(r.error), "not 'Traceback (most recent call last):'")
+assert.strictEqual(r.error, "Sign-in expired: run gcalcli init", "an expired sign-in says to sign in again")
+r = CM.agendaResult(tb("gcalcli.exceptions.ReadonlyError: Not yet authenticated. Run `gcalcli init`"))
+assert.strictEqual(r.error, "Not signed in: run gcalcli init", "never signed in: says to run gcalcli init")
+r = CM.agendaResult(tb("httplib2.error.ServerNotFoundError: Unable to find the server at oauth2.googleapis.com"))
+assert.strictEqual(r.error, "Offline: couldn't reach Google", "offline is said plainly")
+r = CM.agendaResult(tb("gcalcli.exceptions.GcalcliError: Calendar \"Wrok\" not found"))
+assert.strictEqual(r.error, 'GcalcliError: Calendar "Wrok" not found', "anything else: the exception line, without its module path")
+r = CM.agendaResult(CM.GCAL_MISSING + "\n")
+assert.strictEqual(r.error, "gcalcli not found")
 
 r = CM.agendaResult("")
 assert.ok(!r.ok && r.error === "No answer from gcalcli", "no answer at all is an error, not an empty calendar")

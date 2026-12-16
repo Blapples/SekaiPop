@@ -586,7 +586,7 @@ SekaiPopup {
 
                         readonly property bool raised: modelData.isToday || (hit.containsMouse && modelData.inMonth)
                         readonly property int mark: root.marks[modelData.key] || 0
-            readonly property int evCount: (root.events[modelData.key] || []).length
+                        readonly property int evCount: (root.events[modelData.key] || []).length
 
                         // This key's turn in the cascade.
                         readonly property real t: Math.max(0, Math.min(1,
@@ -658,7 +658,7 @@ SekaiPopup {
                                 }
                             }
 
-                            // A day with Google Calendar events: a small dot under the number.
+                            // A day with events (Google Calendar's, or the desktop card's own): a small dot under the number.
                             Rectangle {
                                 visible: dayCell.evCount > 0
                                 anchors.horizontalCenter: parent.horizontalCenter
@@ -917,7 +917,7 @@ SekaiPopup {
                 text: !root.googleOn ? "From your desktop card"
                     : root.syncing ? "Syncing…"
                     : root.syncError !== "" ? root.syncError
-                    : root.syncedAt !== "" ? "Synced " + root.syncedAt : "Not synced yet"
+                    : root.syncedAt !== "" ? "Synced " + CM.syncLabel(root.syncedAt, root.today) : "Not synced yet"
                 color: root.syncError !== "" ? root.weekendInk : mt.inkSub
                 font.family: mt.fontFamily
                 font.pixelSize: 10

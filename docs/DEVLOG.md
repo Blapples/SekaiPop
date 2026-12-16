@@ -40,6 +40,22 @@ with these fixes on top:
   `## 1.0.0`). The `mt` declared inside `AqiPanel.qml`'s `TileLabel` stays: an inline component
   can't see the file's ids, and the other inline components in the shell declare theirs the same
   way. "Sensitive" stays short (docs/AIR-QUALITY.md, "The levels").
+## Unreleased — Google Calendar, from PR #188, with its review fixed
+
+**Run, not seen on screen; gcalcli never run.** Taken over from Anurag-J2004's PR #188 (closed by its author, who asked for it to be finished); their commits are kept. `bash sekaipop/tests/run-all.sh`: everything passes. No live Quickshell and no Google account: the error mapping is tested on fixture tracebacks written from gcalcli 4.5.1's source, not on gcalcli's real output.
+
+What the review found and what changed:
+- `google_wiring_test.js` asserted "no `Theme.`" on files read through `themetext`, which turns every `mt.` into `Theme.`: it could never pass. Those two checks read the raw files.
+- Any setting saved anywhere re-ran gcalcli: `calendars` was a list rebuilt from `SettingsService.get()`, and `change()` replaces the whole `values` object on every save, so the list "changed" each time. The service watches `calendarsText`, the raw string, and derives the list from it.
+- The card's Google rows had Done, Edit and Delete. Done and Delete did nothing (`find("g:…")` is null) and Edit opened an empty new-entry form, so saving made a duplicate. `CalendarEventCard` shows a read-only line instead of the buttons on a `google: true` entry, and `toggleDone`, `deleteEvent` and the Edit handler ignore one.
+- A failure showed "Traceback (most recent call last):", the first line of gcalcli's Python traceback. `CalendarMath.gcalError()` takes the last line that isn't the stack, drops the exception's module path, and turns the usual causes into what to do: an expired or revoked sign-in, no sign-in, offline. A new `__GCAL_TIMEOUT__` mark says when gcalcli didn't answer in 60 s (`timeout` in the script; gcalcli's HTTP layer waits about a minute per try).
+- The kept copy (`google-agenda.tsv`, private titles) was written with the default umask and outlived the switch. The script runs under `umask 077` and has `clear`, which the service runs when it is switched off (and after a fetch that finishes once it is off).
+- "Synced 14:05" had no date. The stamp is `# synced YYYY-MM-DD HH:MM` now, and `syncLabel()` adds the day when it isn't today; a copy kept before reads as its time alone.
+- Calendar names go as `--calendar=NAME`, so `-x` is a name.
+- With Google off the popup still gains an Events section from the card's own entries. Kept (it's useful, and asks nothing of Google), and said in the CHANGELOG and the doc.
+- `google-agenda-state.sh` is executable like the other state scripts; an indentation slip and a comment in `CalendarPopup.qml`.
+
+To check by hand: switch it on without `gcalcli init` and read "Not signed in: run gcalcli init" in the popup; open a Google row on the card and see no buttons; change an unrelated setting (a theme slider) and see no "Syncing…"; switch it off and see `~/.local/state/sekaipop/google-agenda.tsv` gone.
 
 ## Unreleased — Tests: the whole suite passes on `main` again
 

@@ -439,12 +439,18 @@ PanelWindow {
         win.closeForm()
     }
 
+    // Google Calendar's entries are read only (CalendarEventCard shows them no buttons); the
+    // three guards keep anything else that calls these from acting on one.
     function toggleDone(e) {
+        if (e.google)
+            return
         list.keepY = list.contentY
         CalendarCardService.setDone(e.id, !e.done)
     }
 
     function deleteEvent(e) {
+        if (e.google)
+            return
         list.keepY = list.contentY
         if (win.expandedId === e.id)
             win.expandedId = ""
@@ -1359,7 +1365,10 @@ PanelWindow {
                                     expanded: win.expandedId === modelData.id
                                     onToggled: win.expandedId = win.expandedId === modelData.id ? "" : modelData.id
                                     onDoneToggled: win.toggleDone(modelData)
-                                    onEditRequested: win.openForm(modelData.id, "")
+                                    onEditRequested: {
+                                        if (!modelData.google)
+                                            win.openForm(modelData.id, "")
+                                    }
                                     onDeleteRequested: win.deleteEvent(modelData)
                                 }
 

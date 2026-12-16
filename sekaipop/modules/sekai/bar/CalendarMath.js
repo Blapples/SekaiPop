@@ -182,6 +182,7 @@ function outBack(t, s) {
 
 var GCAL_FAILED = "__GCAL_FAILED__";
 var GCAL_MISSING = "__GCAL_MISSING__";
+var GCAL_TIMEOUT = "__GCAL_TIMEOUT__";
 
 // The calendar names typed in Settings ("Work, Family") as a list: split on commas or
 // new lines, trimmed, empty and repeated ones dropped. Empty list = every calendar.
@@ -214,31 +215,78 @@ function googleRange(today) {
 // (a name on the PATH, or a full path); `calendars` is splitCalendars()'s list.
 function gcalcliCommand(script, gcalcli, calendars, from, to) {
     var cmd = ["sh", script, "fetch", gcalcli];
+    // `--calendar=NAME` in one argument: a calendar named "-x" stays a name, not an option.
     for (var i = 0; i < (calendars || []).length; i++)
-        cmd.push("--calendar", calendars[i]);
+        cmd.push("--calendar=" + calendars[i]);
     return cmd.concat(["--nocolor", "agenda", "--tsv", from, to]);
 }
 
-// The time the kept copy was made ("12:30"), from its "# synced 12:30" first line, or "".
+// When the kept copy was made, from its first line: "2026-12-14 09:05" (the script writes the
+// date since 2026-12-16), or "09:05" from a copy kept before that. "" when there is none.
 function syncStamp(text) {
-    var m = /^# synced (\d{2}:\d{2})\s*$/m.exec(String(text || ""));
+    var m = /^# synced ((?:\d{4}-\d{2}-\d{2} )?\d{2}:\d{2})\s*$/m.exec(String(text || ""));
     return m ? m[1] : "";
 }
 
+// syncStamp() for people: the time alone when it was today, else the day too ("Dec 14, 09:05"),
+// so a copy days old (offline, or the sign-in expired) doesn't read as fresh. A stamp from
+// before the date was written has only a time, and is shown as it is.
+function syncLabel(stamp, now) {
+    var m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})$/.exec(String(stamp || ""));
+    if (!m)
+        return String(stamp || "");
+    var y = parseInt(m[1], 10), mo = parseInt(m[2], 10) - 1, d = parseInt(m[3], 10);
+    if (now && y === now.getFullYear() && mo === now.getMonth() && d === now.getDate())
+        return m[4];
+    var day = MONTHS[mo].slice(0, 3) + " " + d;
+    if (now && y !== now.getFullYear())
+        day += " " + y;
+    return day + ", " + m[4];
+}
+
+// gcalcli's stderr -> one line worth showing. It fails with a Python traceback, whose FIRST
+// line is "Traceback (most recent call last):" and whose last is the exception, so the last
+// line that isn't part of the stack is the one that says what happened. The usual causes get
+// a few words that say what to do instead of an exception name (short: the popup gives the
+// line about 170 px; docs/GOOGLE-CALENDAR.md, "When it fails", says the rest).
+function gcalError(stderr) {
+    var t = String(stderr || "");
+    if (/invalid_grant|expired or revoked|RefreshError/i.test(t))
+        return "Sign-in expired: run gcalcli init";
+    if (/not (yet )?authenticated|no (oauth|credentials)|oauth.*(not found|missing)|client[_ ]?id|run `?gcalcli init|InvalidClient/i.test(t))
+        return "Not signed in: run gcalcli init";
+    if (/name resolution|Network is unreachable|ConnectionError|Max retries exceeded|ServerNotFound|getaddrinfo/i.test(t))
+        return "Offline: couldn't reach Google";
+    var lines = t.split("\n").map(function (s) { return s.replace(/\s+$/, ""); });
+    var pick = "";
+    for (var i = lines.length - 1; i >= 0; i--) {
+        var l = lines[i];
+        if (l.trim() === "" || l.trim() === GCAL_FAILED)
+            continue;
+        if (/^\s/.test(l) || /^Traceback \(most recent call last\)/.test(l) || /^\s*\^+\s*$/.test(l))
+            continue;
+        pick = l.trim();
+        break;
+    }
+    if (pick === "")
+        return "gcalcli failed";
+    // "google.auth.exceptions.Foo: msg" -> "Foo: msg"
+    pick = pick.replace(/^(?:[A-Za-z_][\w]*\.)+([A-Z]\w*(?:Error|Exception)\b)/, "$1");
+    if (pick.length > 140)
+        pick = pick.slice(0, 137) + "...";
+    return pick;
+}
+
 // What the script printed -> { ok, error, agenda, syncedAt }. It prints the copy it kept
-// ("# synced HH:MM" and gcalcli's tsv), or the marks above after gcalcli's own message.
+// ("# synced YYYY-MM-DD HH:MM" and gcalcli's tsv), or the marks above after gcalcli's own message.
 function agendaResult(text) {
     var t = String(text || "");
     if (t.indexOf(GCAL_MISSING) >= 0)
         return { ok: false, error: "gcalcli not found", agenda: {}, syncedAt: "" };
-    if (t.indexOf(GCAL_FAILED) >= 0) {
-        var lines = t.split("\n").map(function (s) { return s.trim(); })
-            .filter(function (s) { return s.length > 0 && s !== GCAL_FAILED; });
-        var first = lines.length > 0 ? lines[0] : "gcalcli failed";
-        if (first.length > 140)
-            first = first.slice(0, 137) + "...";
-        return { ok: false, error: first, agenda: {}, syncedAt: "" };
-    }
+    if (t.indexOf(GCAL_TIMEOUT) >= 0)
+        return { ok: false, error: "No answer in time (offline?)", agenda: {}, syncedAt: "" };
+    if (t.indexOf(GCAL_FAILED) >= 0)
+        return { ok: false, error: gcalError(t), agenda: {}, syncedAt: "" };
     var stamp = syncStamp(t);
     if (stamp === "")
         return { ok: false, error: "No answer from gcalcli", agenda: {}, syncedAt: "" };

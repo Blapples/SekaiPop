@@ -11,7 +11,8 @@ import "../modules/sekai/bar/CalendarMath.js" as CM
 // Settings -> General -> Google Calendar (see docs/GOOGLE-CALENDAR.md for the one-time
 // gcalcli sign-in).
 //
-//   google.enabled      off by default; while off nothing runs and nothing is shown
+//   google.enabled      off by default; while off nothing runs, no Google entry is shown,
+//                       and the kept copy is deleted
 //   google.calendars    optional calendar names, separated by commas (empty = all of them)
 //   google.gcalcliPath  optional path to gcalcli (empty = `gcalcli` from the PATH)
 //
@@ -23,7 +24,12 @@ Singleton {
     id: root
 
     readonly property bool enabled: SettingsService.flag("google.enabled")
-    readonly property var calendars: CM.splitCalendars(SettingsService.get("google.calendars"))
+    // The raw text, watched as a string: SettingsService.change() replaces its whole `values`
+    // object on every save, so a binding that builds a new list from it re-ran (and refetched,
+    // a Python process and a Google call) on ANY setting changed anywhere. A string that comes
+    // out the same doesn't signal a change; the list is derived from it only when asked.
+    readonly property string calendarsText: String(SettingsService.get("google.calendars") || "")
+    readonly property var calendars: CM.splitCalendars(root.calendarsText)
     readonly property string gcalcli: {
         const p = String(SettingsService.get("google.gcalcliPath")).trim()
         return p !== "" ? p : "gcalcli"
@@ -107,6 +113,8 @@ Singleton {
                 root.syncing = false
                 if (root.enabled)
                     root.apply(CM.agendaResult(text))
+                else
+                    clearProc.running = true   // switched off mid-fetch: the script just kept a copy
                 if (root.again) {
                     root.again = false
                     root.refresh()
@@ -117,12 +125,25 @@ Singleton {
 
     onEnabledChanged: {
         root.syncError = ""
-        if (root.enabled)
+        if (root.enabled) {
             root.start()
+        } else {
+            // Switched off: the kept copy holds private event titles, so it goes too (the
+            // next switch-on asks Google again).
+            root.held = ({})
+            root.heldStamp = ""
+            root.cacheLoaded = false
+            clearProc.running = true
+        }
+    }
+
+    Process {
+        id: clearProc
+        command: ["sh", root.script, "clear"]
     }
 
     // Other calendars, or another gcalcli: ask again, once, a moment after the last keystroke.
-    onCalendarsChanged: root.settingsChanged()
+    onCalendarsTextChanged: root.settingsChanged()
     onGcalcliChanged: root.settingsChanged()
 
     function settingsChanged() {
