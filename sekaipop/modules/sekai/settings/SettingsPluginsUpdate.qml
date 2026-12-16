@@ -196,7 +196,9 @@ SectionCard {
                 fontSize: 14
                 label: "Restart the shell"
                 icon: "restart_alt"
-                onClicked: Quickshell.execDetached(["setsid", "sh", Directories.script("system/restart-shell.sh"), Quickshell.shellDir])
+                onClicked: Quickshell.execDetached(Qt.platform.os === "osx"
+                    ? ["sh", Directories.script("system/restart-shell.sh"), Quickshell.shellDir]
+                    : ["setsid", "sh", Directories.script("system/restart-shell.sh"), Quickshell.shellDir])
             }
 
             SettingChip {

@@ -30,11 +30,16 @@ while running && [ "$i" -lt 50 ]; do
 done
 running && { echo "the old shell didn't stop" >&2; exit 1; }
 
-if [ "$(uname -s)" = "Darwin" ] && [ -f "$HOME/.config/sekaipop/settings.json" ]; then
-    if grep -q '"appearance.nativeTextRendering":\s*true' "$HOME/.config/sekaipop/settings.json" 2>/dev/null; then
-        export QS_NATIVE_TEXT_RENDERING=1
-    elif grep -q '"appearance.nativeTextRendering":\s*false' "$HOME/.config/sekaipop/settings.json" 2>/dev/null; then
-        export QS_NATIVE_TEXT_RENDERING=0
+if [ "$(uname -s)" = "Darwin" ]; then
+    if [ -f "$HOME/.config/sekaipop/settings.json" ]; then
+        if grep -q '"appearance.nativeTextRendering":[[:space:]]*true' "$HOME/.config/sekaipop/settings.json" 2>/dev/null; then
+            export QS_NATIVE_TEXT_RENDERING=1
+        elif grep -q '"appearance.nativeTextRendering":[[:space:]]*false' "$HOME/.config/sekaipop/settings.json" 2>/dev/null; then
+            export QS_NATIVE_TEXT_RENDERING=0
+        fi
+    fi
+    if command -v qs-start >/dev/null 2>&1; then
+        exec qs-start -p "$dir" -n -d >/dev/null 2>&1
     fi
 fi
 

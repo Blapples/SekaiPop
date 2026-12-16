@@ -73,11 +73,15 @@ Scope {
     }
 
     function restartShell() {
-        Quickshell.execDetached(["setsid", "sh", Directories.script("system/restart-shell.sh"), Quickshell.shellDir])
+        Quickshell.execDetached(Qt.platform.os === "osx"
+            ? ["sh", Directories.script("system/restart-shell.sh"), Quickshell.shellDir]
+            : ["setsid", "sh", Directories.script("system/restart-shell.sh"), Quickshell.shellDir])
     }
 
     function copyError() {
-        Quickshell.execDetached(["sh", "-c", "printf '%s\\n' \"$1\" | wl-copy", "sh", root.errorText])
+        Quickshell.execDetached(Qt.platform.os === "osx"
+            ? ["sh", "-c", "printf '%s\\n' \"$1\" | pbcopy", "sh", root.errorText]
+            : ["sh", "-c", "printf '%s\\n' \"$1\" | wl-copy", "sh", root.errorText])
         root.copied = true
         copiedTimer.restart()
     }
