@@ -258,6 +258,9 @@ rofi_status() {
 vscode_dirs() {
     for d in "Code" "Code - OSS" "VSCodium" "Cursor"; do
         [ -d "$cfg/$d/User" ] && printf '%s\n' "$cfg/$d/User"
+        if [ "$(uname -s)" = "Darwin" ] && [ -d "$HOME/Library/Application Support/$d/User" ]; then
+            printf '%s\n' "$HOME/Library/Application Support/$d/User"
+        fi
     done
 }
 vscode_block() {
@@ -370,7 +373,7 @@ osc() { printf '\033]%s;%s\033\\' "$1" "$2"; }
 getc() { eval "printf '%s' \"\$col_c$1\""; }
 
 fish_push() {
-    for p in /dev/pts/[0-9]*; do
+    for p in /dev/pts/[0-9]* /dev/ttys[0-9]*; do
         [ -c "$p" ] && [ -w "$p" ] && [ -O "$p" ] || continue
         ( cat "$1" > "$p" 2>/dev/null & )
     done

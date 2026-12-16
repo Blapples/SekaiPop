@@ -58,7 +58,14 @@ I_ARROW=$(printf '\357\201\213')     # U+F04B
 # width in cells: plain ASCII is counted by the shell, anything else by wc -m (UTF-8)
 wlen() {
     case "$1" in
-        *[!\ -~]*) n=$(printf '%s' "$1" | LC_ALL=C.UTF-8 wc -m); echo $((n + 0)) ;;
+        *[!\ -~]*)
+            if [ "$(uname -s)" = "Darwin" ]; then
+                n=$(printf '%s' "$1" | LC_ALL=en_US.UTF-8 wc -m 2>/dev/null || printf '%s' "$1" | wc -m)
+            else
+                n=$(printf '%s' "$1" | LC_ALL=C.UTF-8 wc -m)
+            fi
+            echo $((n + 0))
+            ;;
         *) echo ${#1} ;;
     esac
 }

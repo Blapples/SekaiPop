@@ -143,6 +143,9 @@ dirs() {
     fi
     for app in Vencord vesktop Equicord; do
         [ -d "$cfg/$app" ] && printf '%s\n' "$cfg/$app/themes"
+        if [ "$(uname -s)" = "Darwin" ] && [ -d "$HOME/Library/Application Support/$app" ]; then
+            printf '%s\n' "$HOME/Library/Application Support/$app/themes"
+        fi
     done
 }
 

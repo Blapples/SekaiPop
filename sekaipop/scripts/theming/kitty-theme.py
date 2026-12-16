@@ -124,7 +124,7 @@ class Audit:
                 if key in ('include', 'globinclude') and any((plain or braced) != 'KITTY_OS' for plain, braced in variables):
                     self.errors.append(f'{location()}: environment-dependent include requires manual configuration')
                     return
-                value = expandvars(os.path.expanduser(value), {'KITTY_OS': 'linux'})
+                value = expandvars(os.path.expanduser(value), {'KITTY_OS': 'macos' if sys.platform == 'darwin' else 'linux'})
                 if key in ('envinclude', 'geninclude'):
                     self.errors.append(f'{location()}: {key} requires manual configuration; dynamic input was not evaluated')
                     return
@@ -286,14 +286,15 @@ def reject_legacy_writers(directory):
             helper = Path(instance['config_path']).parent / 'scripts/theming/app-theme.sh'
             text = read(helper)
             if text and ('kitty_apply()' in text or 'kitty-theme.py' in text):
-                try:
-                    env = process_environment(Path('/proc') / str(instance['pid']))
-                    target = (Path(env.get('XDG_CONFIG_HOME') or Path(env['HOME']) / '.config') / 'kitty'
-                              if 'kitty_apply()' in text else config_directory(env))
-                    if target.resolve() != directory.resolve():
-                        continue
-                except (OSError, KeyError, Conflict):
-                    pass  # An unidentifiable old writer must be stopped explicitly.
+                if Path('/proc').is_dir():
+                    try:
+                        env = process_environment(Path('/proc') / str(instance['pid']))
+                        target = (Path(env.get('XDG_CONFIG_HOME') or Path(env['HOME']) / '.config') / 'kitty'
+                                  if 'kitty_apply()' in text else config_directory(env))
+                        if target.resolve() != directory.resolve():
+                            continue
+                    except (OSError, KeyError, Conflict):
+                        pass  # An unidentifiable old writer must be stopped explicitly.
                 if instance.get('id'):
                     reply = subprocess.run(['qs', 'ipc', '-i', instance['id'], 'call', 'apptheme', 'kittyProtocol'],
                                            capture_output=True, text=True, timeout=5)
@@ -312,7 +313,14 @@ def reload_windows(directory):
     except ImportError:
         return  # Restoring config must also work after Kitty has been uninstalled.
 
-    for proc in Path('/proc').iterdir():
+    try:
+        procs = list(Path('/proc').iterdir())
+    except FileNotFoundError:
+        if sys.platform == 'darwin':
+            subprocess.run(['pkill', '-USR1', '-u', str(os.getuid()), '-x', 'kitty'], check=False)
+        return
+
+    for proc in procs:
         if not proc.name.isdecimal():
             continue
         try:

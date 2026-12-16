@@ -106,6 +106,10 @@ class Bridge:
     def candidate_paths() -> list[str]:
         runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
         roots = [runtime, f"{runtime}/app/com.discordapp.Discord", "/tmp"]
+        tmpdir = os.environ.get("TMPDIR", "").rstrip("/")
+        if tmpdir:
+            roots.append(tmpdir)
+        roots = list(dict.fromkeys(roots))
         return [f"{root}/discord-ipc-{index}" for root in roots for index in range(10)]
 
     async def connect(self) -> bool:

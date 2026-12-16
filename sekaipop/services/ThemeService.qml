@@ -418,6 +418,11 @@ Singleton {
         const goDark = root.dark
         if (goDark === wasDark)
             return
+        if (root.isMac) {
+            Quickshell.execDetached(["osascript", "-e",
+                "tell application \"System Events\" to tell appearance preferences to set dark mode to " + (goDark ? "true" : "false")])
+            return
+        }
         // switchwall.sh runs illogical-impulse's "wallpaper is lower resolution
         // than your monitor, upscale it?" check (Upscayl) from switch(), as a
         // BACKGROUND job (`check_and_prompt_upscale ... &`), and it does so
