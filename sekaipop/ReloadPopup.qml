@@ -315,7 +315,7 @@ Scope {
                                     wrapMode: Text.WrapAnywhere
                                     text: root.errorText
                                     color: Theme.ink
-                                    font.family: "monospace"
+                                    font.family: Theme.fontMono
                                     font.pixelSize: 12
                                 }
                             }

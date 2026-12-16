@@ -138,7 +138,7 @@ Item {
             id: codeText
             anchors.centerIn: parent
             color: mt.pInk
-            font.family: "monospace"
+            font.family: mt.fontMono
             font.pixelSize: 13
         }
     }
@@ -147,6 +147,8 @@ Item {
         property string what: ""
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         icon: "content_copy"
-        onClicked: Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", what])
+        onClicked: Quickshell.execDetached(Qt.platform.os === "osx"
+            ? ["sh", "-c", "printf '%s' \"$1\" | pbcopy", "sh", what]
+            : ["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", what])
     }
 }

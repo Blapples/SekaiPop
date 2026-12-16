@@ -185,7 +185,7 @@ ExtraFrame {
                     elide: Text.ElideRight
                     text: fmt.modelData.text
                     color: mt.colBorder
-                    font.family: "monospace"
+                    font.family: mt.fontMono
                     font.pixelSize: 14
                 }
 

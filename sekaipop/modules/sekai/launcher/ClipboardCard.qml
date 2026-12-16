@@ -334,7 +334,7 @@ PhoneCard {
                     color: mt.pInk
                     selectionColor: mt.accentCyan
                     selectedTextColor: root.darkInk
-                    font.family: "monospace"
+                    font.family: mt.fontMono
                     font.pixelSize: 17
                     Keys.onEscapePressed: root.closeRequested()
                 }

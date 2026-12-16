@@ -717,7 +717,7 @@ Item {
                                     lineHeight: 1.15
                                     text: root.accentOf(ar.modelData) + " · " + (ar.pinned !== "" ? "pinned" : "wallpaper")
                                     color: mt.pInkSub
-                                    font.family: "monospace"
+                                    font.family: mt.fontMono
                                     font.pixelSize: 11
                                     font.weight: Font.Bold
                                 }
@@ -869,7 +869,7 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "#"
                                     color: mt.pInkSub
-                                    font.family: "monospace"
+                                    font.family: mt.fontMono
                                     font.pixelSize: 12
                                 }
 
@@ -884,7 +884,7 @@ Item {
                                     clip: true
                                     selectByMouse: true
                                     color: mt.pInk
-                                    font.family: "monospace"
+                                    font.family: mt.fontMono
                                     font.pixelSize: 12
 
                                     Text {

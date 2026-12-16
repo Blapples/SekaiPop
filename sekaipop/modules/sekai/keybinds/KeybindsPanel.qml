@@ -862,7 +862,7 @@ Scope {
                                             anchors.centerIn: parent
                                             text: setup.line
                                             color: root.mt.pInk
-                                            font.family: "monospace"
+                                            font.family: root.mt.fontMono
                                             font.pixelSize: 16
                                         }
                                     }

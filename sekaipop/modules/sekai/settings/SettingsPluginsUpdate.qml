@@ -472,7 +472,7 @@ SectionCard {
                     Text {
                         text: srcFlow.line.code
                         color: mt.pInk
-                        font.family: "monospace"
+                        font.family: mt.fontMono
                         font.pixelSize: 13
                     }
 

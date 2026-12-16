@@ -154,7 +154,7 @@ SettingsPage {
                     anchors.centerIn: parent
                     text: page.linkLine
                     color: mt.pInk
-                    font.family: "monospace"
+                    font.family: mt.fontMono
                     font.pixelSize: 16
                 }
             }
@@ -534,7 +534,7 @@ SettingsPage {
             text: "hyprpm said: " + ScrollOverviewService.loadLog
             color: mt.pInk
             opacity: 0.7
-            font.family: "monospace"
+            font.family: mt.fontMono
             font.pixelSize: 13
         }
 
@@ -556,7 +556,7 @@ SettingsPage {
                 wrapMode: Text.WrapAnywhere
                 text: overviewCard.installLine
                 color: mt.pInk
-                font.family: "monospace"
+                font.family: mt.fontMono
                 font.pixelSize: 14
             }
         }

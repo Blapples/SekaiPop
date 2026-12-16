@@ -117,7 +117,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.plugin ? root.plugin.id : ""
                     color: mt.colBorder
-                    font.family: "monospace"
+                    font.family: mt.fontMono
                     font.pixelSize: 13
                 }
             }
@@ -167,7 +167,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.folderShown
                             color: mt.pInkSub
-                            font.family: "monospace"
+                            font.family: mt.fontMono
                             font.pixelSize: 13
                         }
                     }

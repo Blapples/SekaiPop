@@ -75,7 +75,7 @@ Item {
             text: root.row ? root.row.key : ""
             elide: Text.ElideRight
             color: mt.pInkSub
-            font.family: "monospace"
+            font.family: mt.fontMono
             font.pixelSize: 13
         }
 

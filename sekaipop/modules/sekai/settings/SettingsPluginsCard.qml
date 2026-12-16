@@ -102,7 +102,7 @@ SectionCard {
                 anchors.centerIn: parent
                 text: "~/.config/sekaipop/plugins/"
                 color: mt.pInk
-                font.family: "monospace"
+                font.family: mt.fontMono
                 font.pixelSize: 16
             }
         }

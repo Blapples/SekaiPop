@@ -282,7 +282,7 @@ SettingsPage {
                         width: 70
                         text: modelData.hash
                         color: mt.pInkSub
-                        font.family: "monospace"
+                        font.family: mt.fontMono
                         font.pixelSize: 15
                     }
 

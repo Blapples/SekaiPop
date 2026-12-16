@@ -194,7 +194,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData.name
                             color: modelData.ok ? mt.pInk : mt.colBorder
-                            font.family: "monospace"
+                            font.family: mt.fontMono
                             font.pixelSize: 12
                         }
                     }

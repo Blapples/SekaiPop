@@ -114,7 +114,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.repo
                     color: mt.colBorder
-                    font.family: "monospace"
+                    font.family: mt.fontMono
                     font.pixelSize: 13
                 }
             }

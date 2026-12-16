@@ -94,7 +94,7 @@ Item {
                 verticalAlignment: Text.AlignVCenter
                 text: root.plugin ? root.plugin.id : ""
                 color: mt.pInkSub
-                font.family: "monospace"
+                font.family: mt.fontMono
                 font.pixelSize: 13
             }
 
@@ -135,7 +135,7 @@ Item {
                 visible: text !== ""
                 text: root.source ? root.source.code : ""
                 color: mt.pInk
-                font.family: "monospace"
+                font.family: mt.fontMono
                 font.pixelSize: 13
             }
 

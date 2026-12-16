@@ -131,7 +131,7 @@ Item {
                 verticalAlignment: Text.AlignVCenter
                 text: root.skipped ? "not loaded" : root.plugin ? root.plugin.id : ""
                 color: mt.pInkSub
-                font.family: root.skipped ? mt.fontFamily : "monospace"
+                font.family: root.skipped ? mt.fontFamily : mt.fontMono
                 font.pixelSize: root.skipped ? 15 : 13
                 font.weight: Font.Bold
             }
@@ -220,7 +220,7 @@ Item {
                 text: !root.origin ? "" : root.origin.kind === "repo" ? root.origin.repo
                     : PR.sourceLine("yours", "", false, root.origin.path, Quickshell.env("HOME") || "").code
                 color: mt.pInk
-                font.family: "monospace"
+                font.family: mt.fontMono
                 font.pixelSize: 13
             }
 
@@ -274,7 +274,7 @@ Item {
                 text: root.skipped ? root.skip.error : ""
                 wrapMode: Text.WrapAnywhere
                 color: mt.pInkSub
-                font.family: "monospace"
+                font.family: mt.fontMono
                 font.pixelSize: 13
             }
         }
