@@ -673,9 +673,8 @@ Scope {
                         root.finishCloseMenu()
                 }
 
-                entries: (root.activeMenuOpener && root.activeMenuOpener.children && root.activeMenuOpener.children.values && root.activeMenuOpener.children.values.length > 0)
-                    ? root.activeMenuOpener.children
-                    : ((root.menuItem && root.menuItem.entries) ? root.menuItem.entries : null)
+                entries: root.activeMenuOpener.children
+                fallbackEntries: (root.menuItem && root.menuItem.entries) ? root.menuItem.entries : null
                 texel: root.uiScale * Screen.devicePixelRatio
                 pinned: root.menuPinned
                 showPin: root.menuStack.length === 0

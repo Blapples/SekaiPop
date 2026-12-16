@@ -24,10 +24,13 @@ assert.ok(/function onMenuBarPeekRequested\(\)/.test(bar), "Bar.qml handles onMe
 assert.ok(/margins\.top: \(Qt\.platform\.os === "osx" && win\.barPosition === "top" && win\.menuBarPeeking\) \? 36 : 0/.test(bar), "Bar.qml margins.top reveals macOS menu bar on peek")
 assert.ok(/WlrLayershell\.layer: \(Qt\.platform\.os === "osx" && win\.barPosition === "top" && win\.menuBarPeeking\)\s*\?\s*WlrLayer\.Bottom\s*:\s*WlrLayer\.Top/.test(bar), "Bar.qml drops layer below macOS menu bar on peek")
 
-// 3. Verify TrayPopups.qml supports fallback item.entries
+// 3. Verify TrayPopups.qml and TrayMenu.qml support fallback item.entries
 const tp = read("modules/sekai/bar/TrayPopups.qml")
+const tm = read("modules/sekai/bar/TrayMenu.qml")
 assert.ok(/menuItem && menuItem\.entries/.test(tp), "TrayPopups reads menuItem.entries")
-assert.ok(/entries: \(opener\.children && opener\.children\.values && opener\.children\.values\.length > 0\)\s*\?\s*opener\.children\s*:\s*\(\(root\.menuItem && root\.menuItem\.entries\) \? root\.menuItem\.entries : null\)/.test(tp), "TrayPopups falls back to menuItem.entries")
+assert.ok(/entries:\s*root\.activeMenuOpener\.children/.test(tp), "TrayPopups binds activeMenuOpener.children")
+assert.ok(/fallbackEntries:\s*\(root\.menuItem && root\.menuItem\.entries\)\s*\?\s*root\.menuItem\.entries\s*:\s*null/.test(tp), "TrayPopups passes menuItem.entries fallback")
+assert.ok(/root\.fallbackEntries \|\| root\.entries/.test(tm), "TrayMenu falls back to fallbackEntries")
 assert.ok(/if \(entry && entry\.triggered\)\s*entry\.triggered\(\)/.test(tp), "TrayPopups triggers entry actions")
 
 // 4. Verify Aqua settings page & SettingsService

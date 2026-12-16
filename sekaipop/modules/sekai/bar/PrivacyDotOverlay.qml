@@ -107,7 +107,7 @@ PanelWindow {
                     visible: hoverArea.containsMouse && text.length > 0
                     text: PrivacyService.summary
                     font.pixelSize: 11
-                    font.family: mt.fontFamily ?? "sans-serif"
+                    font.family: mt.fontFamily
                     color: mt.colText ?? "#cdd6f4"
                     anchors.verticalCenter: parent.verticalCenter
                 }
