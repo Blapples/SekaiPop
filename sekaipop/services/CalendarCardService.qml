@@ -48,9 +48,17 @@ Singleton {
     // The card's size. "full" is the card as it has always been; "2x2" is the footprint the
     // clock, user card and weather card share (320 x 276), so the cards line up as a set.
     // Remembered across restarts. Switch it in Settings -> Desktop, with the size key that
-    // shows on the card while it is selected in Edit Desktop, or `ipc call calendarcard size 2x2|full`.
+    // shows on the card while it is selected in Edit Desktop, or
+    // `ipc call calendarcard size full|2x2|disc`.
     property string size: "full"
     readonly property bool small: root.size === "2x2"
+    // The disc (just today's date) is the third size. It is saved as a flag beside `size`
+    // ("2x2" plus tiny: true) rather than as a third `size` value, so a state file or a
+    // preset written by an older shell, which knows only full and 2x2, still reads as one
+    // of those. Only ever true while `small` is.
+    property bool tiny: false
+    // The three sizes as one name, for Settings and the size key: "full", "2x2" or "disc".
+    readonly property string face: root.tiny ? "disc" : root.size
     property real posX: -1           // -1 = never placed; widget picks a default
     property real posY: -1
     // The shell scale (ShellScale) posX / posY were saved at, in design pixels
@@ -138,17 +146,23 @@ Singleton {
         root.persist()
     }
 
-    // "2x2" (or "small") and "full"; anything else is "full".
+    // "full", "2x2" (or "small") and "disc" (or "tiny"); anything else is "full".
+    // Both parts are compared, so asking for 2x2 while the card is a disc (same `size`,
+    // only `tiny` differs) leaves the disc instead of returning early.
     function setSize(value) {
-        const v = (value === "2x2" || value === "small") ? "2x2" : "full"
-        if (v === root.size)
+        const disc = value === "disc" || value === "tiny"
+        const v = disc || value === "2x2" || value === "small" ? "2x2" : "full"
+        if (v === root.size && disc === root.tiny)
             return
         root.size = v
+        root.tiny = disc
         root.persist()
     }
 
+    // One step through the sizes: full -> 2 x 2 -> disc -> full. The Edit Desktop size key
+    // and `ipc call calendarcard toggleSize` both take it.
     function toggleSize() {
-        root.setSize(root.small ? "full" : "2x2")
+        root.setSize(root.tiny ? "full" : (root.small ? "disc" : "2x2"))
     }
 
     // ===== persistence =====
@@ -162,6 +176,7 @@ Singleton {
             screen: root.screenName,
             shown: root.shown,
             size: root.size,
+            tiny: root.tiny,
             events: root.events
         })
     }
@@ -179,6 +194,7 @@ Singleton {
                 root.screenName = s.screen
             root.shown = s.shown !== false
             root.size = s.size === "2x2" ? "2x2" : "full"
+            root.tiny = s.tiny === true && root.size === "2x2"
             root.setEvents(EM.parseAll(s.events))
         } catch (e) {
             // No file yet (first run) or an unreadable one: start with none.

@@ -1263,7 +1263,8 @@ ShellRoot {
         function toggle(): void { CalendarCardService.setShown(!CalendarCardService.shown) }
         function show(): void { CalendarCardService.setShown(true) }
         function hide(): void { CalendarCardService.setShown(false) }
-        // The card's size: 2x2 (the clock / user card / weather card footprint) or full.
+        // The card's size: full, 2x2 (the clock / user card / weather card footprint) or disc
+        // (just today's date). toggleSize steps full -> 2x2 -> disc -> full.
         function size(mode: string): void { CalendarCardService.setSize(mode) }
         function toggleSize(): void { CalendarCardService.toggleSize() }
         // An entry from a script: title, day (YYYY-MM-DD), time (HH:MM, or "" for all day),

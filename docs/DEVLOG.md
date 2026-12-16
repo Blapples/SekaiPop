@@ -4,6 +4,17 @@ The detailed notes written while SekaiPop was built: what each change touched, w
 and what was only read through, and how to check it. The short release notes are in
 `sekaipop/CHANGELOG.md`.
 
+## Unreleased — Calendar card: the disc size (PR #187, taken over from Anurag-J2004)
+
+**Run, not seen on screen.** `bash sekaipop/tests/run-all.sh`: all pass. No Quickshell was started on this checkout, so the disc, the three-way size key and the Settings choice have not been looked at yet.
+
+Anurag's PR added the disc with an always-visible corner key that stepped full → 2 x 2 → disc. The review asked for changes, and they handed the branch over; these are the changes on top of his commits:
+- The corner key is gone. `editMode/SizeKey.qml` says size keys only show in Edit Desktop, and every other card keeps to that. The disc is reached the same three ways as the other sizes: the Edit Desktop size key (now a three-step cycle with a DISC label), Settings > Desktop (a Disc option), and `ipc call calendarcard size disc`.
+- `CalendarCardService.setSize` takes `disc` and compares `size` and `tiny` together. Before, `size 2x2` on a disc returned early (the size was already "2x2") and left the disc showing, and Settings, which read `size`, showed "2 x 2" while it was one. `face` gives the one name; `setTiny` and the widget's `cycleSize` are gone, `toggleSize` is the cycle.
+- `PresetWidgets.qml`: `before: { tiny: false }`, so a preset saved before the disc existed is not worn as one. The stand-in calendar services in `preset-widgets-test` and `preset-frames-test` save `tiny` as the real one now does, and `registry_unit.js` checks that a 2 x 2 preset from before the disc takes the card off the disc.
+- `disc_size_test.js` read the card through `lib/themetext`, which turns every `mt.` into `Theme.`, then asserted no `Theme.` was there, so it could never pass; it reads the raw file now, runs `setSize` / `toggleSize` for real, and no longer asserts on #188's Google Calendar state. The doc pointed at `tests/calendar-card-test/`; the file is in `tests/calendar-test/`.
+- Comments that still said two sizes (the service, the ipc, the widget header) say three.
+
 ## Unreleased — Tests: the whole suite passes on `main` again
 
 **Run, not seen on screen.** `bash sekaipop/tests/run-all.sh` (new) on `main` before this (d4de2f3): 112 pass, 10 fail, and the run changed two tracked files (the analyzer test's `.pyc`s); `analyzer-test/run-tests.sh` also failed now and then. After: all 122 pass, nothing changed in the checkout. The same in the time zones Pacific/Kiritimati, America/Los_Angeles, Asia/Kolkata and Europe/Berlin, in the C locale and in German (that last one found the plugin bug below), and four analyzer runs at once all pass. For each failure, `git log -S` / `git log -L` on the lines it reads said whether the code had changed on purpose. Nothing was run on a live Quickshell: the one QML change adds a `WheelScroll`, as every other list has, and `qmllint` gives the same result on it as on `main`.

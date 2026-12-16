@@ -100,8 +100,9 @@ Singleton {
         },
 
         // Only the look (place, size, on / off): the events are yours. A preset saved before
-        // the size existed has the card as it always was: "full".
-        { id: "calendarcard", service: CalendarCardService, skip: ["events"], before: { size: "full" } },
+        // the size existed has the card as it always was: "full", and one saved before the
+        // disc existed is not a disc.
+        { id: "calendarcard", service: CalendarCardService, skip: ["events"], before: { size: "full", tiny: false } },
 
         // Only the look: the palette's colours, locks and favourites are yours. A preset saved
         // before the size existed has the card as it always was: "full".

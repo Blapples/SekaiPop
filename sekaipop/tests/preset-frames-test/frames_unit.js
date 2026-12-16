@@ -53,7 +53,7 @@ const PresetWidgets = {
         UserCardService: snapService({ x: 3, y: 4, shown: true }),
         WeatherCardService: snapService({ x: 5, y: 6, shown: true, style: "classic" }),
         VisualizerService: snapService({ x: 7, y: 8, shown: true, vertical: false, bandX: -1, perf: 1 }),
-        CalendarCardService: snapService({ x: 9, y: 9, shown: false, size: "full", events: [] }),
+        CalendarCardService: snapService({ x: 9, y: 9, shown: false, size: "full", tiny: false, events: [] }),
         PaletteService: snapService({ x: 1, y: 1, shown: false, size: "full", colors: [] }),
         TodoService, NotesService, ImageService, DesktopPresetService: root
     })

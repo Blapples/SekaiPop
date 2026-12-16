@@ -306,11 +306,13 @@ SettingsPage {
 
         SettingChoice {
             label: "Calendar card size"
-            sublabel: "2 x 2 is the same size as the clock, user and weather cards"
-            current: CalendarCardService.size
+            sublabel: "2 x 2 is the same size as the clock, user and weather cards; the disc is just today's date"
+            // `face`, not `size`: a disc is saved as size "2x2", and the picker must not read as 2 x 2 then.
+            current: CalendarCardService.face
             options: [
                 { id: "full", label: "Full", icon: "open_in_full" },
-                { id: "2x2", label: "2 x 2", icon: "close_fullscreen" }
+                { id: "2x2", label: "2 x 2", icon: "close_fullscreen" },
+                { id: "disc", label: "Disc", icon: "radio_button_unchecked" }
             ]
             onPicked: id => CalendarCardService.setSize(id)
         }
