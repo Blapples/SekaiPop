@@ -50,6 +50,28 @@ export LC_ALL=C
 export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/true SSH_ASKPASS=/bin/true
 export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=15"
 
+mtime_of() {
+    if [ "$(uname -s)" = "Darwin" ]; then
+        stat -f %m "$1" 2>/dev/null || echo 0
+    else
+        date -r "$1" +%s 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0
+    fi
+}
+
+run_timeout() {
+    secs="$1"
+    shift
+    if command -v timeout >/dev/null 2>&1; then
+        timeout "$secs" "$@"
+    else
+        "$@"
+    fi
+}
+
+canon() {
+    readlink -f "$1" 2>/dev/null || printf '%s' "$1"
+}
+
 valid_key() {
     case "$1" in
         ''|/*|*/|*..*|*//*) return 1 ;;
@@ -120,7 +142,7 @@ case "$mode" in
             fi
         fi
         rm -f "$err"
-        [ -f "$listcache" ] && echo "at=$(date -r "$listcache" +%s)"
+        [ -f "$listcache" ] && echo "at=$(mtime_of "$listcache")"
         exit 0
         ;;
 
@@ -187,9 +209,10 @@ case "$mode" in
         [ -f "$src/plugin.json" ] || { echo "status=error"; exit 0; }
         mkdir -p "$plugins" || exit 1
         # Only a link that is already one of ours (into the repos folder) may be replaced.
+        repos_real=$(canon "$repos")
         if [ -e "$dest" ] || [ -L "$dest" ]; then
-            case "$(readlink -f "$dest" 2>/dev/null)" in
-                "$repos"/*) ;;
+            case "$(canon "$dest")" in
+                "$repos_real"/*) ;;
                 *) echo "status=exists"; exit 0 ;;
             esac
         fi
@@ -206,7 +229,7 @@ case "$mode" in
                 continue
             fi
             mkdir -p "$cache"; err=$(mktemp "$cache/fetch.XXXXXX")
-            if ! timeout 60 git -C "$dir" fetch --quiet 2>"$err"; then
+            if ! run_timeout 60 git -C "$dir" fetch --quiet 2>"$err"; then
                 echo "status=$(reason_of "$err")"
                 rm -f "$err"
                 continue
@@ -258,15 +281,17 @@ case "$mode" in
         key="$1"
         valid_key "$key" || { echo "status=error"; exit 0; }
         dir="$repos/$key"
+        dir_real=$(canon "$dir")
+        repos_real=$(canon "$repos")
         for l in "$plugins"/*; do
             [ -L "$l" ] || continue
-            case "$(readlink -f "$l" 2>/dev/null)" in
-                "$dir"|"$dir"/*) rm -f "$l"; echo "unlinked=$(basename "$l")" ;;
+            case "$(canon "$l")" in
+                "$dir_real"|"$dir_real"/*) rm -f "$l"; echo "unlinked=$(basename "$l")" ;;
             esac
         done
         # Still inside the repos folder, as valid_key promised; then drop empty owner folders.
-        case "$(readlink -f "$dir" 2>/dev/null)" in
-            "$repos"/*) rm -rf "$dir" ;;
+        case "$dir_real" in
+            "$repos_real"/*) rm -rf "$dir" ;;
         esac
         rmdir "$(dirname "$dir")" 2>/dev/null
         echo "status=ok"
@@ -286,7 +311,7 @@ case "$mode" in
 
     list)
         [ -f "$listcache" ] || exit 0
-        echo "at=$(date -r "$listcache" +%s)"
+        echo "at=$(mtime_of "$listcache")"
         cat "$listcache"
         ;;
 

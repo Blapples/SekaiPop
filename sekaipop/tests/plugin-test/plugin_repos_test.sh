@@ -4,7 +4,7 @@
 # removing, and that nothing outside its own folders is touched.
 # Run: sh plugin_repos_test.sh
 here=$(cd "$(dirname "$0")/../.." && pwd)
-t=$(mktemp -d "${TMPDIR:-/tmp}/plugin-repos-test.XXXXXX")
+t=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/plugin-repos-test.XXXXXX")" && pwd -P)
 trap 'rm -rf "$t"' EXIT
 fails=0
 ok() { echo "  ok   $1"; }

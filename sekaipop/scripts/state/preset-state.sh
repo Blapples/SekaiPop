@@ -290,7 +290,25 @@ case "$mode" in
         [ -n "$4" ] || exit 2
         [ -f "$dir/$2.json" ] || { echo "no such preset" >&2; exit 1; }
         if [ "$2" != "$3" ]; then
-            [ -e "$dir/$3.json" ] && { echo "name taken" >&2; exit 3; }
+            if [ -e "$dir/$3.json" ] && ! [ "$dir/$2.json" -ef "$dir/$3.json" ]; then
+                echo "name taken" >&2
+                exit 3
+            fi
+            if [ "$dir/$2.json" -ef "$dir/$3.json" ]; then
+                for part in images frames; do
+                    if [ -d "$dir/$2.$part" ]; then
+                        rm -rf -- "$dir/.rename-$$.$part"
+                        mv -- "$dir/$2.$part" "$dir/.rename-$$.$part" || exit 1
+                        mv -- "$dir/.rename-$$.$part" "$dir/$3.$part" \
+                            || { mv -- "$dir/.rename-$$.$part" "$dir/$2.$part" 2>/dev/null; exit 1; }
+                    fi
+                done
+                printf '%s\n' "$4" > "$dir/$3.json.tmp" || exit 1
+                rm -f -- "$dir/$2.json"
+                mv "$dir/$3.json.tmp" "$dir/$3.json" \
+                    || { rm -f "$dir/$3.json.tmp"; exit 1; }
+                exit 0
+            fi
             # A folder of pictures left behind by a preset that is gone (a crash
             # between its two files) must not come along with the new name.
             rm -rf -- "$dir/$3.images"

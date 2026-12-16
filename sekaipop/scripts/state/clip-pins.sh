@@ -43,7 +43,12 @@ case "$mode" in
         preview="$2"
         case "$id" in '' | *[!0-9]*) exit 2 ;; esac
         mkdir -p "$dir" || exit 1
-        pin=$(date +%s%3N)
+        pin=$(date +%s%3N 2>/dev/null)
+        case "$pin" in
+            ''|*[!0-9]*)
+                pin=$(python3 -c 'import time; print(int(time.time()*1000))' 2>/dev/null || printf '%s000' "$(date +%s)")
+                ;;
+        esac
         # Two pins in the same millisecond (a double press): take the next free name.
         while [ -e "$dir/$pin.data" ]; do pin=$((pin + 1)); done
         cliphist decode "$id" > "$dir/$pin.tmp" && [ -s "$dir/$pin.tmp" ] || { rm -f "$dir/$pin.tmp"; exit 1; }

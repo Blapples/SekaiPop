@@ -235,10 +235,15 @@ Singleton {
     // ===== telling you =====
     function alarm(title, body) {
         Quickshell.execDetached(["notify-send", "-a", "Timer", "-i", "material:alarm", title, body])
-        Quickshell.execDetached(["sh", "-c",
-            "canberra-gtk-play -i alarm-clock-elapsed 2>/dev/null"
-            + " || paplay /usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga 2>/dev/null"
-            + " || paplay /usr/share/sounds/freedesktop/stereo/complete.oga 2>/dev/null"])
+        if (Qt.platform.os === "osx") {
+            Quickshell.execDetached(["sh", "-c",
+                "afplay /System/Library/Sounds/Glass.aiff 2>/dev/null || afplay /System/Library/Sounds/Ping.aiff 2>/dev/null"])
+        } else {
+            Quickshell.execDetached(["sh", "-c",
+                "canberra-gtk-play -i alarm-clock-elapsed 2>/dev/null"
+                + " || paplay /usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga 2>/dev/null"
+                + " || paplay /usr/share/sounds/freedesktop/stereo/complete.oga 2>/dev/null"])
+        }
     }
 
     // ===== the clock =====

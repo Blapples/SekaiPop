@@ -42,7 +42,8 @@ assert.ok(fs.existsSync(path.join(dir, "Day.json")))
 
 // capitals only, and the same name
 assert.strictEqual(sh("rename", "Day", "DAY", json("DAY")).status, 0)
-assert.ok(fs.existsSync(path.join(dir, "DAY.json")) && !fs.existsSync(path.join(dir, "Day.json")))
+const entries = fs.readdirSync(dir)
+assert.ok(entries.includes("DAY.json") && !entries.includes("Day.json"))
 assert.strictEqual(sh("rename", "DAY", "DAY", json("DAY")).status, 0)
 assert.ok(fs.existsSync(path.join(dir, "DAY.json")))
 

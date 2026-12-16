@@ -4,7 +4,7 @@
 # and reading a secret file. Needs nothing but sh.
 #   sh tests/plugin-test/plugin_state_test.sh
 here=$(cd "$(dirname "$0")/../.." && pwd)
-t=$(mktemp -d) && trap 'rm -rf "$t"' EXIT
+t=$(cd "$(mktemp -d)" && pwd -P) && trap 'rm -rf "$t"' EXIT
 fail=0
 ok()  { printf '  ok   %s\n' "$1"; }
 bad() { printf '  FAIL %s\n' "$1"; fail=1; }

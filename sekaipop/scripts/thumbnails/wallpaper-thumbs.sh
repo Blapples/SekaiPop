@@ -35,8 +35,14 @@ is_video() {
 }
 
 key() {
-    st=$(stat -c '%s-%Y' "$1" 2>/dev/null) || st=0
-    printf '%s|%s' "$1" "$st" | md5sum | cut -d' ' -f1
+    st=$(stat -c '%s-%Y' "$1" 2>/dev/null || stat -f '%z-%m' "$1" 2>/dev/null) || st=0
+    if have md5sum; then
+        printf '%s|%s' "$1" "$st" | md5sum | cut -d' ' -f1
+    elif have md5; then
+        printf '%s|%s' "$1" "$st" | md5 -q
+    else
+        printf '%s|%s' "$1" "$st" | shasum | cut -d' ' -f1
+    fi
 }
 
 media_files() {
@@ -64,6 +70,8 @@ make_thumb() {
         convert "$f[0]" -thumbnail "${width}x" -quality 82 "$tmp" 2>/dev/null
     elif have ffmpeg; then
         ffmpeg -v error -y -i "$f" -frames:v 1 -vf "scale=$width:-2" "$tmp" 2>/dev/null
+    elif [ "$(uname -s)" = "Darwin" ] && have sips; then
+        sips -Z "$width" -s format jpeg "$f" --out "$tmp" >/dev/null 2>&1
     else
         return 1
     fi

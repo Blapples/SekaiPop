@@ -296,7 +296,7 @@ Singleton {
         repeat: true
         onTriggered: {
             if (!sizer.running && root.fetchItem)
-                sizer.exec(["sh", "-c", 'stat -c %s "$0" 2>/dev/null || echo 0', root.folder + "/" + WH.fileName(root.fetchItem) + ".part"])
+                sizer.exec(["sh", "-c", '(stat -c %s "$0" 2>/dev/null || stat -f %z "$0" 2>/dev/null || echo 0)', root.folder + "/" + WH.fileName(root.fetchItem) + ".part"])
         }
     }
 
