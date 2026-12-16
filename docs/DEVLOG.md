@@ -14,6 +14,32 @@ Anurag's PR added the disc with an always-visible corner key that stepped full �
 - `PresetWidgets.qml`: `before: { tiny: false }`, so a preset saved before the disc existed is not worn as one. The stand-in calendar services in `preset-widgets-test` and `preset-frames-test` save `tiny` as the real one now does, and `registry_unit.js` checks that a 2 x 2 preset from before the disc takes the card off the disc.
 - `disc_size_test.js` read the card through `lib/themetext`, which turns every `mt.` into `Theme.`, then asserted no `Theme.` was there, so it could never pass; it reads the raw file now, runs `setSize` / `toggleSize` for real, and no longer asserts on #188's Google Calendar state. The doc pointed at `tests/calendar-card-test/`; the file is in `tests/calendar-test/`.
 - Comments that still said two sizes (the service, the ipc, the widget header) say three.
+## Unreleased — Air quality in the weather popup and card (PR #186, by Anurag-J2004)
+
+**Not checked on a live shell.** No Quickshell was started: the tab, the card's air key, the
+Settings switch and the "No reading" state have not been seen on screen. What was run:
+`tests/aqi-test/aqi_math_test.js` and the new `aqi_wiring_test.js` in node, and the whole suite
+(`bash sekaipop/tests/run-all.sh`).
+
+Anurag-J2004's PR #186 brought the feature (AqiPanel.qml, AqiMath.js, the tab, the card's air
+key, the place override, docs/AIR-QUALITY.md); it was closed after review and taken over here,
+with these fixes on top:
+- `services/WeatherSource.qml`: `airOverride` was built from `SettingsService.get` into a new
+  object, so it re-ran at every save of any option (SettingsService replaces its whole `values`
+  object on each save), and `onAirOverrideChanged` blanked the air and asked Open-Meteo again
+  400 ms later. It reads two string properties now, which only signal on a real change.
+- `weather.air` (on by default): off, `fetchAir()` asks nothing, a running request is stopped
+  (and not reported as a failure), the popup's tabs and the card's air key are hidden, and the
+  Settings fields for the place go with them. Desktop presets keep it, like `weather.location`.
+- `modules/common/functions/AqiMath.js`: a missing value or sub-index was read as 0, so an
+  answer with no index showed "AQI 0, Good, air is clean". Missing is null now, with `NONE`
+  ("No reading", grey, index -1) as its level, `aqiText()` and each pollutant's
+  `valueText` / `subText` showing a dash; the panel and the card show those texts and hide the
+  scale's marker with no index.
+- The CHANGELOG line moved to the top of Unreleased (it had also eaten the blank line before
+  `## 1.0.0`). The `mt` declared inside `AqiPanel.qml`'s `TileLabel` stays: an inline component
+  can't see the file's ids, and the other inline components in the shell declare theirs the same
+  way. "Sensitive" stays short (docs/AIR-QUALITY.md, "The levels").
 
 ## Unreleased — Tests: the whole suite passes on `main` again
 
