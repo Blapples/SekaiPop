@@ -123,7 +123,7 @@ for (const f of files) {
 eq(bad, [], "no font family written out by hand (route it through the theme's fontFamily, or add it to the allowed list with a reason in docs/SHELL-FONT.md)")
 
 // The deliberate ones are still where docs/SHELL-FONT.md says they are.
-const monoFiles = files.filter(f => /family:\s*[^\n]*"monospace"/.test(fs.readFileSync(f, "utf8"))).map(rel).sort()
+const monoFiles = files.filter(f => /family:\s*[^\n]*("monospace"|\bfontMono\b)/.test(fs.readFileSync(f, "utf8"))).map(rel).sort()
 ok(monoFiles.length >= 10, "the monospace texts (" + monoFiles.length + " files)")
 ok(read("modules/common/ThemeSet.qml").includes('readonly property string iconFont: "Material Symbols Rounded"'), "the icon font is the theme's iconFont")
 
