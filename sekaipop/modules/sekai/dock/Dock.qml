@@ -1231,6 +1231,10 @@ PanelWindow {
             FilesStackService.openTrashInManager()
             return
         }
+        if (Qt.platform.os === "osx") {
+            FilesStackService.openInManager(FilesStackService.placePath(key))
+            return
+        }
         Quickshell.execDetached(["sh", "-c", "d=$(xdg-user-dir \"$1\" 2>/dev/null); xdg-open \"${d:-$HOME}\"", "sh", key])
     }
 

@@ -208,7 +208,7 @@ Singleton {
         "dock.badges": true,            // notification counts on keys
         "dock.clickMinimizes": true,    // clicking the app you are in minimizes its window
         "dock.media": true,             // the small media player at the end of the dock
-        "dock.filesCommand": "xdg-open \"$HOME\"",   // what the dock's Files key runs (through sh -c) when it is not set to open the folder stack
+        "dock.filesCommand": Qt.platform.os === "osx" ? "open \"$HOME\"" : "xdg-open \"$HOME\"",   // what the dock's Files key runs (through sh -c) when it is not set to open the folder stack
         "dock.filesMode": "stack",      // what the Files key does: stack (the folder card, DockFilesCard.qml) | manager (runs filesCommand)
         "dock.files.folder": "",        // the folder the stack starts in: "" = Downloads, a place (Documents, Pictures...) or a path
         "dock.files.view": "grid",      // grid | list

@@ -30,6 +30,7 @@ import qs.modules.common
 Singleton {
     id: root
 
+    readonly property bool isMac: Qt.platform.os === "osx"
     readonly property string home: Quickshell.env("HOME") || ""
 
     // ===== settings =====
@@ -85,7 +86,7 @@ Singleton {
 
     readonly property var placeNames: ({
         DOWNLOAD: "Downloads", DOCUMENTS: "Documents", PICTURES: "Pictures",
-        VIDEOS: "Videos", MUSIC: "Music", DESKTOP: "Desktop", TRASH: "Trash"
+        VIDEOS: root.isMac ? "Movies" : "Videos", MUSIC: "Music", DESKTOP: "Desktop", TRASH: "Trash"
     })
 
     // The row of places along the top of the Files card (DockFilesCard.qml), in this order.
@@ -103,7 +104,7 @@ Singleton {
     // holds one .trashinfo per item (where it came from, when it was deleted).
     readonly property string dataHome: Quickshell.env("XDG_DATA_HOME") || (root.home + "/.local/share")
     readonly property string trashDir: root.dataHome + "/Trash"
-    readonly property string trashPath: root.trashDir + "/files"
+    readonly property string trashPath: root.isMac ? (root.home + "/.Trash") : (root.trashDir + "/files")
 
     function inTrash(path) {
         const p = String(path)
@@ -428,16 +429,26 @@ Singleton {
 
     // The default application (folders: the default file manager).
     function open(path) {
-        Quickshell.execDetached(["xdg-open", path])
+        if (root.isMac)
+            Quickshell.execDetached(["open", path])
+        else
+            Quickshell.execDetached(["xdg-open", path])
     }
 
     function openInManager(dir) {
-        Quickshell.execDetached(["xdg-open", dir])
+        if (root.isMac)
+            Quickshell.execDetached(["open", dir])
+        else
+            Quickshell.execDetached(["xdg-open", dir])
     }
 
     // The file manager with the item selected (FileManager1 over D-Bus); the folder
     // that holds it, when no file manager answers.
     function reveal(path) {
+        if (root.isMac) {
+            Quickshell.execDetached(["open", "-R", path])
+            return
+        }
         const dir = path.substring(0, Math.max(1, path.lastIndexOf("/")))
         Quickshell.execDetached(["sh", "-c",
             "gdbus call --session --dest org.freedesktop.FileManager1 --object-path /org/freedesktop/FileManager1 "
@@ -446,11 +457,18 @@ Singleton {
     }
 
     function copyPath(path) {
-        Quickshell.execDetached(["wl-copy", "--", path])
+        if (root.isMac)
+            Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | pbcopy", "sh", path])
+        else
+            Quickshell.execDetached(["wl-copy", "--", path])
     }
 
     // On the clipboard as a file: paste it in a file manager.
     function copyFile(path) {
+        if (root.isMac) {
+            Quickshell.execDetached(["osascript", "-e", "on run argv\nset the clipboard to POSIX file (item 1 of argv)\nend run", path])
+            return
+        }
         Quickshell.execDetached(["sh", "-c", "printf '%s\\r\\n' \"$1\" | wl-copy --type text/uri-list", "sh", root.fileUrl(path)])
     }
 
@@ -460,6 +478,12 @@ Singleton {
 
     // Empties the trash (gio when there is one, else the two folders' contents).
     function emptyTrash() {
+        if (root.isMac) {
+            Quickshell.execDetached(["sh", "-c",
+                "find \"$1\" -mindepth 1 -delete >/dev/null 2>&1 || osascript -e 'tell application \"Finder\" to empty the trash' >/dev/null 2>&1",
+                "sh", root.trashPath])
+            return
+        }
         Quickshell.execDetached(["sh", "-c",
             "gio trash --empty >/dev/null 2>&1 || find \"$1/files\" \"$1/info\" -mindepth 1 -delete >/dev/null 2>&1",
             "sh", root.trashDir])
@@ -494,6 +518,10 @@ Singleton {
 
     // Opens the trash in the file manager (trash:/// when gio knows it).
     function openTrashInManager() {
+        if (root.isMac) {
+            Quickshell.execDetached(["open", root.trashPath])
+            return
+        }
         Quickshell.execDetached(["sh", "-c",
             "gio open trash:/// >/dev/null 2>&1 || xdg-open \"$1\"", "sh", root.trashPath])
     }
