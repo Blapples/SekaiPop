@@ -1,0 +1,46 @@
+# Starter skhd keybinds for SekaiPop on macOS.
+# Copy to ~/.config/skhd/skhdrc and run: skhd --start-service
+# Note: Tap Command alone (Apps launcher) and Cmd+Ctrl+Q (Lock) can also be
+# handled directly by quickshell-macos GlobalShortcut (shortcuts.json).
+
+# ---- Shell panels ----
+cmd + alt - n : qs -c sekaipop ipc call phone toggle
+cmd + alt - a : qs -c sekaipop ipc call phone go apps
+cmd + alt - i : qs -c sekaipop ipc call phone go settings
+cmd + alt - e : qs -c sekaipop ipc call desktopedit toggle
+cmd + alt - w : qs -c sekaipop ipc call wallpaperpicker toggle
+cmd + alt - t : qs -c sekaipop ipc call theme toggle
+cmd + alt - d : qs -c sekaipop ipc call theme darkToggle
+cmd + alt - f : qs -c sekaipop ipc call focus toggle
+cmd + alt - p : qs -c sekaipop ipc call presets toggle
+cmd + alt - o : qs -c sekaipop ipc call overview toggle
+cmd + alt - b : qs -c sekaipop ipc call bar toggle
+cmd + alt - k : qs -c sekaipop ipc call quickpanel keepAwake
+shift + cmd + alt - 0x2C : qs -c sekaipop ipc call cheatsheet toggle
+
+# ---- Region capture & recording ----
+shift + cmd + alt - s : qs -c sekaipop ipc call region screenshot
+shift + cmd + alt - x : qs -c sekaipop ipc call region save
+shift + cmd + alt - t : qs -c sekaipop ipc call region ocr
+shift + cmd + alt - g : qs -c sekaipop ipc call region search
+shift + cmd + alt - r : qs -c sekaipop ipc call region toggleRecord
+shift + cmd + alt - v : qs -c sekaipop ipc call region recordSound
+
+# ---- Window focus (yabai) ----
+cmd + alt - left  : yabai -m window --focus west
+cmd + alt - down  : yabai -m window --focus south
+cmd + alt - up    : yabai -m window --focus north
+cmd + alt - right : yabai -m window --focus east
+
+# ---- Swap windows ----
+shift + cmd + alt - left  : yabai -m window --swap west
+shift + cmd + alt - down  : yabai -m window --swap south
+shift + cmd + alt - up    : yabai -m window --swap north
+shift + cmd + alt - right : yabai -m window --swap east
+
+# ---- Spaces ----
+cmd + alt - 1 : yabai -m space --focus 1
+cmd + alt - 2 : yabai -m space --focus 2
+cmd + alt - 3 : yabai -m space --focus 3
+cmd + alt - 4 : yabai -m space --focus 4
+cmd + alt - 5 : yabai -m space --focus 5
