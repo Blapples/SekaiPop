@@ -17,8 +17,20 @@ cd "$(dirname "$0")"
 
 QSB=qsb
 if ! command -v "$QSB" >/dev/null 2>&1; then
-    for candidate in /usr/lib/qt6/bin/qsb /usr/lib/qt6-shadertools/bin/qsb; do
-        if [ -x "$candidate" ]; then
+    qt_libexec=""
+    if command -v qmake6 >/dev/null 2>&1; then
+        qt_libexec=$(qmake6 -query QT_INSTALL_LIBEXECS 2>/dev/null || true)
+    elif command -v qtpaths6 >/dev/null 2>&1; then
+        qt_libexec=$(qtpaths6 --query QT_INSTALL_LIBEXECS 2>/dev/null || true)
+    fi
+    for candidate in \
+        ${qt_libexec:+"$qt_libexec/qsb"} \
+        /opt/homebrew/share/qt/libexec/qsb \
+        /opt/homebrew/opt/qt/share/qt/libexec/qsb \
+        /usr/local/share/qt/libexec/qsb \
+        /usr/lib/qt6/bin/qsb \
+        /usr/lib/qt6-shadertools/bin/qsb; do
+        if [ -n "$candidate" ] && [ -x "$candidate" ]; then
             QSB="$candidate"
             break
         fi
@@ -26,12 +38,9 @@ if ! command -v "$QSB" >/dev/null 2>&1; then
 fi
 
 if ! command -v "$QSB" >/dev/null 2>&1 && [ ! -x "$QSB" ]; then
-    echo "error: qsb not found on PATH or in /usr/lib/qt6/bin." >&2
-    echo "  Arch: pacman -S qt6-shadertools" >&2
-    echo "  (that installs qsb to /usr/lib/qt6/bin, which this script" >&2
-    echo "  checks automatically — if it's still not found, your Qt6" >&2
-    echo "  install may put it somewhere else; find it with:" >&2
-    echo "  sudo find / -name qsb -type f 2>/dev/null)" >&2
+    echo "error: qsb not found on PATH, Homebrew Qt, or /usr/lib/qt6/bin." >&2
+    echo "  Arch:  pacman -S qt6-shadertools" >&2
+    echo "  macOS: brew install qt" >&2
     exit 1
 fi
 

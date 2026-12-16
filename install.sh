@@ -11,6 +11,7 @@
 # and  ./install.sh --restore  puts it back.
 #
 # Usage:  ./install.sh [options] [-- options for install-deps.sh]
+#   --check             run check-deps.sh and exit
 #   --dry-run           show what would happen, change nothing
 #   --yes               no questions
 #   --rice DIR          the sekaipop folder (default: ./sekaipop next to this script)
@@ -30,9 +31,10 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 
-REPLACED=0; DRY=0; YES=0; RICE=""; HYPR=auto; KITTY=auto; NODEPS=0; WITH_TESTS=0; RESTORE=0; RESTORE_KITTY=0; DEPS_ARGS=()
+REPLACED=0; DRY=0; YES=0; CHECK=0; RICE=""; HYPR=auto; KITTY=auto; NODEPS=0; WITH_TESTS=0; RESTORE=0; RESTORE_KITTY=0; DEPS_ARGS=()
 while [ $# -gt 0 ]; do
     case "$1" in
+        --check) CHECK=1 ;;
         --dry-run) DRY=1 ;;
         --yes|-y) YES=1 ;;
         --rice) shift; RICE=${1:-} ;;
@@ -104,7 +106,17 @@ QS_DEST="$CFG/quickshell/sekaipop"
 TS=$(date +%Y%m%d-%H%M%S)
 hypr_running() { [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && have hyprctl && hyprctl version >/dev/null 2>&1; }
 
-banner "SekaiPop installer" "Quickshell + Hyprland desktop"
+IS_MAC=0; [ "$(uname -s)" = "Darwin" ] && IS_MAC=1
+if [ "$CHECK" = 1 ]; then
+    [ -f "$HERE/check-deps.sh" ] || { echo "check-deps.sh not found next to install.sh" >&2; exit 1; }
+    exec bash "$HERE/check-deps.sh"
+fi
+
+if [ "$IS_MAC" = 1 ]; then
+    banner "SekaiPop installer" "Quickshell + macOS (Aqua) desktop"
+else
+    banner "SekaiPop installer" "Quickshell + Hyprland desktop"
+fi
 
 if [ "$RESTORE_KITTY" = 1 ]; then
     step "Restoring Kitty colours"
@@ -169,34 +181,39 @@ FIRST_INSTALL=0; [ -f "$QS_DEST/shell.qml" ] || FIRST_INSTALL=1
 VERSION=$(cat "$RICE/VERSION" 2>/dev/null || echo unknown)
 ok "rice: $RICE ${D}(version $VERSION)${Z}"
 
-# Hyprland config: Lua needs Hyprland 0.55+
-HV=""
-if have hyprctl && hypr_running; then HV=$(hyprctl version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1)
-elif have Hyprland; then HV=$(Hyprland --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1); fi
-if [ -n "$HV" ]; then ok "Hyprland $HV"; else info "Hyprland: not found / version unknown"; fi
-HAVE_CFG=0; [ -f "$HYPR_DEST/hyprland.lua" ] || [ -f "$HYPR_DEST/hyprland.conf" ] && HAVE_CFG=1
-SRC_HYPR="$HERE/hypr"
-[ -d "$SRC_HYPR" ] || { [ "$HYPR" = skip ] || [ "$HYPR" = merge ] || { echo "The preconfigured Hyprland files are missing ($SRC_HYPR)." >&2; exit 1; }; }
+if [ "$IS_MAC" = 1 ]; then
+    ok "platform: macOS $(sw_vers -productVersion 2>/dev/null || echo Darwin)"
+    [ "$HYPR" = auto ] && HYPR=mac
+else
+    # Hyprland config: Lua needs Hyprland 0.55+
+    HV=""
+    if have hyprctl && hypr_running; then HV=$(hyprctl version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1)
+    elif have Hyprland; then HV=$(Hyprland --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1); fi
+    if [ -n "$HV" ]; then ok "Hyprland $HV"; else info "Hyprland: not found / version unknown"; fi
+    HAVE_CFG=0; [ -f "$HYPR_DEST/hyprland.lua" ] || [ -f "$HYPR_DEST/hyprland.conf" ] && HAVE_CFG=1
+    SRC_HYPR="$HERE/hypr"
+    [ -d "$SRC_HYPR" ] || { [ "$HYPR" = skip ] || [ "$HYPR" = merge ] || { echo "The preconfigured Hyprland files are missing ($SRC_HYPR)." >&2; exit 1; }; }
 
-if [ "$HYPR" = auto ]; then
-    HYPR=full
-    if [ "$HAVE_CFG" = 1 ]; then
-        if grep -qsE 'SekaiPop( \(pjsekai\))?: Hyprland configuration' "$HYPR_DEST/hyprland.lua" 2>/dev/null; then
-            info "your Hyprland config is already the sekaipop one: it will be updated (your custom/ folder is kept)"
-        else
-            warn "you already have a Hyprland config in $HYPR_DEST."
-            info "'full' replaces it with the sekaipop one (keybinds, rules, autostart). Yours is moved to"
-            info "$CFG/hypr.sekaipop-backup-$TS and  ./install.sh --restore  puts it back."
-            ask "Replace it? (n = keep yours and only add the small sekaipop_session file)" || HYPR=merge
+    if [ "$HYPR" = auto ]; then
+        HYPR=full
+        if [ "$HAVE_CFG" = 1 ]; then
+            if grep -qsE 'SekaiPop( \(pjsekai\))?: Hyprland configuration' "$HYPR_DEST/hyprland.lua" 2>/dev/null; then
+                info "your Hyprland config is already the sekaipop one: it will be updated (your custom/ folder is kept)"
+            else
+                warn "you already have a Hyprland config in $HYPR_DEST."
+                info "'full' replaces it with the sekaipop one (keybinds, rules, autostart). Yours is moved to"
+                info "$CFG/hypr.sekaipop-backup-$TS and  ./install.sh --restore  puts it back."
+                ask "Replace it? (n = keep yours and only add the small sekaipop_session file)" || HYPR=merge
+            fi
         fi
     fi
+    if [ "$HYPR" = full ] && [ -n "$HV" ] && ! ver_ge "$HV" 0.55; then
+        warn "Hyprland $HV is older than 0.55, which is the first with the Lua config this installer writes."
+        warn "Falling back to 'merge' (your hyprlang config stays; a small sekaipop_session.conf is added)."
+        HYPR=merge
+    fi
+    info "Hyprland config mode: $HYPR"
 fi
-if [ "$HYPR" = full ] && [ -n "$HV" ] && ! ver_ge "$HV" 0.55; then
-    warn "Hyprland $HV is older than 0.55, which is the first with the Lua config this installer writes."
-    warn "Falling back to 'merge' (your hyprlang config stays; a small sekaipop_session.conf is added)."
-    HYPR=merge
-fi
-info "Hyprland config mode: $HYPR"
 
 # ------------------------------------------------------------------ 1. dependencies
 if [ "$NODEPS" = 0 ]; then
@@ -252,10 +269,15 @@ fi
 
 # shaders: .qsb files are built with Qt 6.12 and older Qt cannot read them
 QTV=$(pacman -Q qt6-base 2>/dev/null | awk '{print $2}' | grep -oE '^[0-9]+\.[0-9]+')
+if [ -z "$QTV" ] && have qmake6; then
+    QTV=$(qmake6 -query QT_VERSION 2>/dev/null | grep -oE '^[0-9]+\.[0-9]+')
+elif [ -z "$QTV" ] && have qtpaths6; then
+    QTV=$(qtpaths6 --qt-version 2>/dev/null | grep -oE '^[0-9]+\.[0-9]+')
+fi
 if [ -n "$QTV" ] && ! ver_ge "$QTV" 6.12; then
     info "Qt $QTV is older than 6.12: rebuilding the shaders once"
     if [ -f "$QS_DEST/shaders/compile-shaders.sh" ]; then
-        run bash "$QS_DEST/shaders/compile-shaders.sh" || fail "shader build failed (needs qt6-shadertools)"
+        run bash "$QS_DEST/shaders/compile-shaders.sh" || fail "shader build failed (needs qt6-shadertools / qt)"
     fi
 elif [ -n "$QTV" ]; then
     ok "Qt $QTV: the shipped shaders work as they are"
@@ -353,6 +375,10 @@ gen_monitors_lua() { # gen_monitors_lua <file>
     } > "$out"
 }
 
+if [ "$IS_MAC" = 1 ]; then
+    step "3. macOS desktop"
+    info "starter LaunchAgent, yabairc, and skhdrc live in $HERE/macos/ (see macos/README.md)"
+else
 # ------------------------------------------------------------------ 3. Hyprland
 step "3. Hyprland"
 # Your own config is saved under a time-stamped name (and kept for good: --restore uses it).
@@ -434,6 +460,7 @@ if [ -f /usr/share/wayland-sessions/hyprland.desktop ]; then
 else
     warn "no Hyprland session file found in /usr/share/wayland-sessions: is the hyprland package installed?"
 fi
+fi
 
 # ------------------------------------------------------------------ done
 step "Done"
@@ -451,9 +478,19 @@ fi
 # Skip mode leaves the restart to the user because startup can write Hyprland overrides.
 shell_running() { have qs && ! qs list -p "$QS_DEST" 2>/dev/null | grep -q "No running instances"; }
 restart_shell() {
-    setsid -f sh "$QS_DEST/scripts/system/restart-shell.sh" "$QS_DEST" >/dev/null 2>&1 && ok "shell restarted on the new files"
+    if have setsid; then
+        setsid -f sh "$QS_DEST/scripts/system/restart-shell.sh" "$QS_DEST" >/dev/null 2>&1 && ok "shell restarted on the new files"
+    else
+        nohup sh "$QS_DEST/scripts/system/restart-shell.sh" "$QS_DEST" >/dev/null 2>&1 &
+        ok "shell restarted on the new files"
+    fi
 }
-if [ "$DRY" = 0 ] && [ "$HYPR" = full ] && hypr_running; then
+if [ "$DRY" = 0 ] && [ "$IS_MAC" = 1 ] && [ "$HYPR" != skip ]; then
+    if [ "$REPLACED" = 1 ] && shell_running; then
+        printf '\n'
+        ask "The shell is running on the old files. Restart it now?" && restart_shell
+    fi
+elif [ "$DRY" = 0 ] && [ "$HYPR" = full ] && hypr_running; then
     printf '\n'
     if ask "You are inside Hyprland now. Reload it and start the shell right away?"; then
         hyprctl reload >/dev/null 2>&1
@@ -475,10 +512,16 @@ else
     result bad "Finished with ${#FAILED[@]} problem(s), see above"
 fi
 printf '\n  %sNext%s\n' "$B" "$Z"
-nx "If you did not reload above: log out and back in (pick the plain Hyprland session)."
-printf '      %sThe shell starts by itself. By hand:%s  %sqs -c sekaipop%s\n' "$D" "$Z" "$B" "$Z"
-nx "Keybinds: ${B}Super + /${Z} opens the cheat sheet.  ${B}Super${Z} (tap) = apps.  ${B}Super + I${Z} = settings."
-nx "Config mistakes are written to ${B}~/.cache/sekaipop/hypr-errors.log${Z} (the rest still loads)."
-nx "Undo the Hyprland part:  ${B}./install.sh --restore${Z}"
+if [ "$IS_MAC" = 1 ]; then
+    nx "Start the shell:  ${B}qs-start -c sekaipop${Z}  (or ${B}qs -c sekaipop${Z})"
+    nx "Starter LaunchAgent, yabairc & skhdrc: see ${B}macos/README.md${Z}"
+    nx "Sign Quickshell.app (${B}QS_CODESIGN_IDENTITY=\"Quickshell Dev\"${Z}) and grant TCC permissions in System Settings."
+else
+    nx "If you did not reload above: log out and back in (pick the plain Hyprland session)."
+    printf '      %sThe shell starts by itself. By hand:%s  %sqs -c sekaipop%s\n' "$D" "$Z" "$B" "$Z"
+    nx "Keybinds: ${B}Super + /${Z} opens the cheat sheet.  ${B}Super${Z} (tap) = apps.  ${B}Super + I${Z} = settings."
+    nx "Config mistakes are written to ${B}~/.cache/sekaipop/hypr-errors.log${Z} (the rest still loads)."
+    nx "Undo the Hyprland part:  ${B}./install.sh --restore${Z}"
+fi
 printf '\n'
 [ "${#FAILED[@]}" -eq 0 ]

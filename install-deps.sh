@@ -111,9 +111,78 @@ have() { command -v "$1" >/dev/null 2>&1; }
 [ "${SEKAIPOP_FULL_INSTALL:-0}" = 1 ] || banner "SekaiPop dependencies" "packages, fonts, services, groups"
 step "Checking the system"
 [ "$(id -u)" = 0 ] && { echo "Run this as your normal user, not root (it calls sudo itself)." >&2; exit 1; }
-have pacman || { echo "pacman not found: this installer is for Arch-based systems. Read DEPENDENCIES.md for the package list." >&2; exit 1; }
-have sudo   || { echo "sudo not found: install it first (pacman -S sudo) and add yourself to the wheel group." >&2; exit 1; }
 [ "$DRY" = 1 ] && info "DRY RUN: nothing will be changed."
+
+if [ "$(uname -s)" = "Darwin" ]; then
+    export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+    have brew || { echo "Homebrew not found: install it from https://brew.sh" >&2; exit 1; }
+    ok "platform: macOS $(sw_vers -productVersion 2>/dev/null || echo Darwin)"
+    xcode-select -p >/dev/null 2>&1 && ok "Xcode Command Line Tools" || warn "Xcode Command Line Tools recommended (xcode-select --install)"
+
+    MAC_CORE=(jq curl git python3 blueutil media-control smudge/smudge/nightlight fontconfig)
+    MAC_OPT=(ffmpeg imagemagick tesseract)
+    MAC_WANT=("${MAC_CORE[@]}")
+    [ "$CORE_ONLY" = 0 ] && [ "$DESKTOP" = 1 ] && MAC_WANT+=("${MAC_OPT[@]}")
+    [ "$WITH_OPT" = 1 ] && MAC_WANT+=(skhd songrec)
+
+    step "1. Homebrew packages"
+    installed_brew=$(brew list --formula 2>/dev/null || true)
+    MAC_MISSING=()
+    for pkg in "${MAC_WANT[@]}"; do
+        short=${pkg##*/}
+        if printf '%s\n' "$installed_brew" | grep -qxF "$short" || have "$short"; then
+            ok "$short"
+        else
+            MAC_MISSING+=("$pkg")
+        fi
+    done
+    if [ "${#MAC_MISSING[@]}" -gt 0 ]; then
+        info "missing Homebrew formulas: ${MAC_MISSING[*]}"
+        if ask "Install missing Homebrew packages?"; then
+            run brew install "${MAC_MISSING[@]}" || fail "brew install failed for: ${MAC_MISSING[*]}"
+        else
+            warn "skipped Homebrew packages: ${MAC_MISSING[*]}"
+        fi
+    else
+        ok "all requested Homebrew formulas are installed"
+    fi
+
+    have qs || warn "quickshell-macos (qs) not found on PATH — build/install it from quickshell-macos first"
+    have yabai || warn "yabai not found — install yabai for tiling, spaces, and bar reservation"
+    have matugen || info "optional: install matugen (cargo install matugen or brew install matugen) for Wallpaper (matugen) theme"
+
+    if [ "$FONTS" = 1 ]; then
+        step "2. macOS fonts"
+        FONT_DIR="$HOME/Library/Fonts"
+        [ "$DRY" = 1 ] || mkdir -p "$FONT_DIR"
+        if [ -f "$FONT_DIR/GoogleSansFlex-VariableFont_GRAD,ROND,opsz,slnt,wdth,wght.ttf" ] || (have fc-list && fc-list 2>/dev/null | grep -qi "Google Sans Flex"); then
+            info "Google Sans Flex already installed"
+        else
+            info "installing Google Sans Flex into $FONT_DIR"
+            run_sh 'set -e; d=$(mktemp -d); git clone --depth 1 --recurse-submodules https://github.com/end-4/google-sans-flex "$d/gsf"; cp "$d/gsf/"*.ttf "$HOME/Library/Fonts/"; rm -rf "$d"' \
+                || fail "Google Sans Flex install failed"
+        fi
+        if [ -f "$FONT_DIR/MaterialSymbolsRounded.ttf" ] || (have fc-list && fc-list 2>/dev/null | grep -qi "Material Symbols Rounded"); then
+            info "Material Symbols Rounded already installed"
+        else
+            info "installing Material Symbols Rounded into $FONT_DIR"
+            run_sh 'curl -fsSL "https://raw.githubusercontent.com/google/material-design-icons/master/variablefont/MaterialSymbolsRounded%5BFILL%2CGRAD%2Copsz%2Cwght%5D.ttf" -o "$HOME/Library/Fonts/MaterialSymbolsRounded.ttf"' \
+                || fail "Material Symbols Rounded install failed"
+        fi
+    fi
+
+    [ "${SEKAIPOP_FULL_INSTALL:-0}" = 1 ] && exit "${#FAILED[@]}"
+    step "Done"
+    if [ "${#FAILED[@]}" -eq 0 ]; then result ok "macOS dependencies are in place"; else result bad "Finished with ${#FAILED[@]} problem(s), see above"; fi
+    printf '\n  %sNext%s\n' "$B" "$Z"
+    nx "Ensure quickshell-macos (${B}qs${Z}) and ${B}yabai${Z} are installed (see ${B}macos/README.md${Z})."
+    nx "Run ${B}./check-deps.sh${Z} to verify core, feature, and TCC readiness."
+    nx "Install the shell:  ${B}./install.sh${Z}"
+    exit "${#FAILED[@]}"
+fi
+
+have pacman || { echo "pacman not found: this installer is for Arch-based systems (or macOS with Homebrew)." >&2; exit 1; }
+have sudo   || { echo "sudo not found: install it first (pacman -S sudo) and add yourself to the wheel group." >&2; exit 1; }
 ok "distro: $(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-unknown}")"
 
 # ---------------------------------------------------------------- package lists

@@ -22,8 +22,13 @@
 
 set -euo pipefail
 
-REPO=${SEKAIPOP_REPO:-https://github.com/Blapples/SekaiPop.git}
-REF=${SEKAIPOP_REF:-main}
+if [ "$(uname -s)" = "Darwin" ]; then
+    REPO=${SEKAIPOP_REPO:-https://github.com/biennvops/SekaiPop.git}
+    REF=${SEKAIPOP_REF:-macos-support}
+else
+    REPO=${SEKAIPOP_REPO:-https://github.com/Blapples/SekaiPop.git}
+    REF=${SEKAIPOP_REF:-main}
+fi
 KEEP=${SEKAIPOP_DIR:-}
 # A preview uses a disposable download even when a persistent checkout was configured.
 for a in "$@"; do
@@ -64,7 +69,7 @@ elif have curl && have tar; then
     TAR="${REPO%.git}/archive/${REF}.tar.gz"
     curl -fsSL "$TAR" | tar -xz --strip-components=1 -C "$DIR"
 else
-    die "Need git, or curl and tar. On Arch:  sudo pacman -S git"
+    die "Need git, or curl and tar. Arch: sudo pacman -S git  |  macOS: xcode-select --install"
 fi
 [ -f "$DIR/install.sh" ] || die "The download has no install.sh: wrong SEKAIPOP_REF or SEKAIPOP_REPO?"
 chmod +x "$DIR/install.sh" "$DIR/install-deps.sh" "$DIR/check-deps.sh" 2>/dev/null || true
@@ -72,7 +77,7 @@ chmod +x "$DIR/install.sh" "$DIR/install-deps.sh" "$DIR/check-deps.sh" 2>/dev/nu
 # ---- install.sh asks questions with read: give it the real terminal, because under
 #      "curl | bash" its stdin is this script, not the keyboard
 QUIET=0
-for a in "$@"; do case "$a" in --yes|-y|--dry-run|-h|--help) QUIET=1 ;; esac; done
+for a in "$@"; do case "$a" in --yes|-y|--dry-run|--check|-h|--help) QUIET=1 ;; esac; done
 if [ -t 0 ]; then
     INPUT=/dev/stdin
 elif { : </dev/tty; } 2>/dev/null; then

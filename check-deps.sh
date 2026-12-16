@@ -40,7 +40,9 @@ UI_W=$(tput cols 2>/dev/null || echo 72); case "$UI_W" in ''|*[!0-9]*) UI_W=72 ;
 rep() { local i s=""; for ((i = 0; i < $2; i++)); do s+=$1; done; printf '%s' "$s"; }
 
 n_ok=0; n_t1=0; n_t2=0; n_t3=0
-declare -A MISS   # key "<tier>:<repo>" -> names joined with |
+# Bash 3.2 compatible missing-package store: MISS_<tier>_<repo> holds |-delimited names.
+miss_get() { eval "printf '%s' \"\${MISS_${1}_${2}:-}\""; }
+miss_set() { eval "MISS_${1}_${2}=\$3"; }
 
 section() { local n=$((UI_W - ${#1} - 5)); [ "$n" -lt 3 ] && n=3
     printf '\n%s%s%s %s%s%s %s%s%s\n' "$C" "$G_HR$G_HR" "$Z" "$B" "$1" "$Z" "$D" "$(rep "$G_HR" "$n")" "$Z"; }
@@ -68,14 +70,15 @@ record() {
 
 # add_pkg <tier> <pkg> <repo>   (a package listed in a lower tier is not repeated in a higher one)
 add_pkg() {
-    local tier=$1 pkg=$2 repo=$3 t k
+    local tier=$1 pkg=$2 repo=$3 t cur
     [ -z "$pkg" ] && return
-    case "$repo" in pac|aur) ;; *) repo=manual ;; esac
+    case "$repo" in pac|aur|brew) ;; *) repo=manual ;; esac
     for t in 1 2 3; do
-        k="$t:$repo"
-        case "|${MISS[$k]:-}|" in *"|$pkg|"*) return ;; esac
+        cur=$(miss_get "$t" "$repo")
+        case "|$cur|" in *"|$pkg|"*) return ;; esac
     done
-    MISS["$tier:$repo"]+="${MISS[$tier:$repo]:+|}$pkg"
+    cur=$(miss_get "$tier" "$repo")
+    miss_set "$tier" "$repo" "${cur:+$cur|}$pkg"
 }
 
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -93,30 +96,141 @@ any() {
 # font <tier> <name to look for> <pkg or hint> <repo> [note]
 font() { fc-list 2>/dev/null | grep -qi -- "$2"; record "$1" "font: $2" $((! $? )) "$3" "$4" "${5:-}"; }
 
+printf '\n  %s%s %sSekaiPop dependency check%s   %s(read-only, nothing is installed)%s\n' "$PK" "$G_NOTE" "$B" "$Z" "$D" "$Z"
+
+check_rice_folder() {
+    section "Rice folder (only if already copied)"
+    RICE="${SEKAIPOP_DIR:-$HOME/.config/quickshell/sekaipop}"
+    if [ -f "$RICE/shell.qml" ]; then
+        printf '  %sfound %s (version %s)%s\n' "$D" "$RICE" "$(cat "$RICE/VERSION" 2>/dev/null || echo '?')" "$Z"
+        miss=0
+        for f in shaders/sekai_blocks.frag.qsb shaders/welcome_warp.frag.qsb assets/images/default-wallpaper.png scripts/theming/matugen-template.json; do
+            [ -f "$RICE/$f" ] || { printf '  %s[MISS]%s %s\n' "$R" "$Z" "$f"; miss=1; n_t1=$((n_t1 + 1)); }
+        done
+        [ "$miss" = 0 ] && printf '  %s[ ok ]%s shaders, assets and templates are in place\n' "$G" "$Z"
+    else
+        printf '  %snot installed at %s yet (set SEKAIPOP_DIR to check another path)%s\n' "$D" "$RICE" "$Z"
+    fi
+}
+
+show_tier() { # <tier> <title>
+    local t=$1 title=$2
+    local pac=$(miss_get "$t" pac) aur=$(miss_get "$t" aur) brw=$(miss_get "$t" brew) man=$(miss_get "$t" manual) m
+    [ -z "$pac$aur$brw$man" ] && return
+    pac=${pac//|/ }; aur=${aur//|/ }; brw=${brw//|/ }
+    printf '\n  %s%s%s\n' "$B" "$title" "$Z"
+    [ -n "$brw" ] && printf '    brew install %s\n' "$brw"
+    [ -n "$pac" ] && printf '    sudo pacman -S --needed %s\n' "$pac"
+    [ -n "$aur" ] && printf '    yay -S %s\n' "$aur"
+    if [ -n "$man" ]; then
+        printf '    install by hand:\n'
+        while IFS= read -r m; do printf '      - %s\n' "$m"; done <<<"${man//|/$'\n'}"
+    fi
+}
+
+if [ "$(uname -s)" = "Darwin" ]; then
+    export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+    section "System"
+    [ "$(id -u)" = 0 ] && printf '  %s[warn]%s running as root; run this as your normal user\n' "$Y" "$Z"
+    printf '  %smacOS: %s%s\n' "$D" "$(sw_vers -productVersion 2>/dev/null || echo Darwin)" "$Z"
+    cmd 1 brew "Homebrew (https://brew.sh)" manual
+    have swift && record 1 "swift / Xcode CLT" 1 "" manual || record 1 "swift / Xcode CLT (xcode-select --install)" 0 "xcode-select --install" manual
+    cmd 1 jq jq brew
+    cmd 1 curl curl brew
+    cmd 1 git git brew
+    cmd 1 python3 python brew
+
+    section "Quickshell & Cocoa"
+    cmd 1 qs "quickshell-macos (install via quickshell-macos/install.sh)" manual
+    if have qs; then
+        qs_ver=$(qs --version 2>/dev/null | head -n1 || true)
+        [ -n "$qs_ver" ] && printf '  %s%s%s\n' "$D" "$qs_ver" "$Z"
+    fi
+    cmd 2 yabai yabai brew "tiling, workspaces, and bar space reservation"
+    if have yabai && ! pgrep -x yabai >/dev/null 2>&1; then
+        printf '  %s[note]%s yabai is installed but not running (yabai --start-service)\n' "$Y" "$Z"
+    fi
+
+    section "Fonts"
+    mac_font() {
+        local tier=$1 label=$2 pat=$3 hint=$4 found=0
+        if ls "$HOME/Library/Fonts" /Library/Fonts 2>/dev/null | grep -qiE "$pat"; then
+            found=1
+        elif have fc-list && fc-list 2>/dev/null | grep -qiE "$pat"; then
+            found=1
+        fi
+        record "$tier" "font: $label" "$found" "$hint" manual
+    }
+    mac_font 1 "Google Sans Flex" "Google[- ]?Sans[- ]?Flex" "./install-deps.sh (installs into ~/Library/Fonts)"
+    mac_font 1 "Material Symbols Rounded" "Material[- ]?Symbols[- ]?Rounded" "./install-deps.sh (installs into ~/Library/Fonts)"
+
+    section "Features & Tools"
+    cmd 2 blueutil blueutil brew "Bluetooth pairing & device control"
+    cmd 2 media-control media-control brew "Now Playing / MPRIS shim"
+    cmd 2 nightlight smudge/smudge/nightlight brew "Night Light (Night Shift)"
+    cmd 2 fc-list fontconfig brew "Shell font picker listing"
+    cmd 2 matugen matugen brew "Wallpaper (matugen) dynamic theme"
+    cmd 2 ffmpeg ffmpeg brew "video wallpaper stills & music recognition"
+    any 3 "image cropper (magick / convert / sips)" imagemagick brew magick convert sips
+    cmd 3 tesseract tesseract brew "region OCR text copy"
+    cmd 3 skhd skhd brew "external keybinds"
+    cmd 3 songrec songrec brew "music recognition"
+
+    section "Signing & Permissions"
+    ident=$(security find-identity -v -p codesigning 2>/dev/null | head -n1 || true)
+    if printf '%s' "$ident" | grep -qE '[0-9A-F]{40}'; then
+        record 3 "code-signing identity present" 1 "" manual
+    else
+        record 3 "code-signing identity (recommended for persistent TCC grants)" 0 "create 'Quickshell Dev' cert (see macos/README.md)" manual
+    fi
+    probe_bin=$(command -v qs-privacy-probe 2>/dev/null || true)
+    if [ -n "$probe_bin" ] && [ -u "$probe_bin" ]; then
+        record 3 "qs-privacy-probe setuid root" 1 "" manual
+    else
+        record 3 "qs-privacy-probe setuid root (optional, for native dot suppression)" 0 "sudo chown root:wheel && sudo chmod u+s (see macos/README.md)" manual
+    fi
+
+    check_rice_folder
+
+    section "Summary"
+    printf '  ok: %s%d%s   core missing: %s%d%s   features missing: %s%d%s   optional missing: %s%d%s\n' \
+        "$G" "$n_ok" "$Z" "$R" "$n_t1" "$Z" "$Y" "$n_t2" "$Z" "$D" "$n_t3" "$Z"
+    if [ "$n_t1" -eq 0 ]; then printf '  %s%s %sCore is complete: the shell can start.%s\n' "$G" "$G_OK" "$B" "$Z"
+    else printf '  %s%s %s%d core item(s) missing: install them first.%s\n' "$R" "$G_BAD" "$B" "$n_t1" "$Z"; fi
+    show_tier 1 "Install first (core):"
+    if [ "$ONLY_CORE" = 0 ]; then
+        show_tier 2 "Then, for the features you want:"
+        show_tier 3 "Optional extras:"
+    fi
+    printf '\n'
+    [ "$n_t1" -eq 0 ]
+    exit $?
+fi
+
 # Directories where Qt looks for QML modules
 QML_DIRS=()
 for d in "${QML_IMPORT_PATH:-}" "${QML2_IMPORT_PATH:-}"; do
-    IFS=: read -ra parts <<<"$d"; for p in "${parts[@]}"; do [ -n "$p" ] && QML_DIRS+=("$p"); done
+    [ -n "$d" ] || continue
+    IFS=: read -ra parts <<<"$d"; for p in "${parts[@]:-}"; do [ -n "$p" ] && QML_DIRS+=("$p"); done
 done
 for q in qmake6 qmake-qt6; do
     if have "$q"; then d=$("$q" -query QT_INSTALL_QML 2>/dev/null) && [ -n "$d" ] && QML_DIRS+=("$d"); fi
 done
 QML_DIRS+=(/usr/lib/qt6/qml /usr/lib64/qt6/qml /usr/lib/x86_64-linux-gnu/qt6/qml /usr/lib/aarch64-linux-gnu/qt6/qml /usr/local/lib/qt6/qml)
 
-# qml <tier> <module/path> <pkg> [repo] [note]
 qml() {
     local d found=0
     for d in "${QML_DIRS[@]}"; do [ -d "$d/$2" ] && { found=1; break; }; done
     record "$1" "QML module $2" "$found" "$3" "${4:-pac}" "${5:-}"
 }
 
-# Directories where Qt looks for plugins
 QT_PLUG_DIRS=()
 for q in qmake6 qmake-qt6; do
     if have "$q"; then d=$("$q" -query QT_INSTALL_PLUGINS 2>/dev/null) && [ -n "$d" ] && QT_PLUG_DIRS+=("$d"); fi
 done
 QT_PLUG_DIRS+=(/usr/lib/qt6/plugins /usr/lib64/qt6/plugins /usr/lib/x86_64-linux-gnu/qt6/plugins /usr/lib/aarch64-linux-gnu/qt6/plugins)
-# qtplugin <tier> <glob under the plugin dir> <pkg> <label> [note]
+
 qtplugin() {
     local tier=$1 glob=$2 pkg=$3 label=$4 note=${5:-} d f found=0
     for d in "${QT_PLUG_DIRS[@]}"; do
@@ -124,8 +238,6 @@ qtplugin() {
     done
     record "$tier" "$label" "$found" "$pkg" pac "$note"
 }
-
-printf '\n  %s%s %sSekaiPop dependency check%s   %s(read-only, nothing is installed)%s\n' "$PK" "$G_NOTE" "$B" "$Z" "$D" "$Z"
 
 # --------------------------------------------------------------------------
 section "System"
@@ -439,20 +551,7 @@ done
 [ "$conflict" = 0 ] && printf '  %s[ ok ]%s no conflicting notification daemon or polkit agent running\n' "$G" "$Z"
 printf '  %s[note]%s if you log in from a display manager, pick plain Hyprland, not the uwsm one (end-4 says the same)%s\n' "$Y" "$Z" ""
 
-# --------------------------------------------------------------------------
-section "Rice folder (only if already copied)"
-# --------------------------------------------------------------------------
-RICE="${SEKAIPOP_DIR:-$HOME/.config/quickshell/sekaipop}"
-if [ -f "$RICE/shell.qml" ]; then
-    printf '  %sfound %s (version %s)%s\n' "$D" "$RICE" "$(cat "$RICE/VERSION" 2>/dev/null || echo '?')" "$Z"
-    miss=0
-    for f in shaders/sekai_blocks.frag.qsb shaders/welcome_warp.frag.qsb assets/images/default-wallpaper.png scripts/theming/matugen-template.json; do
-        [ -f "$RICE/$f" ] || { printf '  %s[MISS]%s %s\n' "$R" "$Z" "$f"; miss=1; n_t1=$((n_t1 + 1)); }
-    done
-    [ "$miss" = 0 ] && printf '  %s[ ok ]%s shaders, assets and templates are in place\n' "$G" "$Z"
-else
-    printf '  %snot installed at %s yet (set SEKAIPOP_DIR to check another path)%s\n' "$D" "$RICE" "$Z"
-fi
+check_rice_folder
 
 # --------------------------------------------------------------------------
 section "Summary"
@@ -461,19 +560,6 @@ printf '  ok: %s%d%s   core missing: %s%d%s   features missing: %s%d%s   optiona
     "$G" "$n_ok" "$Z" "$R" "$n_t1" "$Z" "$Y" "$n_t2" "$Z" "$D" "$n_t3" "$Z"
 if [ "$n_t1" -eq 0 ]; then printf '  %s%s %sCore is complete: the shell can start.%s\n' "$G" "$G_OK" "$B" "$Z"
 else printf '  %s%s %s%d core item(s) missing: install them first.%s\n' "$R" "$G_BAD" "$B" "$n_t1" "$Z"; fi
-
-show_tier() { # <tier> <title>
-    local t=$1 title=$2 pac="${MISS[$1:pac]:-}" aur="${MISS[$1:aur]:-}" man="${MISS[$1:manual]:-}" m
-    [ -z "$pac$aur$man" ] && return
-    pac=${pac//|/ }; aur=${aur//|/ }
-    printf '\n  %s%s%s\n' "$B" "$title" "$Z"
-    [ -n "$pac" ] && printf '    sudo pacman -S --needed %s\n' "$pac"
-    [ -n "$aur" ] && printf '    yay -S %s\n' "$aur"
-    if [ -n "$man" ]; then
-        printf '    install by hand:\n'
-        while IFS= read -r m; do printf '      - %s\n' "$m"; done <<<"${man//|/$'\n'}"
-    fi
-}
 show_tier 1 "Install first (core):"
 if [ "$ONLY_CORE" = 0 ]; then
     show_tier 2 "Then, for the features you want:"
