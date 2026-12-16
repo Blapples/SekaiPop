@@ -18,19 +18,20 @@ import qs.services
 Singleton {
     id: root
 
+    readonly property bool isMac: Qt.platform.os === "osx"
     property bool available: false
     property bool cleaned: false
-    readonly property bool watching: SettingsService.flag("launcher.clipboard") && root.available && root.cleaned
+    readonly property bool watching: !root.isMac && SettingsService.flag("launcher.clipboard") && root.available && root.cleaned
 
     Process {
-        running: true
+        running: !root.isMac
         command: ["sh", "-c", "command -v cliphist >/dev/null && command -v wl-copy >/dev/null"]
         onExited: (code, status) => root.available = (code === 0)
     }
 
     // Leftovers from an earlier shell (or from both launchers) go first.
     Process {
-        running: true
+        running: !root.isMac
         command: ["pkill", "-f", "wl-paste --type (text|image) --watch cliphist store$"]
         onExited: root.cleaned = true
     }

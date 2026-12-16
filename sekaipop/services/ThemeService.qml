@@ -58,6 +58,8 @@ import "../modules/common/functions/CustomPalettes.js" as CP
 Singleton {
     id: root
 
+    readonly property bool isMac: Qt.platform.os === "osx"
+
     readonly property var baseGroups: [
         { id: "vs", name: "Virtual Singer", c: { border: "#555473", A: "#04feee", B: "#00ffcb", deep: "#232235", rimHi: "#9796b8", bezel: "#3d3d52", wallLight: "#b3b2d4", wallMid: "#6e6d94", wallDark: "#48475f", hardware: "#191828", divider: "#e4e4ec", lens: "#4b45b5", glint: "#a9a6ff", hoverTint: "#d9fff6", boardBg: "#f3fbf9", boardDot: "#cfe6e1", lockMint: "#7fe8d8", lockPink: "#ff75ac" } },
         { id: "leoneed", name: "Leo/need", c: { border: "#2d3775", A: "#8ea3ff", B: "#9fd8ff", deep: "#181e3f", rimHi: "#808bce", bezel: "#2a3265", wallLight: "#a8b0de", wallMid: "#4958b8", wallDark: "#313a75", hardware: "#12162e", divider: "#dee1f2", lens: "#5968b3", glint: "#c1ccff", hoverTint: "#f1f9ff", boardBg: "#f3f8fb", boardDot: "#cfdde6" } },
@@ -1093,7 +1095,7 @@ Singleton {
     }
 
     function checkSystem() {
-        if (hintsProc.running)
+        if (root.isMac || hintsProc.running)
             return
         hintsProc.exec(["sh", root.systemScript, "hints"])
     }
@@ -1136,7 +1138,7 @@ Singleton {
     }
 
     function runSystem(force) {
-        if (!root.systemSync || !SettingsService.loaded || root.systemTargets === "")
+        if (root.isMac || !root.systemSync || !SettingsService.loaded || root.systemTargets === "")
             return
         const args = root.systemArgs(force)
         if (args !== null)

@@ -167,7 +167,7 @@ ShellRoot {
     // HyprmonService (the hyprmon display handler) is a singleton as well: read here so it
     // starts with the shell, not when Settings > Hyprland is first opened. Its switching
     // on plug / unplug and its "never no screen" check must run from the first frame.
-    readonly property bool hyprmonHandlerOn: HyprmonService.on
+    readonly property bool hyprmonHandlerOn: Qt.platform.os !== "osx" && HyprmonService.on
 
     // One tray for the whole shell, so a pin made from one monitor's
     // bar shows up on every other monitor's bar too.
@@ -184,7 +184,10 @@ ShellRoot {
     // (see the README's Polkit section) — stop hyprpolkitagent/
     // polkit-gnome/lxqt-policykit if hyprland.lua or your session
     // currently starts one of those.
-    PolkitPrompt {}
+    Loader {
+        active: Qt.platform.os !== "osx"
+        sourceComponent: Component { PolkitPrompt {} }
+    }
 
     // The welcome screen (services/WelcomeService.qml / WelcomeScreen.qml):
     // a short first-start tour in the style of the reference video, shown
@@ -288,7 +291,7 @@ ShellRoot {
 
     // The app fonts picked in the Settings are put back at start if something changed them,
     // so this singleton has to exist from the start as well.
-    readonly property bool appFontsReady: AppFontService.ready
+    readonly property bool appFontsReady: Qt.platform.os !== "osx" && AppFontService.ready
 
     // The Quick Panel is the front door of the ONE phone (see QuickPanel.qml's
     // header): Quick, the Apps screen and the Settings live in it, behind one

@@ -78,7 +78,7 @@ Item {
     property bool darkMode: true
 
     Process {
-        running: true
+        running: Qt.platform.os !== "osx"
         command: [
             "setpriv", "--pdeathsig", "TERM", "bash", "-c",
             "gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null; "

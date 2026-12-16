@@ -508,7 +508,7 @@ Singleton {
         function onTrackTitleChanged() { root.maybeLookupGenre() }
     }
 
-    Component.onCompleted: root.refresh()
+    Component.onCompleted: if (Qt.platform.os !== "osx") root.refresh()
 
     // ===== the readers =====
     Process {
