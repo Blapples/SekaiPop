@@ -62,10 +62,82 @@ Singleton {
         && !GameModeService.enabled && !LockState.desktopAsleep
 
     readonly property string conf: Directories.script("cava/cava-pc.conf")
+    readonly property bool isMac: Qt.platform.os === "osx"
+    property var macTap: null
+    property bool macDemanded: false
+
+    function feedBands(bands) {
+        if (root.widgetDemand > 0)
+            root.raw = bands
+        if (!root.pillWanted)
+            return
+        // Visualizer sensitivity (0.5 .. 2.5) scales the bands; 1000 is cava's top.
+        const s = VisualizerService.sensitivity
+        const out = new Array(bands.length)
+        for (let i = 0; i < bands.length; i++)
+            out[i] = Math.min(1000, bands[i] * s)
+        // A frame equal to the last one changes nothing on screen, but assigning it
+        // still tells every media pill (one per monitor) to repaint and re-blur its
+        // wave and to commit a bar frame to the compositor. A player that is
+        // "playing" silence sends such frames (all zeros) up to 60 times a second.
+        const last = root.points
+        let same = last.length === out.length
+        for (let i = 0; same && i < out.length; i++) {
+            if (last[i] !== out[i])
+                same = false
+        }
+        if (!same)
+            root.points = out
+    }
+
+    function syncMacDemand() {
+        if (!root.macTap)
+            return
+        const want = root.wanted
+        if (want === root.macDemanded)
+            return
+        root.macDemanded = want
+        root.macTap.demandBands50(want ? 1 : -1)
+        if (!want) {
+            root.points = []
+            root.raw = []
+        }
+    }
+
+    onWantedChanged: root.syncMacDemand()
+
+    Component.onCompleted: {
+        if (!root.isMac)
+            return
+        try {
+            const box = Qt.createQmlObject('import QtQuick; import Quickshell.Cocoa as Cocoa; QtObject { readonly property var tap: Cocoa.AudioTap }', root, "PcCavaMacTap")
+            if (box && box.tap && box.tap.supported) {
+                root.macTap = box.tap
+                root.syncMacDemand()
+            }
+        } catch (e) {
+            console.warn("PcCavaService: native AudioTap unavailable: " + e)
+        }
+    }
+
+    Component.onDestruction: {
+        if (root.macTap && root.macDemanded) {
+            root.macDemanded = false
+            root.macTap.demandBands50(-1)
+        }
+    }
+
+    Connections {
+        target: root.macTap
+        function onBands50Changed() {
+            if (root.macDemanded)
+                root.feedBands(root.macTap.bands50)
+        }
+    }
 
     Process {
         id: cava
-        running: root.wanted
+        running: !root.isMac && root.wanted
         command: ["setpriv", "--pdeathsig", "TERM", "nice", "-n", "5", "cava", "-p", root.conf]
 
         stdout: SplitParser {
@@ -80,27 +152,7 @@ Singleton {
                     if (!isNaN(v))
                         bands.push(v)
                 }
-                if (root.widgetDemand > 0)
-                    root.raw = bands
-                if (!root.pillWanted)
-                    return
-                // Visualizer sensitivity (0.5 .. 2.5) scales the bands; 1000 is cava's top.
-                const s = VisualizerService.sensitivity
-                const out = new Array(bands.length)
-                for (let i = 0; i < bands.length; i++)
-                    out[i] = Math.min(1000, bands[i] * s)
-                // A frame equal to the last one changes nothing on screen, but assigning it
-                // still tells every media pill (one per monitor) to repaint and re-blur its
-                // wave and to commit a bar frame to the compositor. A player that is
-                // "playing" silence sends such frames (all zeros) up to 60 times a second.
-                const last = root.points
-                let same = last.length === out.length
-                for (let i = 0; same && i < out.length; i++) {
-                    if (last[i] !== out[i])
-                        same = false
-                }
-                if (!same)
-                    root.points = out
+                root.feedBands(bands)
             }
         }
 

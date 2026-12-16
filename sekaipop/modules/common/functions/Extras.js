@@ -225,12 +225,12 @@ function inkFor(c) {
 // ===== actions =====
 var ACTIONS = [
     { id: "lock",      title: "Lock screen",          sub: "Lock with the shell's lockscreen",  glyph: "lock",               keys: "lock screen security",             ipc: ["lock", "lock"] },
-    { id: "sleep",     title: "Sleep",                sub: "Suspend to RAM",                    glyph: "bedtime",            keys: "suspend sleep",                    argv: ["systemctl", "suspend"] },
-    { id: "hibernate", title: "Hibernate",            sub: "Suspend to disk",                   glyph: "downloading",        keys: "hibernate",                        argv: ["systemctl", "hibernate"], confirm: true },
-    { id: "reboot",    title: "Restart",              sub: "Reboot the computer",               glyph: "restart_alt",        keys: "reboot restart",                   argv: ["systemctl", "reboot"], confirm: true },
-    { id: "poweroff",  title: "Shut down",            sub: "Power the computer off",            glyph: "power_settings_new", keys: "poweroff power off shutdown",      argv: ["systemctl", "poweroff"], confirm: true },
-    { id: "logout",    title: "Log out",              sub: "End the Hyprland session",          glyph: "logout",             keys: "logout log out sign out exit",     argv: ["sh", "-c", "hyprctl dispatch 'hl.dsp.exit()' >/dev/null 2>&1; sleep 1; hyprctl dispatch exit >/dev/null 2>&1; sleep 1; if [ -n \"$XDG_SESSION_ID\" ]; then loginctl terminate-session \"$XDG_SESSION_ID\"; else loginctl terminate-user \"$USER\"; fi"], confirm: true },
-    { id: "firmware",  title: "Reboot to firmware",   sub: "Restart into BIOS / UEFI setup",    glyph: "memory",             keys: "bios uefi firmware setup",         argv: ["systemctl", "reboot", "--firmware-setup"], confirm: true },
+    { id: "sleep",     title: "Sleep",                sub: "Suspend to RAM",                    glyph: "bedtime",            keys: "suspend sleep",                    argv: ["systemctl", "suspend"], macArgv: ["pmset", "sleepnow"] },
+    { id: "hibernate", title: "Hibernate",            sub: "Suspend to disk",                   glyph: "downloading",        keys: "hibernate",                        argv: ["systemctl", "hibernate"], confirm: true, linuxOnly: true },
+    { id: "reboot",    title: "Restart",              sub: "Reboot the computer",               glyph: "restart_alt",        keys: "reboot restart",                   argv: ["systemctl", "reboot"], macArgv: ["osascript", "-e", "tell application \"System Events\" to restart"], confirm: true },
+    { id: "poweroff",  title: "Shut down",            sub: "Power the computer off",            glyph: "power_settings_new", keys: "poweroff power off shutdown",      argv: ["systemctl", "poweroff"], macArgv: ["osascript", "-e", "tell application \"System Events\" to shut down"], confirm: true },
+    { id: "logout",    title: "Log out",              sub: "End the current session",           glyph: "logout",             keys: "logout log out sign out exit",     argv: ["sh", "-c", "hyprctl dispatch 'hl.dsp.exit()' >/dev/null 2>&1; sleep 1; hyprctl dispatch exit >/dev/null 2>&1; sleep 1; if [ -n \"$XDG_SESSION_ID\" ]; then loginctl terminate-session \"$XDG_SESSION_ID\"; else loginctl terminate-user \"$USER\"; fi"], macArgv: ["osascript", "-e", "tell application \"System Events\" to log out"], confirm: true },
+    { id: "firmware",  title: "Reboot to firmware",   sub: "Restart into BIOS / UEFI setup",    glyph: "memory",             keys: "bios uefi firmware setup",         argv: ["systemctl", "reboot", "--firmware-setup"], confirm: true, linuxOnly: true },
     { id: "panel",     title: "Quick Panel",          sub: "Open or close the phone panel",     glyph: "smartphone",         keys: "phone panel notifications quick",  ipc: ["quickpanel", "toggle"] },
     { id: "wallpaper", title: "Wallpapers",           sub: "Open the wallpaper board",          glyph: "photo_library",      keys: "wallpaper background picker",      ipc: ["wallpaperpicker", "toggle"] },
     { id: "shot",      title: "Screenshot region",    sub: "Select an area; saved and copied",  glyph: "screenshot_region",  keys: "screenshot screen capture snip grim", delay: 0.5,
@@ -241,20 +241,22 @@ var ACTIONS = [
     { id: "theme",     title: "Dark / light mode",    sub: "Flip the system colour scheme",     glyph: "contrast",           keys: "dark light theme mode appearance", 
       argv: ["sh", "-c", "case \"$(gsettings get org.gnome.desktop.interface color-scheme)\" in *dark*) gsettings set org.gnome.desktop.interface color-scheme prefer-light;; *) gsettings set org.gnome.desktop.interface color-scheme prefer-dark;; esac"] },
     { id: "wifi",      title: "Wi-Fi on / off",       sub: "Toggle the Wi-Fi radio",            glyph: "wifi",               keys: "wifi wi-fi wireless network internet",
-      argv: ["sh", "-c", "if nmcli radio wifi | grep -q enabled; then nmcli radio wifi off; else nmcli radio wifi on; fi"] },
+      argv: ["sh", "-c", "if command -v nmcli >/dev/null 2>&1; then if nmcli radio wifi | grep -q enabled; then nmcli radio wifi off; else nmcli radio wifi on; fi; elif [ \"$(uname -s)\" = 'Darwin' ]; then dev=$(networksetup -listallhardwareports | awk '/Wi-Fi|AirPort/{getline; print $2}'); [ -n \"$dev\" ] && { if networksetup -getairportpower \"$dev\" | grep -q ': On'; then networksetup -setairportpower \"$dev\" off; else networksetup -setairportpower \"$dev\" on; fi; }; fi"] },
     { id: "bluetooth", title: "Bluetooth on / off",   sub: "Toggle the Bluetooth adapter",      glyph: "bluetooth",          keys: "bluetooth bt",
-      argv: ["sh", "-c", "if bluetoothctl show | grep -q 'Powered: yes'; then bluetoothctl power off; else bluetoothctl power on; fi"] },
+      argv: ["sh", "-c", "if command -v bluetoothctl >/dev/null 2>&1; then if bluetoothctl show | grep -q 'Powered: yes'; then bluetoothctl power off; else bluetoothctl power on; fi; elif [ \"$(uname -s)\" = 'Darwin' ]; then for b in blueutil /opt/homebrew/bin/blueutil /usr/local/bin/blueutil; do if [ -x \"$b\" ] || command -v \"$b\" >/dev/null 2>&1; then \"$b\" -p toggle; break; fi; done; fi"] },
     { id: "clipwipe",  title: "Clear clipboard history", sub: "Delete everything cliphist saved", glyph: "delete_sweep",      keys: "clipboard clear wipe history cliphist", argv: ["cliphist", "wipe"], confirm: true }
 ];
 
 // Actions matching the box, best first. Needs two letters so a lone "l"
 // does not list Lock above your apps.
-function matchActions(text) {
+function matchActions(text, opts) {
     var q = String(text).trim().toLowerCase();
     if (q.length < 2) return [];
+    var isMac = !!(opts && opts.isMac);
     var out = [];
     for (var i = 0; i < ACTIONS.length; i++) {
         var a = ACTIONS[i];
+        if (isMac && a.linuxOnly) continue;
         var title = a.title.toLowerCase();
         var score = 0;
         if (title === q) score = 100;

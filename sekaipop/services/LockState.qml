@@ -71,6 +71,10 @@ Singleton {
     // Someone asked to lock while the unlock ring was still playing.
     property bool relockPending: false
 
+    readonly property bool isMac: Qt.platform.os === "osx"
+
+    signal requestNativeLock()
+
     function lock() {
         if (root.phase === "unlocking") {
             root.relockPending = true
@@ -90,6 +94,24 @@ Singleton {
             return
         root.locked = true
         root.phase = "locked"
+        if (root.isMac)
+            root.requestNativeLock()
+    }
+
+    // External macOS lock (e.g. lid close, Cmd+Ctrl+Q, or displaysleepnow)
+    function onMacScreenLocked() {
+        if (root.phase === "idle") {
+            root.lockedAt = new Date()
+            root.locked = true
+            root.phase = "locked"
+        }
+    }
+
+    // External macOS unlock (e.g. Touch ID or loginwindow password success)
+    function onMacScreenUnlocked() {
+        if (root.phase === "locked") {
+            root.beginUnlock()
+        }
     }
 
     // Lockscreen.qml only, right after a successful PAM check. The session

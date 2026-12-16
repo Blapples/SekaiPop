@@ -197,11 +197,14 @@ Singleton {
         const out = root.tmpDir + "/crop-" + Date.now() + ".png"
         // A Copy or Save (a screenshot) gets a preview card afterwards.
         const wantPreview = (act === "copy" || act === "save") && SettingsService.flag("region.preview")
+        const rectGeom = Math.round(screenObj.x + x) + "," + Math.round(screenObj.y + y) + ","
+              + Math.round(w) + "," + Math.round(h)
         jobs.push({ act: act, out: out, picture: picture, x: x, y: y, w: w, h: h, scale: scale,
                     preview: wantPreview, previewOk: false, screenName: screenObj.name,
                     previewOut: root.tmpDir + "/preview-" + Date.now() + ".png",
                     geom: Math.round(screenObj.x + x) + "," + Math.round(screenObj.y + y) + " "
-                          + Math.round(w) + "x" + Math.round(h) })
+                          + Math.round(w) + "x" + Math.round(h),
+                    rectGeom: rectGeom })
         root.pump()
     }
 
@@ -229,7 +232,11 @@ Singleton {
             } else {
                 // No ImageMagick (or the crop failed): grab the region live. The
                 // selector has already gone, so it is not in the picture.
-                fallback.exec(["sh", "-c", "grim -g \"$1\" \"$2\"", "sh", j.geom, j.out])
+                if (Qt.platform.os === "osx") {
+                    fallback.exec(["sh", "-c", "/usr/sbin/screencapture -x -R\"$1\" \"$2\"", "sh", j.rectGeom, j.out])
+                } else {
+                    fallback.exec(["sh", "-c", "grim -g \"$1\" \"$2\"", "sh", j.geom, j.out])
+                }
             }
         }
     }
@@ -241,8 +248,10 @@ Singleton {
             if (j !== null && code === 0) {
                 root.afterCrop(j)
             } else {
-                Quickshell.execDetached(["notify-send", "-a", "sekaipop", "-i", "material:error", "Screen region",
-                    "Couldn't grab the region (is grim installed?)"])
+                const msg = Qt.platform.os === "osx"
+                    ? "Couldn't grab the region (check Screen Recording permission in System Settings)"
+                    : "Couldn't grab the region (is grim installed?)"
+                Quickshell.execDetached(["notify-send", "-a", "sekaipop", "-i", "material:error", "Screen region", msg])
                 root.finishJob(false)
             }
         }

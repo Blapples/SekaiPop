@@ -34,6 +34,12 @@ import qs.modules.common
 Singleton {
     id: root
 
+    readonly property bool isMac: Qt.platform.os === "osx"
+    // Set by MacAppIcons.qml on macOS 26+ to route app icons through image://appicon/.
+    property var macAppIcons: null
+    readonly property bool clearActive: root.macAppIcons !== null && root.macAppIcons.clearActive === true
+    readonly property bool clearDark: root.macAppIcons !== null && root.macAppIcons.clearDark === true
+
     readonly property string script: Directories.script("theming/icon-cursor.sh")
 
     // Installed themes, by name.
@@ -59,6 +65,10 @@ Singleton {
 
     // Goes up after an icon theme change, so everything that asked path() asks again.
     property int revision: 0
+
+    function bumpRevision() {
+        root.revision++
+    }
 
     // Set to the theme's name by the first icon change of this session. Until then (and after
     // a restart, when Qt itself reads the saved theme) path() just asks Quickshell.
@@ -86,6 +96,12 @@ Singleton {
     // icon shows the new theme's generic one rather than the old theme's.
     function path(name, fallbackOrCheck) {
         root.revision
+        if (root.macAppIcons && root.macAppIcons.supported && name) {
+            if (root.macAppIcons.exists(name))
+                return root.macAppIcons.urlFor(name)
+            if (fallbackOrCheck === true)
+                return ""
+        }
         if (root.activeIcon !== "" && name) {
             const fb = typeof fallbackOrCheck === "string" ? fallbackOrCheck : ""
             const r = root.resolved[name]
@@ -107,6 +123,13 @@ Singleton {
         return fallbackOrCheck === undefined
             ? Quickshell.iconPath(name)
             : Quickshell.iconPath(name, fallbackOrCheck)
+    }
+
+    function clearMaskFor(name) {
+        root.revision
+        if (root.clearActive && root.macAppIcons && name)
+            return root.macAppIcons.clearMaskFor(name)
+        return ""
     }
 
     // One line for the Settings page: how the shell's own icons did after the last change.
@@ -403,6 +426,8 @@ Singleton {
 
     // ===== what is installed / set =====
     function refresh() {
+        if (root.isMac)
+            return
         if (!iconList.running) iconList.exec(["sh", root.script, "list", "icons"])
         if (!cursorList.running) cursorList.exec(["sh", root.script, "list", "cursors"])
         if (!getter.running) getter.exec(["sh", root.script, "get"])
@@ -472,6 +497,8 @@ Singleton {
         if (root.restored || !SettingsService.loaded)
             return
         root.restored = true
+        if (root.isMac)
+            return
         root.adoptTheme()
         if (root.savedCursor !== "")
             root.enqueue({ kind: "restore", argv: ["restore", root.savedCursor, String(root.savedSize)] })

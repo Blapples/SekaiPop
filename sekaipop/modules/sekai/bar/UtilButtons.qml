@@ -194,6 +194,10 @@ Item {
             RegionService.show("copy", "")
             return
         }
+        if (Qt.platform.os === "osx") {
+            Quickshell.execDetached(["sh", "-c", "/usr/sbin/screencapture -i -c && notify-send -a sekaipop -i material:photo_camera \"Screenshot saved\" \"Clipboard\""])
+            return
+        }
         const script = [
             "dir=\"$HOME/Pictures/Screenshots\"",
             "mkdir -p \"$dir\"",
@@ -204,6 +208,10 @@ Item {
     }
 
     function pickColor() {
+        if (Qt.platform.os === "osx") {
+            Quickshell.execDetached(["sh", "-c", "/usr/bin/swift \"" + Directories.script("macos/colorpicker.swift") + "\" -a && notify-send -a sekaipop -i material:colorize \"Color copied\" \"Clipboard\""])
+            return
+        }
         Quickshell.execDetached(["hyprpicker", "-a"])
     }
 

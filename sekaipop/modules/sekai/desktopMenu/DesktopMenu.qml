@@ -54,8 +54,10 @@ PanelWindow {
         right: true
     }
 
-    // The same command the README's keybinds use, so these two rows behave
-    // exactly like pressing the keys.
+    // The shell-wide wallpaper picker (see shell.qml); the Wallpapers row opens it.
+    property var picker: null
+
+    // The same command the README's keybinds use, as a fallback when picker is unset.
     function ipc(target: string, fn: string): void {
         Quickshell.execDetached(["qs", "-c", "sekaipop", "ipc", "call", target, fn])
     }
@@ -182,7 +184,10 @@ PanelWindow {
                     text: "Wallpapers"
                     onClicked: {
                         EditMode.closeMenu()
-                        win.ipc("wallpaperpicker", "toggle")
+                        if (win.picker)
+                            win.picker.toggleOn(win.screen)
+                        else
+                            win.ipc("wallpaperpicker", "toggle")
                     }
 
                     MaterialIcon {
@@ -199,7 +204,7 @@ PanelWindow {
                     text: "Group themes"
                     onClicked: {
                         EditMode.closeMenu()
-                        win.ipc("theme", "toggle")
+                        ThemeService.togglePicker()
                     }
 
                     MaterialIcon {

@@ -181,6 +181,8 @@ Item {
     readonly property Item weatherToggle: weatherIndicator
     readonly property Item mediaToggle: media
     readonly property Item discordToggle: discordPill
+    readonly property Item privacyToggle: privacyIndicator
+    signal privacyClicked()
     // The utility pill (what its flyout grows out of) and the UtilButtons the flyout's keys act on.
     readonly property Item utilToggle: utilKeys.toggleItem
     readonly property Item utilSource: utilKeys
@@ -307,8 +309,9 @@ Item {
     property int notificationCount: 0
     property bool notificationsMuted: false
 
-    // Privacy (PrivacyService via Bar.qml): who has the microphone / the screen.
+    // Privacy (PrivacyService via Bar.qml): who has the microphone / the screen / camera.
     property bool privacyMic: false
+    property bool privacyCamera: false
     property bool privacyAudio: false
     property bool privacyScreen: false
     property string privacyDetail: ""
@@ -869,9 +872,11 @@ Item {
             vertical: status_Bar.vertical
             barPosition: status_Bar.barPosition
             micLive: status_Bar.privacyMic && status_Bar.shows("privacy")
+            cameraLive: status_Bar.privacyCamera && status_Bar.shows("privacy")
             audioLive: status_Bar.privacyAudio && status_Bar.shows("privacy")
             screenLive: status_Bar.privacyScreen && status_Bar.shows("privacy")
             detailText: status_Bar.privacyDetail
+            onClicked: status_Bar.privacyClicked()
         }
 
         // In a Discord voice channel: who is in the call, mute / deafen. Takes

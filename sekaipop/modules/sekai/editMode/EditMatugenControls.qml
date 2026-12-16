@@ -930,7 +930,9 @@ Item {
     // Pick from the screen: hyprpicker prints the hex it was clicked on.
     Process {
         id: picker
-        command: ["hyprpicker", "-f", "hex"]
+        command: Qt.platform.os === "osx"
+            ? ["/usr/bin/swift", Directories.script("macos/colorpicker.swift")]
+            : ["hyprpicker", "-f", "hex"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const c = MG.cleanHex(text.trim())

@@ -18,6 +18,7 @@ Pill {
 
     // QsMenuOpener.children — a model of QsMenuEntry.
     property var entries: null
+    property var fallbackEntries: null
 
     // Real screen pixels per design pixel here (shell scale x the screen's
     // device pixel ratio). The tray glyphs are Shapes drawn through a
@@ -221,7 +222,9 @@ Pill {
         // ===== the app's own entries =====
         Repeater {
             id: entriesRepeater
-            model: root.entries
+            model: (root.entries && root.entries.values && root.entries.values.length > 0)
+                ? root.entries
+                : (root.fallbackEntries || root.entries)
 
             delegate: TrayMenuRow {
                 texel: root.texel

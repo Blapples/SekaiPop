@@ -383,6 +383,7 @@ QtObject {
     readonly property string defaultFontFamily: SF.DEFAULT_FAMILY
     readonly property string fontFamily: SF.resolve(SettingsService.get("appearance.shellFont"), Qt.fontFamilies(), defaultFontFamily)
     readonly property int fontSize: 16
+    readonly property string fontMono: Qt.platform.os === "osx" ? "Menlo" : "monospace"
 
     // Icons: the Solar Icon Set (assets/icons, SVG), drawn by MaterialIcon.qml
     // with the old Material Symbols names (functions/IconMap.js turns them into

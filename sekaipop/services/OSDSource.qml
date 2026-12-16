@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import Quickshell.Services.Pipewire
+import qs.modules.common
 
 // ===== volume / mic =====
 // ===== brightness =====
@@ -11,6 +12,29 @@ import Quickshell.Services.Pipewire
 // ===== showing it =====
 Singleton {
     id: root
+
+    readonly property bool isMac: Qt.platform.os === "osx"
+    readonly property string brightnessScript: Directories.script("macos/brightness.py")
+    property var macBrightness: null
+    property bool macBrightnessFailed: false
+
+    function ensureMacBrightness() {
+        if (!root.isMac || root.macBrightnessFailed)
+            return false
+        if (root.macBrightness)
+            return true
+        try {
+            const box = Qt.createQmlObject('import QtQuick; import Quickshell.Cocoa as Cocoa; QtObject { readonly property var br: Cocoa.Brightness }', root, "OsdMacBrightness")
+            if (box && box.br && box.br.supported) {
+                root.macBrightness = box.br
+                return true
+            }
+            root.macBrightnessFailed = true
+        } catch (e) {
+            root.macBrightnessFailed = true
+        }
+        return false
+    }
 
     // ===== what's showing =====
     property bool open: false
@@ -122,10 +146,16 @@ Singleton {
     property bool ddcDetecting: false
 
     function focusedMonitorName() {
-        return Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+        return Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : (Quickshell.screens[0]?.name ?? "")
     }
 
     function ensureBackendDetected(then) {
+        if (root.isMac) {
+            root.ddcDetected = true
+            if (then)
+                then()
+            return
+        }
         if (root.ddcDetected) {
             then()
             return
@@ -184,10 +214,23 @@ Singleton {
     // (brightnessRead is async — ddcutil especially takes a moment),
     // calls `then`. Pass no argument to just refresh in the background.
     function refreshBrightness(then) {
+        if (root.isMac && root.ensureMacBrightness()) {
+            root.macBrightness.refresh()
+            root.brightnessRawMax = 100
+            root.brightness = Math.round(root.macBrightness.brightness * 100)
+            root.brightnessSynced = true
+            if (then)
+                then()
+            return
+        }
         brightnessRead.pendingCallback = then || null
-        brightnessRead.command = root.brightnessDdc
-            ? ["ddcutil", "-b", root.brightnessBus, "getvcp", "10", "--brief"]
-            : ["sh", "-c", "echo \"$(brightnessctl g 2>/dev/null) $(brightnessctl m 2>/dev/null)\""]
+        if (root.isMac) {
+            brightnessRead.command = ["python3", root.brightnessScript, "get-raw"]
+        } else {
+            brightnessRead.command = root.brightnessDdc
+                ? ["ddcutil", "-b", root.brightnessBus, "getvcp", "10", "--brief"]
+                : ["sh", "-c", "echo \"$(brightnessctl g 2>/dev/null) $(brightnessctl m 2>/dev/null)\""]
+        }
         brightnessRead.running = true
     }
 
@@ -223,6 +266,10 @@ Singleton {
         id: settleBrightness
         interval: 80
         onTriggered: {
+            if (root.isMac && root.ensureMacBrightness()) {
+                root.macBrightness.brightness = root.brightness / 100
+                return
+            }
             if (brightnessSet.running)
                 settleBrightness.restart()
             else
@@ -233,6 +280,9 @@ Singleton {
     Process {
         id: brightnessSet
         command: {
+            if (root.isMac) {
+                return ["python3", root.brightnessScript, "set", String(Math.round(root.brightness))]
+            }
             if (root.brightnessDdc) {
                 const raw = Math.max(1, Math.round((root.brightness / 100) * root.brightnessRawMax))
                 return ["ddcutil", "-b", root.brightnessBus, "setvcp", "10", String(raw)]
@@ -246,6 +296,16 @@ Singleton {
     // jump straight to `absolute` when that's set instead) on top of it.
     function withRealBrightness(delta, absolute) {
         root.resolveBackend()
+        if (root.isMac && root.ensureMacBrightness()) {
+            if (!settleBrightness.running) {
+                root.macBrightness.refresh()
+                root.brightnessRawMax = 100
+                root.brightness = Math.round(root.macBrightness.brightness * 100)
+                root.brightnessSynced = true
+            }
+            root.applyBrightness(absolute !== undefined ? absolute : root.brightness + delta)
+            return
+        }
         if (root.brightnessSynced) {
             root.applyBrightness(absolute !== undefined ? absolute : root.brightness + delta)
             return
@@ -288,7 +348,9 @@ Singleton {
     Process {
         id: gammaRead
         property var pendingCallback: null
-        command: ["sh", "-c", "timeout 2 hyprctl hyprsunset gamma 2>/dev/null | head -n1"]
+        command: root.isMac
+            ? ["sh", "-c", "which nightlight >/dev/null && nightlight temp 2>/dev/null || echo 100"]
+            : ["sh", "-c", "timeout 2 hyprctl hyprsunset gamma 2>/dev/null | head -n1"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const g = parseFloat(text.trim())
@@ -331,9 +393,11 @@ Singleton {
 
     Process {
         id: gammaSet
-        command: ["sh", "-c",
-            "pidof hyprsunset >/dev/null || { setsid hyprsunset >/dev/null 2>&1 & sleep 0.6; }; hyprctl hyprsunset gamma "
-            + Math.round(root.gamma)]
+        command: root.isMac
+            ? ["sh", "-c", "which nightlight >/dev/null && nightlight temp " + Math.round(root.gamma) + " || true"]
+            : ["sh", "-c",
+                "pidof hyprsunset >/dev/null || { setsid hyprsunset >/dev/null 2>&1 & sleep 0.6; }; hyprctl hyprsunset gamma "
+                + Math.round(root.gamma)]
     }
 
     function gammaUp() {
@@ -346,6 +410,28 @@ Singleton {
 
     function setGamma(percent) {
         root.withRealGamma(() => root.applyGamma(percent))
+    }
+
+    Component.onCompleted: {
+        if (root.isMac)
+            root.refreshBrightness()
+    }
+
+    IpcHandler {
+        target: "audio"
+
+        function increment(): void { root.volumeUp() }
+        function decrement(): void { root.volumeDown() }
+        function mute(): void { root.toggleMute() }
+        function release(): void {}
+    }
+
+    IpcHandler {
+        target: "brightness"
+
+        function increment(): void { root.brightnessUp() }
+        function decrement(): void { root.brightnessDown() }
+        function release(): void {}
     }
 
     IpcHandler {

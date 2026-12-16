@@ -358,7 +358,7 @@ Item {
 
                 // Gives way to the Wallpapers (cross-fade); hidden, it costs nothing to draw.
                 opacity: 1 - root.contentK
-                visible: opacity > 0.001
+                visible: root.active && opacity > 0.001
                 enabled: !root.wallpapersUp
 
                 source: root.source

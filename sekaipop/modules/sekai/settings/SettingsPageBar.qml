@@ -188,6 +188,29 @@ SettingsPage {
     SectionCard {
         title: "Privacy & updates"
 
+        SettingChoice {
+            visible: Qt.platform.os === "osx"
+            label: "Indicator"
+            sublabel: (SettingsService.get("privacy.provider") ?? "sekaipop") === "sekaipop"
+                ? "SekaiPop bar pill, card popup & notch overlay (hides macOS dots)"
+                : "Standard macOS native privacy dots (hides SekaiPop indicator)"
+            current: SettingsService.get("privacy.provider") ?? "sekaipop"
+            options: [
+                { id: "sekaipop", label: "SekaiPop", icon: "shield" },
+                { id: "macos", label: "macOS Native", icon: "laptop" }
+            ]
+            onPicked: id => SettingsService.set("privacy.provider", id)
+        }
+
+        SettingToggle {
+            visible: Qt.platform.os !== "osx" || (SettingsService.get("privacy.provider") ?? "sekaipop") === "sekaipop"
+            icon: "adjust"
+            label: "SekaiPop privacy dots"
+            detail: "Display glowing privacy dots on top of the screen/notch"
+            checked: SettingsService.flag("privacy.dotsOverlay")
+            onToggled: SettingsService.toggle("privacy.dotsOverlay")
+        }
+
         SettingToggle {
             icon: "exposure_zero"
             label: "Show 0 updates"

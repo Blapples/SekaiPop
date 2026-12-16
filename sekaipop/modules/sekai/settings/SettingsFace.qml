@@ -79,7 +79,13 @@ Item {
         { id: "general", icon: "tune", label: "General", title: "General", sub: "How the shell behaves" },
         { id: "bar", icon: "toast", label: "Bar", title: "Bar", sub: "Where it sits and what it carries" },
         { id: "desktop", icon: "desktop_windows", label: "Desktop", title: "Desktop", sub: "Wallpaper, widgets and effects" },
-        { id: "hyprland", icon: "grid_view", label: "Hyprland", title: "Hyprland", sub: "Windows, workspaces and input" },
+        {
+            id: Qt.platform.os === "osx" ? "aqua" : "hyprland",
+            icon: Qt.platform.os === "osx" ? "desktop_mac" : "grid_view",
+            label: Qt.platform.os === "osx" ? "Aqua" : "Hyprland",
+            title: Qt.platform.os === "osx" ? "Aqua" : "Hyprland",
+            sub: Qt.platform.os === "osx" ? "macOS desktop, yabai and more" : "Windows, workspaces and input"
+        },
         { id: "about", icon: "info", label: "About", longLabel: "About / Update", title: "About / Update", sub: "Version, updates and credits" }
     ]
 
@@ -108,9 +114,10 @@ Item {
         }
     }
 
-    // Pages are built the first time they're shown (then kept, so scroll
-    // positions survive) and the rest are warmed up in the background.
-    property var visited: [true, false, false, false, false, false]
+    // Pages are built the first time they're shown (then kept while open, so scroll
+    // positions survive) and warmed up while Settings is open; unloaded on cooldown when closed.
+    property var visited: [false, false, false, false, false, false]
+    readonly property bool unloadIdle: SettingsService.flag("perf.unloadPhone") || SettingsService.flag("perf.lowEnd")
 
     function visit(i) {
         if (visited[i])
@@ -186,10 +193,33 @@ Item {
     }
 
     onActiveChanged: {
-        if (active && hub)
-            face.scrollPagesToTop()
-        if (!active)
+        if (active) {
+            pageCoolTimer.stop()
+            if (!hub)
+                face.visit(face.pageIndex)
+            if (hub)
+                face.scrollPagesToTop()
+        } else {
             search.clear()
+            if (face.unloadIdle)
+                pageCoolTimer.restart()
+        }
+    }
+
+    onUnloadIdleChanged: {
+        if (!active && !searching && unloadIdle)
+            pageCoolTimer.restart()
+        else if (!unloadIdle)
+            pageCoolTimer.stop()
+    }
+
+    Timer {
+        id: pageCoolTimer
+        interval: 20000
+        onTriggered: {
+            if (!face.active && !face.searching && face.unloadIdle)
+                face.visited = [false, false, false, false, false, false]
+        }
     }
 
     // False while the phone is still turning in / out or ringing out
@@ -687,7 +717,7 @@ Item {
                     : slot.index === 1 ? generalPage
                     : slot.index === 2 ? barPage
                     : slot.index === 3 ? desktopPage
-                    : slot.index === 4 ? hyprlandPage : aboutPage
+                    : slot.index === 4 ? (Qt.platform.os === "osx" ? aquaPage : hyprlandPage) : aboutPage
             }
         }
     }
@@ -832,6 +862,15 @@ Item {
     Component {
         id: desktopPage
         SettingsPageDesktop {
+            host: face
+            width: pageArea.width
+            height: pageArea.height
+        }
+    }
+
+    Component {
+        id: aquaPage
+        SettingsPageAqua {
             host: face
             width: pageArea.width
             height: pageArea.height

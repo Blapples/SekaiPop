@@ -212,6 +212,9 @@ Scope {
                         return r
                 }
             } catch (e) {}
+            const macIcon = Quickshell.iconPath(key, true)
+            if (macIcon !== "")
+                return macIcon
         }
         return ""
     }
@@ -219,9 +222,10 @@ Scope {
     // A stored picture (image://qsimage/..., a chat avatar embedded in
     // the notification) only exists while the daemon holds it, so it
     // isn't saved; on the way back from disk such an entry gets its
-    // app's own icon instead (appIconFallback).
+    // app's own icon instead (appIconFallback). image://icon/... URLs
+    // are persistent and preserved across restarts.
     function savable(s) {
-        return String(s || "").startsWith("image://") ? "" : String(s || "")
+        return String(s || "").startsWith("image://qsimage/") ? "" : String(s || "")
     }
 
     function entryFor(n) {
@@ -310,10 +314,16 @@ Scope {
         return null
     }
 
-    // True when clicking this notification can do something (it has a live default action).
+    // True when clicking this notification can do something (it has a live default action,
+    // or a known app target on macOS).
     function canActivate(key) {
         const i = indexOfKey(entries, key)
-        return i >= 0 && defaultAction(entries[i]) !== null
+        if (i < 0)
+            return false
+        if (defaultAction(entries[i]) !== null)
+            return true
+        const entry = entries[i]
+        return !!(entry.desktopEntry || entry.appIcon || entry.app)
     }
 
     // A click on the notification. Runs its default action and, since it has been dealt
@@ -324,12 +334,23 @@ Scope {
         const i = indexOfKey(entries, key)
         if (i < 0)
             return false
-        const action = defaultAction(entries[i])
-        if (action === null)
-            return false
-        action.invoke()
-        dismiss(key)
-        return true
+        const entry = entries[i]
+        const action = defaultAction(entry)
+        if (action !== null) {
+            action.invoke()
+            dismiss(key)
+            return true
+        }
+        const target = entry.desktopEntry || entry.appIcon || entry.app
+        if (target !== "") {
+            if (target.includes("."))
+                Quickshell.execDetached(["open", "-b", target])
+            else
+                Quickshell.execDetached(["open", "-a", target])
+            dismiss(key)
+            return true
+        }
+        return false
     }
 
     // Closes the app's side of a notification, if it's still live.

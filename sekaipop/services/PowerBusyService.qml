@@ -29,10 +29,10 @@ Singleton {
 
     // Which of them are package managers (the rest are downloads).
     readonly property var packageTools: ["pacman", "paru", "yay", "apt", "apt-get", "dpkg",
-        "dnf", "zypper", "flatpak", "nix", "snap"]
+        "dnf", "zypper", "flatpak", "nix", "snap", "brew", "softwareupdate", "mas"]
 
     readonly property string pattern:
-        "pacman|paru|yay|apt|apt-get|dpkg|dnf|zypper|flatpak|nix|snap|wget|aria2c|axel|yt-dlp|rsync"
+        "pacman|paru|yay|apt|apt-get|dpkg|dnf|zypper|flatpak|nix|snap|brew|softwareupdate|mas|wget|aria2c|axel|yt-dlp|rsync"
 
     // "pacman is running" / "pacman and wget are running" for the note.
     readonly property string note: {

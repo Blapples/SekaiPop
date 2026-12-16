@@ -53,7 +53,7 @@ Variants {
     property Timer pollTimer: Timer {
         interval: 2000
         repeat: true
-        running: root.watchOthers
+        running: root.watchOthers && Qt.platform.os !== "osx"
         triggeredOnStart: true
         onTriggered: root.poll.running = true
         onRunningChanged: if (!running) root.external = false

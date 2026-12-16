@@ -49,6 +49,10 @@ case "$mode" in
         else
             rm -f "$sfile"
         fi
+        if [ "$2" = "off" ]; then
+            pkill -f 'sekaipop-keep-awak[e]' 2>/dev/null
+        fi
+        exit 0
         ;;
     *)
         echo "usage: $0 restore|save off|session|always" >&2
