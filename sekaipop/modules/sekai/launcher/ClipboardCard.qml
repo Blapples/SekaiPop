@@ -284,7 +284,9 @@ PhoneCard {
         font.weight: Font.Bold
         lineHeight: 1.25
         text: !root.available
-            ? "Clipboard history needs cliphist and wl-clipboard. Install both and restart the shell \u2014 it fills as you copy."
+            ? (Qt.platform.os === "osx"
+                ? "Clipboard history is unavailable. Restart the shell to re-enable pasteboard tracking."
+                : "Clipboard history needs cliphist and wl-clipboard. Install both and restart the shell \u2014 it fills as you copy.")
             : (root.filter !== "" ? "Nothing in your history matches that." : "Nothing copied yet.\nCopy something and it will show up here.")
     }
 

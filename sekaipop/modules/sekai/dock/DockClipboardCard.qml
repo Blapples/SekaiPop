@@ -109,7 +109,7 @@ DockCard {
         width: root.listW
         wrapMode: Text.WordWrap
         text: root.missing
-            ? "Needs cliphist and wl-clipboard installed."
+            ? (Qt.platform.os === "osx" ? "Clipboard history unavailable." : "Needs cliphist and wl-clipboard installed.")
             : "Nothing copied yet."
         color: mt.inkSub
         font.family: mt.fontFamily

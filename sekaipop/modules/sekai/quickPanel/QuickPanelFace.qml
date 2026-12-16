@@ -1137,7 +1137,9 @@ Item {
 
     // The catalog buttons that aren't on the panel right now, for the add
     // tray in edit mode; and whether one more small button would still fit.
-    readonly property var unplacedTiles: QT.catalog.filter(id => !face.tiles.some(t => t.id === id))
+    readonly property var unplacedTiles: QT.catalog.filter(id =>
+        !(Qt.platform.os === "osx" && (id === "easyEffects" || id === "antiFlashbang"))
+        && !face.tiles.some(t => t.id === id))
     readonly property bool canAdd: QT.fits(face.tiles.concat([{ id: "_", size: "small" }]), face.tileColumns)
 
     // Would the resize badge do anything for the button at `index`? (It

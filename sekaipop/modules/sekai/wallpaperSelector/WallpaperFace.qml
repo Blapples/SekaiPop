@@ -806,7 +806,7 @@ Item {
             id: ctrlTab
             anchors.centerIn: parent
             anchors.verticalCenterOffset: -1
-            text: "Ctrl Tab"
+            text: Qt.platform.os === "osx" ? "⌘ Tab" : "Ctrl Tab"
             color: mt.chipInk
             font.family: mt.fontFamily
             font.pixelSize: 11

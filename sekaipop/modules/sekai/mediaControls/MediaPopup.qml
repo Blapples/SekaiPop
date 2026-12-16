@@ -756,6 +756,7 @@ SekaiPopup {
             spacing: 6
 
             MediaKey {
+                visible: Qt.platform.os !== "osx"
                 y: Math.round((keys.height - height) / 2)
                 compact: true
                 icon: "equalizer"

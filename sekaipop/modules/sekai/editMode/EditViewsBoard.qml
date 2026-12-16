@@ -106,6 +106,7 @@ Item {
         }
 
         Column {
+            visible: Qt.platform.os !== "osx"
             spacing: 9
 
             EditPickHead {
