@@ -55,7 +55,9 @@ import "../modules/common/functions/AqiMath.js" as AM
 // (air.aqi, air.level, air.pollutants, ...), so a failed air request never spoils the
 // weather, and the other way round. The popup's Air quality tab (AqiPanel.qml) reads
 // `air`. Settings -> General -> Weather has optional latitude / longitude fields that read
-// the air for another place. The plain logic is modules/common/functions/AqiMath.js.
+// the air for another place, and a switch that turns the air off: then no air request is made
+// and the tab and the card's air key are hidden. The plain logic is
+// modules/common/functions/AqiMath.js.
 Scope {
     id: root
 
@@ -126,9 +128,20 @@ Scope {
     property double lastFetchMs: 0
 
     // ===== air quality, fetched with the weather =====
+    // Settings -> General -> Weather -> Air quality. Off: no air request at all.
+    readonly property bool airEnabled: SettingsService.flag("weather.air")
+
     // The place the air is read for: the optional override in Settings (both fields, or
     // none), else the place found for the weather, else null.
-    readonly property var airOverride: AM.override(SettingsService.get("aqi.latitude"), SettingsService.get("aqi.longitude"))
+    //
+    // Through two strings, not straight from SettingsService.get: every save in Settings
+    // replaces SettingsService's whole `values` object, so a binding that read it here and
+    // built an object would build a new one at every save of ANY option, and
+    // onAirOverrideChanged would blank the air and ask Open-Meteo again (a theme slider
+    // dragged = a request per pause). A string property only signals when its text changes.
+    readonly property string airLatitudeText: String(SettingsService.get("aqi.latitude") || "")
+    readonly property string airLongitudeText: String(SettingsService.get("aqi.longitude") || "")
+    readonly property var airOverride: AM.override(root.airLatitudeText, root.airLongitudeText)
     readonly property var airPlace: AM.resolve(root.airOverride, root.place)
     readonly property string airUrl: root.airPlace ? AM.airUrl(root.airPlace.lat, root.airPlace.lon) : ""
 
@@ -142,9 +155,12 @@ Scope {
         property bool ready: false
         property string error: ""
         property string updatedText: ""
-        property int aqi: 0
+        property var aqi: null                // the US AQI, or null when the answer had no index
         property string dominant: ""          // pollutant key, e.g. "pm2_5"
-        property var pollutants: []           // [{key, label, name, value, unit, sub}]
+        property var pollutants: []           // [{key, label, name, value, unit, sub, valueText, subText}]
+
+        readonly property bool enabled: root.airEnabled
+        readonly property string aqiText: AM.aqiText(airState.aqi)
 
         readonly property bool loading: root.loading
         readonly property bool noPlace: root.airPlace === null
@@ -155,7 +171,8 @@ Scope {
 
         readonly property var levels: AM.LEVELS
         readonly property int levelIndex: AM.levelIndexFor(airState.aqi)
-        readonly property var level: AM.LEVELS[airState.levelIndex]
+        // AM.NONE (grey, "No reading") when there is no index: missing never reads as "Good".
+        readonly property var level: airState.levelIndex < 0 ? AM.NONE : AM.LEVELS[airState.levelIndex]
         function levelFor(v) { return AM.levelFor(v) }
 
         // The main pollutant's row (or null).
@@ -172,7 +189,7 @@ Scope {
         // Forget the reading: it was for somewhere else.
         function clear() {
             airState.ready = false
-            airState.aqi = 0
+            airState.aqi = null
             airState.dominant = ""
             airState.pollutants = []
             airState.error = ""
@@ -185,7 +202,7 @@ Scope {
     property bool airRerun: false
 
     function fetchAir() {
-        if (!root.airPlace)
+        if (!root.airEnabled || !root.airPlace)
             return
         if (airFetch.running) {
             root.airRerun = true      // asked again meanwhile: look again when it exits
@@ -207,6 +224,15 @@ Scope {
         airState.clear()
         if (root.place)
             airDebounce.restart()
+    }
+
+    // Switched off: stop and forget. Switched on: read it now, rather than at the next refresh.
+    onAirEnabledChanged: {
+        airDebounce.stop()
+        airFetch.running = false
+        airState.clear()
+        if (root.airEnabled && root.place)
+            root.fetchAir()
     }
 
     Timer {
@@ -473,7 +499,7 @@ Scope {
         command: ["curl", "-s", "-m", "10", root.airUrl]
         stdout: StdioCollector {
             onStreamFinished: {
-                if (root.restartPending || root.airAsked !== root.airUrl)
+                if (root.restartPending || !root.airEnabled || root.airAsked !== root.airUrl)
                     return
                 try {
                     const r = AM.buildReading(JSON.parse(text))
@@ -490,7 +516,8 @@ Scope {
             }
         }
         onExited: (code, status) => {
-            if (code !== 0 && !root.restartPending && root.airAsked === root.airUrl)
+            // (Switching the air off kills a running request: not a failure.)
+            if (code !== 0 && !root.restartPending && root.airEnabled && root.airAsked === root.airUrl)
                 airState.error = "Couldn't reach Open-Meteo"
             if (root.airRerun) {
                 root.airRerun = false

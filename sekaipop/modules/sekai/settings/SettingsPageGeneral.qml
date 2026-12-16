@@ -94,7 +94,16 @@ SettingsPage {
             onCleared: SettingsService.set("weather.location", "")
         }
 
+        SettingToggle {
+            icon: "air"
+            label: "Air quality"
+            detail: "The popup's Air quality tab and the card's air key, from Open-Meteo. Off: not fetched at all"
+            checked: SettingsService.flag("weather.air")
+            onToggled: SettingsService.toggle("weather.air")
+        }
+
         SettingText {
+            visible: SettingsService.flag("weather.air")
             label: "Air quality latitude"
             sublabel: page.aqiOverride.latTyped && !page.aqiOverride.latOk
                 ? "Not a number from -90 to 90, so the weather's place is used"
@@ -108,6 +117,7 @@ SettingsPage {
         }
 
         SettingText {
+            visible: SettingsService.flag("weather.air")
             label: "Air quality longitude"
             sublabel: page.aqiOverride.lonTyped && !page.aqiOverride.lonOk
                 ? "Not a number from -180 to 180, so the weather's place is used"

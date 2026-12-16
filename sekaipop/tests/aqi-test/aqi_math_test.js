@@ -10,7 +10,7 @@ const locate = require("../lib/locate")
 
 // A QML library (.pragma library): run it as plain JS and take its functions.
 const src = fs.readFileSync(locate("modules/common/functions/AqiMath.js"), "utf8").replace(/^\.pragma.*$/m, "")
-const AM = new Function(src + "\nreturn { LEVELS, KEYS, levelIndexFor, levelFor, parseCoord, override, coordLabel, resolve, airUrl, buildReading }")()
+const AM = new Function(src + "\nreturn { LEVELS, NONE, KEYS, levelIndexFor, levelFor, aqiText, parseCoord, override, coordLabel, resolve, airUrl, buildReading }")()
 
 // ---- the levels: the top of each band belongs to that band ----
 const name = v => AM.levelFor(v).status
@@ -27,8 +27,16 @@ assert.strictEqual(name(300), "Very Unhealthy")
 assert.strictEqual(name(301), "Hazardous")
 assert.strictEqual(name(500), "Hazardous")
 assert.strictEqual(name(1e9), "Hazardous", "beyond the scale is still the last level")
-assert.strictEqual(AM.levelIndexFor(NaN), 0, "no reading reads as Good, not as a crash")
-assert.strictEqual(AM.levelIndexFor(undefined), 0)
+// No reading is no level: never "Good" (Number(null) is 0, which is how it used to read).
+for (const missing of [NaN, undefined, null, "", "x"]) {
+    assert.strictEqual(AM.levelIndexFor(missing), -1, String(missing) + " is no level")
+    assert.strictEqual(AM.levelFor(missing), AM.NONE)
+    assert.strictEqual(AM.aqiText(missing), "\u2014", String(missing) + " shows a dash")
+}
+assert.notStrictEqual(AM.NONE.status, "Good")
+assert.ok(/^#[0-9a-f]{6}$/i.test(AM.NONE.color) && AM.NONE.advice && AM.NONE.tip)
+assert.strictEqual(AM.aqiText(0), "0", "zero is a reading")
+assert.strictEqual(AM.aqiText(112.4), "112")
 assert.strictEqual(AM.LEVELS.length, 6)
 for (const l of AM.LEVELS)
     assert.ok(l.status && /^#[0-9a-f]{6}$/i.test(l.color) && l.advice && l.tip, l.status + " has its text and colour")
@@ -128,10 +136,30 @@ const noOverall = JSON.parse(JSON.stringify(answer))
 delete noOverall.current.us_aqi
 assert.strictEqual(AM.buildReading(noOverall).aqi, 112, "no overall AQI: the highest sub-index")
 
+assert.strictEqual(r.pollutants[0].valueText, "41.2 \u00b5g/m\u00b3")
+assert.strictEqual(r.pollutants[0].subText, "112")
+assert.strictEqual(r.pollutants[5].valueText, "300.0", "no unit: just the number")
+
 const sparse = AM.buildReading({ current: { us_aqi: 30, pm10: null } })
 assert.strictEqual(sparse.aqi, 30)
-assert.strictEqual(sparse.pollutants.length, 6, "missing values read as 0, the rows stay")
-assert.strictEqual(sparse.pollutants[1].value, 0)
+assert.strictEqual(sparse.pollutants.length, 6, "the rows stay")
+assert.strictEqual(sparse.pollutants[1].value, null, "a missing value is missing, not 0")
+assert.strictEqual(sparse.pollutants[1].sub, null)
+assert.strictEqual(sparse.pollutants[1].valueText, "\u2014")
+assert.strictEqual(sparse.pollutants[1].subText, "\u2014")
+assert.strictEqual(sparse.dominant, "", "no sub-index at all: no main pollutant")
+
+// Nothing at all: no index and no category, not "AQI 0, Good".
+const empty = AM.buildReading({ current: {} })
+assert.strictEqual(empty.aqi, null)
+assert.strictEqual(empty.dominant, "")
+assert.strictEqual(AM.levelFor(empty.aqi), AM.NONE)
+assert.ok(empty.pollutants.every(p => p.value === null && p.sub === null && p.valueText === "\u2014"))
+
+// Sub-indexes but no overall: the highest of them, and a zero sub-index still counts.
+const subsOnly = AM.buildReading({ current: { us_aqi_ozone: 0, us_aqi_pm10: null } })
+assert.strictEqual(subsOnly.aqi, 0)
+assert.strictEqual(subsOnly.dominant, "ozone")
 
 assert.throws(() => AM.buildReading({ error: true, reason: "Too many requests" }), "an error answer is not a reading")
 assert.throws(() => AM.buildReading(null))

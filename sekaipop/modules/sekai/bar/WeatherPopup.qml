@@ -45,7 +45,9 @@ SekaiPopup {
 
     // What the card shows: "weather" or "air". Set it from outside to open on a tab.
     property string tab: "weather"
-    readonly property bool airTab: root.source !== null && root.tab === "air"
+    // With the air switched off in Settings there is no tab to be on, whatever `tab` says.
+    readonly property bool airOn: root.source !== null && root.source.airEnabled
+    readonly property bool airTab: root.airOn && root.tab === "air"
 
     readonly property bool hasData: root.source !== null && root.source.temperatureText !== ""
     readonly property bool hourlyView: SettingsService.get("weather.view") === "hourly"
@@ -206,7 +208,7 @@ SekaiPopup {
 
         // ===== the tabs =====
         Item {
-            visible: root.source !== null
+            visible: root.airOn
             width: root.innerW
             height: 30
 

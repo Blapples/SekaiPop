@@ -357,7 +357,8 @@ PanelWindow {
     // the classic style has it (the minimal one stays weather only), and the readings are
     // fetched with the weather by the same WeatherSource (`wx.air`), so nothing extra is started.
     property bool airView: false
-    readonly property bool airOn: win.airView && !win.minimal
+    // With the air switched off in Settings (weather.air) the key is gone and so is the view.
+    readonly property bool airOn: win.airView && !win.minimal && wx.airEnabled
     onAirOnChanged: waveAnim.restart()
 
     readonly property color airColor: wx.air.ready ? wx.air.level.color : mt.accentMint
@@ -836,7 +837,7 @@ PanelWindow {
                                         id: tempNum
                                         x: 6
                                         y: 13
-                                        text: win.airOn ? (wx.air.ready ? String(wx.air.aqi) : "--") : (win.hasData ? win.temp.num : "--")
+                                        text: win.airOn ? (wx.air.ready ? wx.air.aqiText : "--") : (win.hasData ? win.temp.num : "--")
                                         pixelSize: 42
                                         fillColor: plate.numberFill
                                         ringColor: plate.numberRing
@@ -1047,7 +1048,9 @@ PanelWindow {
                                 }
 
                                 // The air key: Weather <-> Air quality. Shows the view it will switch TO.
+                                // Gone while the air is switched off in Settings (weather.air).
                                 Item {
+                                    visible: wx.airEnabled
                                     x: head.width - 3 * 34 - 2 * 6
                                     y: 71
                                     width: 34
@@ -1177,7 +1180,7 @@ PanelWindow {
                                                 Text {
                                                     x: 9
                                                     y: 17
-                                                    text: wx.air.ready ? String(wx.air.aqi) : ""
+                                                    text: wx.air.ready ? wx.air.aqiText : ""
                                                     color: mt.pInk
                                                     font.family: mt.fontFamily
                                                     font.pixelSize: 24
@@ -1294,7 +1297,7 @@ PanelWindow {
                                                     y: 37
                                                     width: parent.width - 12
                                                     elide: Text.ElideRight
-                                                    text: polTile.info ? polTile.info.value.toFixed(1) + " " + polTile.info.unit : ""
+                                                    text: polTile.info ? polTile.info.valueText : ""
                                                     color: mt.pInkSub
                                                     font.family: mt.fontFamily
                                                     font.pixelSize: 8
@@ -1341,6 +1344,7 @@ PanelWindow {
                                         border.width: 2
                                         border.color: mt.pLine
                                         antialiasing: true
+                                        visible: wx.air.aqi !== null   // no index: no place on the scale, not 0
                                         x: wx.air.ready ? Math.min(1, wx.air.aqi / 500 * WM.outBack(WM.clamp01(win.wave * win.waveMs / 500), 1.4))
                                         * (airBar.width - width) : 0
                                     }

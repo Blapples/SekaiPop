@@ -160,6 +160,7 @@ Singleton {
         // Air quality (fetched with the weather by WeatherSource.qml) is read for the place the weather found. These two are an
         // OPTIONAL override, as text so a text field can hold it: plain degrees, latitude -90..90 (north +)
         // and longitude -180..180 (east +; New York is -74.01). Both or none; "" = the weather's place.
+        "weather.air": true,            // fetch the air quality with the weather (the popup's tab, the card's air key); off = no request
         "aqi.latitude": "",
         "aqi.longitude": "",
         // Stars stuck on days in the calendar popup: "2026-10-09:2,..." (date : attribute colour 1-5).

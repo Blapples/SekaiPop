@@ -4,6 +4,29 @@ The weather popup has a second tab, **Air quality**. It shows the US AQI as a bi
 its level (Good to Hazardous), a scale with a marker, what to do at that level, the main
 pollutant, and a row for each pollutant (point at one for the details).
 
+## Switching it off
+
+Settings > General > Weather > **Air quality** (`weather.air`, on by default). Off, no air request
+is made at all, the popup has no tabs (it is the weather card it was before), the desktop card
+has no air key, and the latitude / longitude fields below are hidden. Switching it on reads the
+air at once instead of waiting for the next refresh. Desktop presets leave it alone, like the
+weather's place.
+
+## When Open-Meteo has no reading
+
+Open-Meteo does not have every pollutant everywhere, and now and then has no index for a place
+at all. A missing value is shown as a dash ("—"), never as 0: a missing index used to read as
+"AQI 0, Good, air is clean". With no index at all the level is **No reading** (grey), no step of
+the scale is lit and the marker is hidden. With some sub-indexes but no overall index, the
+highest sub-index is the index, as the US AQI defines it.
+
+## The levels
+
+The six US AQI levels: Good, Moderate, Sensitive, Unhealthy, Very Unhealthy, Hazardous.
+**Sensitive** is the EPA's "Unhealthy for Sensitive Groups" (101 to 150), shortened because the
+whole name does not fit the plate or the card's readout. The advice under it names the groups:
+children, older adults, and people with asthma or heart and lung conditions.
+
 ## One reading with the weather
 
 Air quality is not a separate service: `WeatherSource` fetches it together with the weather.
@@ -44,8 +67,18 @@ the weather.
 
 ## For developers
 
-- `services/WeatherSource.qml` owns the air: `source.air` has `aqi`, `level`, `levels`,
-  `pollutants`, `dominantInfo`, `ready`, `loading`, `failed`, `problemText`, `updatedText`,
-  `placeLabel` and `refresh()`. `bar/AqiPanel.qml` shows it and is given `source.air`.
+- `services/WeatherSource.qml` owns the air: `source.air` has `aqi` (a number, or null with no
+  index), `aqiText` (the number, or "—"), `level` (`AqiMath.NONE` with no index), `levelIndex`
+  (-1 with none), `levels`, `pollutants` (each with `value` and `sub`, null when missing, and
+  `valueText` / `subText` ready to show), `dominantInfo`, `enabled`, `ready`, `loading`,
+  `failed`, `problemText`, `updatedText`, `placeLabel` and `refresh()`. `source.airEnabled` is
+  the switch. `bar/AqiPanel.qml` shows it and is given `source.air`. Show the `…Text` fields,
+  never `String(aqi)` or `value.toFixed()`, which print "null" or throw on a missing reading.
+- The place override is read through two **string** properties (`airLatitudeText`,
+  `airLongitudeText`), not straight from `SettingsService.get` into an object: every save of any
+  option replaces SettingsService's whole `values`, so an object built from it would change at
+  every save and refetch the air each time (a dragged theme slider was a request per pause).
 - The plain logic (the request, reading the answer, the levels, which place to read) is in
-  `modules/common/functions/AqiMath.js` and is tested by `tests/aqi-test/aqi_math_test.js`.
+  `modules/common/functions/AqiMath.js` and is tested by `tests/aqi-test/aqi_math_test.js`;
+  `tests/aqi-test/aqi_wiring_test.js` checks the wiring above (strings, the switch, no
+  `String(aqi)`) as text.

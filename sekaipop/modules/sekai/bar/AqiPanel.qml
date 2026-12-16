@@ -61,7 +61,7 @@ Column {
             return ""
         if (root.hoverRow >= 0 && root.hoverRow < root.source.pollutants.length) {
             const p = root.source.pollutants[root.hoverRow]
-            return p.name + "  ·  " + p.value.toFixed(1) + " " + p.unit + "  ·  AQI " + Math.round(p.sub)
+            return p.name + "  ·  " + p.valueText + "  ·  AQI " + p.subText
         }
         if (root.showingError)
             return "Couldn't refresh  ·  " + root.source.updatedText
@@ -106,7 +106,7 @@ Column {
                 id: aqiNum
                 x: 6
                 y: 24
-                text: root.hasData ? String(root.source.aqi) : "--"
+                text: root.hasData ? root.source.aqiText : "--"
                 pixelSize: 56
                 fillColor: plate.numberFill
                 ringColor: plate.numberRing
@@ -340,6 +340,7 @@ Column {
                 border.width: 2
                 border.color: mt.line
                 antialiasing: true
+                visible: root.hasData && root.source.aqi !== null   // no index: no place on the scale, not 0
                 x: Math.min(1, root.source.aqi / 500 * WM.outBack(WM.clamp01(root.wave * root.waveMs / 500), 1.4))
                    * (bar.width - width)
             }
@@ -470,7 +471,7 @@ Column {
                         Text {
                             anchors.baseline: mainBig.baseline
                             text: root.hasData && root.source.dominantInfo
-                                ? root.source.dominantInfo.value.toFixed(1) + " " + root.source.dominantInfo.unit : ""
+                                ? root.source.dominantInfo.valueText : ""
                             color: mt.inkSub
                             font.family: mt.fontFamily
                             font.pixelSize: 10
@@ -508,7 +509,7 @@ Column {
                     Text {
                         x: 9
                         y: 24
-                        text: root.hasData ? (root.source.levelIndex + 1) + " / 6" : ""
+                        text: root.hasData ? (root.source.levelIndex < 0 ? "\u2014" : root.source.levelIndex + 1) + " / 6" : ""
                         color: mt.ink
                         font.family: mt.fontFamily
                         font.pixelSize: 22
@@ -609,7 +610,7 @@ Column {
 
                     Rectangle {
                         height: parent.height
-                        width: Math.max(row.modelData.sub > 0 ? 6 : 0,
+                        width: Math.max(row.modelData.sub !== null && row.modelData.sub > 0 ? 6 : 0,
                                         parent.width * Math.min(1, row.modelData.sub / 200) * WM.outBack(row.t, 1.4))
                         radius: 3
                         color: root.source.levelFor(row.modelData.sub).color
@@ -623,7 +624,7 @@ Column {
                     horizontalAlignment: Text.AlignRight
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
-                    text: row.modelData.value.toFixed(1) + " " + row.modelData.unit
+                    text: row.modelData.valueText
                     color: mt.inkSub
                     font.family: mt.fontFamily
                     font.pixelSize: 10
