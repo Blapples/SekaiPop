@@ -31,6 +31,18 @@ SettingsPage {
         return Theme.accentCyan
     }
 
+    property string yabaiStatus: "checking"
+
+    Process {
+        id: yabaiProbe
+        command: ["sh", "-c", "command -v yabai >/dev/null 2>&1 || { echo missing; exit 0; }; pgrep -x yabai >/dev/null 2>&1 && echo running || echo stopped"]
+        stdout: StdioCollector {
+            onStreamFinished: page.yabaiStatus = text.trim() || "stopped"
+        }
+    }
+
+    onVisibleChanged: if (visible && !yabaiProbe.running) yabaiProbe.running = true
+
     Process {
         id: iconTintPicker
         command: ["/usr/bin/swift", Directories.script("macos/colorpicker.swift")]
@@ -335,11 +347,42 @@ SettingsPage {
     }
 
     SectionCard {
+        title: "Overview"
+
+        SettingChoice {
+            label: "Board position"
+            sublabel: "Which side of the screen the film strip sits on"
+            current: SettingsService.get("overview.position")
+            options: [
+                { id: "left", label: "Left", icon: "align_horizontal_left" },
+                { id: "center", label: "Center", icon: "align_horizontal_center" },
+                { id: "right", label: "Right", icon: "align_horizontal_right" }
+            ]
+            onPicked: id => SettingsService.set("overview.position", id)
+        }
+
+        SettingSlider {
+            width: page.halfWidth
+            icon: "grid_view"
+            label: "Workspaces shown"
+            from: 1
+            to: 10
+            step: 1
+            value: SettingsService.get("overview.workspaces")
+            onMoved: v => SettingsService.set("overview.workspaces", Math.round(v))
+        }
+    }
+
+    SectionCard {
         title: "Tiling & yabai"
 
         Text {
             width: page.fullWidth
-            text: "yabai controls macOS window tiling, spaces, and padding. Changes apply instantly to your active display."
+            text: page.yabaiStatus === "missing"
+                ? "yabai is not installed. Install yabai for macOS window tiling, spaces, and padding."
+                : page.yabaiStatus === "stopped"
+                ? "yabai is installed but not running. Start the yabai service to apply tiling changes."
+                : "yabai controls macOS window tiling, spaces, and padding. Changes apply instantly to your active display."
             color: Theme.pInkSub
             font.family: Theme.fontFamily
             font.pixelSize: 15
@@ -408,6 +451,54 @@ SettingsPage {
             }
         }
 
+        SettingChoice {
+            label: "Space transition style"
+            sublabel: "Animation when switching Spaces (custom yabai)"
+            current: SettingsService.get("aqua.yabaiSpaceStyle")
+            options: [
+                { id: "slide", label: "Slide", icon: "swipe" },
+                { id: "slidevert", label: "Slide vertical", icon: "swap_vert" },
+                { id: "slidefadevert", label: "Slide + fade", icon: "blur_linear" },
+                { id: "fade", label: "Fade", icon: "gradient" }
+            ]
+            onPicked: id => {
+                SettingsService.set("aqua.yabaiSpaceStyle", id)
+                Quickshell.execDetached(["yabai", "-m", "config", "space_transition_style", id])
+            }
+        }
+
+        SettingSlider {
+            width: page.halfWidth
+            icon: "animation"
+            label: "Window animation"
+            from: 0
+            to: 0.6
+            step: 0.05
+            suffix: " s"
+            value: SettingsService.get("aqua.yabaiAnimDuration")
+            onMoved: v => {
+                const n = Math.round(v * 100) / 100
+                SettingsService.set("aqua.yabaiAnimDuration", n)
+                Quickshell.execDetached(["sh", "-c", "yabai -m config window_animation_duration " + n + "; yabai -m config window_animation_close_duration " + n])
+            }
+        }
+
+        SettingSlider {
+            width: page.halfWidth
+            icon: "timelapse"
+            label: "Space animation"
+            from: 0
+            to: 0.6
+            step: 0.05
+            suffix: " s"
+            value: SettingsService.get("aqua.yabaiSpaceDuration")
+            onMoved: v => {
+                const n = Math.round(v * 100) / 100
+                SettingsService.set("aqua.yabaiSpaceDuration", n)
+                Quickshell.execDetached(["yabai", "-m", "config", "space_transition_duration", String(n)])
+            }
+        }
+
         SettingAction {
             icon: "restart_alt"
             label: "Restart yabai"
@@ -441,8 +532,19 @@ SettingsPage {
         SettingAction {
             icon: "space_bar"
             label: "Reset bar space"
-            detail: "Reserve 40 px for top bar in yabai"
-            onActivated: Quickshell.execDetached(["yabai", "-m", "config", "external_bar", "all:40:0"])
+            detail: {
+                const pos = BarPositionService.position || "top"
+                const px = Math.round(44 * ShellScale.effectiveFor(page.host ? page.host.screenName : ""))
+                return pos === "bottom" ? ("Reserve " + px + " px for bottom bar in yabai")
+                    : pos === "top" ? ("Reserve " + px + " px for top bar in yabai")
+                    : "Clear top/bottom bar reservation in yabai"
+            }
+            onActivated: {
+                const pos = BarPositionService.position || "top"
+                const px = Math.round(44 * ShellScale.effectiveFor(page.host ? page.host.screenName : ""))
+                const spec = pos === "bottom" ? ("all:0:" + px) : pos === "top" ? ("all:" + px + ":0") : "all:0:0"
+                Quickshell.execDetached(["yabai", "-m", "config", "external_bar", spec])
+            }
         }
     }
 
