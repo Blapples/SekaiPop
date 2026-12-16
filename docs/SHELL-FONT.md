@@ -87,8 +87,12 @@ These keep a font of their own, on purpose:
 | What | Font | Why |
 |---|---|---|
 | Icons (`MaterialIcon.qml`'s glyph fallback, the welcome tour's big glyphs) | `iconFont`, Material Symbols Rounded | The icons are glyphs of that font; any other font has no such glyphs. |
-| Code and machine text, 25 lines in 17 files: the reload popup's QML errors, commit hashes (About, plugin updates), plugin ids, keys, folders and repositories, plugin load errors, secrets, the Hyprland and keybind config lines to paste, `hyprpm` output, the clipboard preview, the colour card's values, the matugen controls' hex fields | `"monospace"` (fontconfig's monospace, which App fonts' *Monospace* sets) | Columns and look-alike characters (`0`/`O`, `l`/`1`) matter in them, and code is expected in monospace. |
+| Code and machine text, 25 lines in 17 files: the reload popup's QML errors, commit hashes (About, plugin updates), plugin ids, keys, folders and repositories, plugin load errors, secrets, the Hyprland and keybind config lines to paste, `hyprpm` output, the clipboard preview, the colour card's values, the matugen controls' hex fields | `Theme.fontMono` (`"monospace"` on Linux; `"Menlo"` by default on macOS) | Columns and look-alike characters (`0`/`O`, `l`/`1`) matter in them, and code is expected in monospace. |
 | ◀ ▶ ⚙ on the equalizer pad, the emoji in the emoji card | none named (Qt's fallback) | Symbols and emoji are drawn by whichever installed font has them; naming the shell font would only add a lookup. |
+
+## macOS
+
+On macOS, CoreText handles font resolution (`Theme.fontMono` defaults to `"Menlo"` instead of `fontconfig`'s `"monospace"`). Font rasterizer / CoreText antialiasing options can be toggled on the **Aqua** settings page.
 
 The welcome tour's sticker letters ask Google Sans Flex's variation axes (`ROND`, `wdth`) by
 name; another font without those axes ignores them, so its letters are the plain face.

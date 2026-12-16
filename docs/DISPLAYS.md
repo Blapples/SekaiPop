@@ -105,3 +105,7 @@ Tests: `display_handler_test.sh` (the file moves and `carry`), `hyprmon_script_t
 (matching, names, Keep's target), `hyprmon_queue_sim.js` (the command queue),
 `hyprmon_handler_sim.js` (the files following the setting, presets, apply), and
 `hyprmon_card_test.js` (the card's wiring, read from the source).
+
+## macOS
+
+Display layout, scaling, and refresh-rate arrangement are managed by **System Settings > Displays** on macOS (the `hyprmon` card is hidden on macOS). Display **ColorSync** profiles and reference presets are exposed on the **Aqua** settings page via `Quickshell.Cocoa.ColorProfile`.

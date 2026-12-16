@@ -32,6 +32,10 @@ sh tests/analyzer-test/run-tests.sh
 They need `node`, `python3` with `numpy` (the analyzer test), `sh` and `bash`. Nothing needs a
 running shell, a network or a display.
 
+## macOS
+
+`sekaipop/tests/run-all.sh` runs cleanly under macOS's system `/bin/bash` (3.2+) and BSD coreutils (`sysctl hw.ncpu`, optional `timeout`, BSD `stat`/`date`/`md5`). Platform-specific `macos-*-test/` checks run automatically on macOS, while Linux-only suites are skipped. If `numpy` is not installed in `python3`, `tests/analyzer-test/run-tests.sh` fails on the missing `numpy` import.
+
 ## What the runner counts as a test
 
 - Every top-level `*.js`, `*.sh` and `*.py` in a `tests/*-test/` folder, run from `sekaipop/`

@@ -38,3 +38,7 @@ The `pgrep` poll runs only with `all`, so `own` and `off` also stop that check e
 run anything named `wf-recorder` (`cp /usr/bin/sleep /tmp/wf-recorder && /tmp/wf-recorder 60`)
 and switch the setting. The pill's window is the `sekaipop-recording` layer in
 `hyprctl layers` while it is up.
+
+## macOS
+
+On macOS, screen recording launched from SekaiPop runs `screencapture -v -R` via `region-action.sh` / `RegionService`. External Linux recorder `pgrep` polling (`wf-recorder` / `wl-screenrec` / `gpu-screen-recorder`) is disabled on macOS.

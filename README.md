@@ -213,6 +213,24 @@ sekaipop/    the shell itself
 
 Log out and back in, choosing the plain **Hyprland** session (**not** "uwsm"). The shell starts by itself. Inside an already running Hyprland the installer offers to reload and start it for you.
 
+### macOS (Aqua)
+
+SekaiPop also runs on macOS via [`quickshell-macos`](https://github.com/Blapples/quickshell-macos) and [`yabai`](https://github.com/koekeishiya/yabai):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Blapples/SekaiPop/macos-support/get.sh | bash
+```
+
+Or from a local clone (`install-deps.sh` uses Homebrew to install `yabai`, `skhd`, `matugen`, `ffmpeg`, `blueutil`, `media-control`, `nightlight`, Qt, and fonts):
+
+```bash
+./install-deps.sh
+./check-deps.sh
+./install.sh
+```
+
+See [`macos/README.md`](macos/README.md) for turnkey `launchd`, `yabai`, and `skhd` starter configs, and [`docs/MACOS.md`](docs/MACOS.md) for TCC permissions, code signing, Cocoa integrations, and Linux differences.
+
 ### 3. Check everything
 
 ```bash
@@ -360,6 +378,7 @@ SekaiPop is built on other people's work, and I'm grateful to all of them.
 **Projects it uses**
 
 - [Quickshell](https://quickshell.org) and [Hyprland](https://hyprland.org), which it runs on.
+- [quickshell-macos](https://github.com/Blapples/quickshell-macos) and [yabai](https://github.com/koekeishiya/yabai), which power the macOS (Aqua) port.
 - [matugen](https://github.com/InioX/matugen) by InioX, for colours drawn from the wallpaper.
 - Material Discord by CapnKitten and system24 by refact0r, the base of the Discord theme.
 - [emojibase](https://github.com/milesj/emojibase) (MIT), for the launcher's emoji data.

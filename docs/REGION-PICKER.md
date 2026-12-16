@@ -51,3 +51,7 @@ the picture matches a plain `grim -o <monitor>` taken just before, and the picke
 only after grim is done. Put the script back afterwards.
 
 `node sekaipop/tests/region-test/frozen_shot_test.js` is the source check.
+
+## macOS
+
+On macOS, region captures use `screencapture -x` (with `sips` crop fallback when coordinates are provided) and region recordings use `screencapture -v -R`. Markup/annotation opens in Preview, and **Screen Recording** TCC permission must be granted to `Quickshell.app`. `RegionSelector.qml` waits briefly (`180ms`) before capture on macOS so the overlay finishes hiding.
