@@ -283,8 +283,11 @@ PanelWindow {
     readonly property string todayKey: EM.keyOf(win.today)
 
     // ===== the events =====
-    readonly property var events: CalendarCardService.events
-    readonly property var byDay: CalendarCardService.byDay
+    // Your own entries plus the read-only Google Calendar ones (services/GoogleCalendarService.qml,
+    // off until switched on in Settings -> General -> Google Calendar). The service keeps its own
+    // copy of the last answer, so they are there after a restart and offline.
+    readonly property var events: CalendarCardService.events.concat(GoogleCalendarService.entries)
+    readonly property var byDay: CM.mergeDays(CalendarCardService.byDay, GoogleCalendarService.entries)
     readonly property var summary: EM.monthSummary(win.events, win.viewYear, win.viewMonth, win.today)
     readonly property var comingUp: EM.upcoming(win.events, win.today, 80)
 
@@ -436,12 +439,18 @@ PanelWindow {
         win.closeForm()
     }
 
+    // Google Calendar's entries are read only (CalendarEventCard shows them no buttons); the
+    // three guards keep anything else that calls these from acting on one.
     function toggleDone(e) {
+        if (e.google)
+            return
         list.keepY = list.contentY
         CalendarCardService.setDone(e.id, !e.done)
     }
 
     function deleteEvent(e) {
+        if (e.google)
+            return
         list.keepY = list.contentY
         if (win.expandedId === e.id)
             win.expandedId = ""
@@ -1207,13 +1216,15 @@ PanelWindow {
                                             const p = EM.parseDate(win.selectedKey)
                                             return (p ? CM.longDay(p.y, p.m, p.d) + "  \u00b7  " : "") + "click a day to move it"
                                         }
+                                        if (GoogleCalendarService.syncError !== "")
+                                            return "Google: " + GoogleCalendarService.syncError
                                         const n = win.shownList.length
                                         if (win.selectedKey !== "")
                                             return CM.relative(win.selectedDiff) + "  \u00b7  "
                                                 + (n === 0 ? "nothing on" : n + (n === 1 ? " entry" : " entries"))
                                         return n === 0 ? "nothing yet" : n + (n === 1 ? " entry ahead" : " entries ahead")
                                     }
-                                    color: mt.pInkSub
+                                    color: (!win.forming && GoogleCalendarService.syncError !== "") ? win.alertInk : mt.pInkSub
                                     font.family: mt.fontFamily
                                     font.pixelSize: Math.round(10.5)
                                     font.weight: Font.DemiBold
@@ -1235,6 +1246,55 @@ PanelWindow {
                                     onClicked: {
                                         win.selectedKey = ""
                                         win.expandedId = ""
+                                    }
+                                }
+
+                                // Google Calendar refresh: the round arrow, spinning while it syncs.
+                                Rectangle {
+                                    id: gRefresh
+                                    visible: !win.forming && GoogleCalendarService.enabled
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 30
+                                    height: 30
+                                    radius: 10
+                                    border.width: 2.5
+                                    border.color: mt.pLine
+                                    color: mt.chipFill
+                                    scale: gRefreshArea.pressed ? 0.9 : 1
+
+                                    Behavior on scale {
+                                        NumberAnimation { duration: 90 }
+                                    }
+
+                                    MaterialIcon {
+                                        id: gRefreshIcon
+                                        anchors.centerIn: parent
+                                        name: "sync"
+                                        size: 18
+                                        weight: 700
+                                        color: mt.chipInk
+
+                                        NumberAnimation {
+                                            target: gRefreshIcon
+                                            property: "rotation"
+                                            from: 0
+                                            to: 360
+                                            duration: 900
+                                            loops: Animation.Infinite
+                                            running: GoogleCalendarService.syncing
+                                            onRunningChanged: {
+                                                if (!running)
+                                                    gRefreshIcon.rotation = 0
+                                            }
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: gRefreshArea
+                                        anchors.fill: parent
+                                        acceptedButtons: Qt.LeftButton
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: GoogleCalendarService.refresh()
                                     }
                                 }
 
@@ -1305,7 +1365,10 @@ PanelWindow {
                                     expanded: win.expandedId === modelData.id
                                     onToggled: win.expandedId = win.expandedId === modelData.id ? "" : modelData.id
                                     onDoneToggled: win.toggleDone(modelData)
-                                    onEditRequested: win.openForm(modelData.id, "")
+                                    onEditRequested: {
+                                        if (!modelData.google)
+                                            win.openForm(modelData.id, "")
+                                    }
                                     onDeleteRequested: win.deleteEvent(modelData)
                                 }
 

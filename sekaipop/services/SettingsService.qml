@@ -165,6 +165,11 @@ Singleton {
         "aqi.longitude": "",
         // Stars stuck on days in the calendar popup: "2026-10-09:2,..." (date : attribute colour 1-5).
         "calendar.marks": "",
+        // Google Calendar (services/GoogleCalendarService.qml, through gcalcli; docs/GOOGLE-CALENDAR.md).
+        // Off until switched on: nothing runs and nothing is shown while it is off.
+        "google.enabled": false,
+        "google.calendars": "",         // calendar names, separated by commas; "" = all of them
+        "google.gcalcliPath": "",       // "" = `gcalcli` from the PATH; else the full path to it
         // ===== Desktop =====
         // Desktop Focus Mode (services/FocusService.qml): the desktop widgets go away while
         // applications are on the workspace, and what they were doing pauses.

@@ -9,7 +9,7 @@ import qs.modules.common.widgets
 // banner: a slanted block in the entry's colour with its day, the title, the time and
 // note, and a chip that counts down ("in 3 days", "Due tomorrow", "2 days late",
 // "Done"). Click it to open it: the full date, the whole note and the buttons (Done /
-// Undo for a deadline, Edit, Delete). It is a ListView delegate: it takes its width
+// Undo for a deadline, Edit, Delete; none on a read-only Google Calendar entry). It is a ListView delegate: it takes its width
 // from the list, and its height grows when it is opened.
 //
 // It knows nothing about the widget around it; everything comes in as a property and
@@ -49,6 +49,8 @@ Item {
     readonly property int diff: EM.diffTo(ec.today, ec.ev.date)
     readonly property string st: EM.dueState(ec.ev, ec.diff)
     readonly property bool deadline: ec.ev.kind === "deadline"
+    // Google Calendar's entries (google: true) can be read here, not changed.
+    readonly property bool readOnly: ec.ev.google === true
     readonly property bool done: ec.st === "done"
     readonly property color accent: Qt.color(mt.attributeColors[Math.max(0, Math.min(mt.attributeColors.length - 1, ec.ev.color))])
     readonly property real face: 56
@@ -270,7 +272,22 @@ Item {
                     font.weight: Font.DemiBold
                 }
 
+                // A Google Calendar entry (GoogleCalendarService) is a copy of Google's, read
+                // only: the card's Done, Edit and Delete act on its own entries, and on a
+                // Google row Edit opened an empty new-entry form (saving made a duplicate).
+                Text {
+                    visible: ec.readOnly
+                    width: parent.width
+                    text: "From Google Calendar \u00b7 change it there"
+                    wrapMode: Text.Wrap
+                    color: mt.pInkSub
+                    font.family: mt.fontFamily
+                    font.pixelSize: Math.round(10.5)
+                    font.weight: Font.DemiBold
+                }
+
                 Row {
+                    visible: !ec.readOnly
                     spacing: 6
 
                     CalendarChip {
