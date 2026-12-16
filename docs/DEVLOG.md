@@ -56,6 +56,20 @@ What the review found and what changed:
 - `google-agenda-state.sh` is executable like the other state scripts; an indentation slip and a comment in `CalendarPopup.qml`.
 
 To check by hand: switch it on without `gcalcli init` and read "Not signed in: run gcalcli init" in the popup; open a Google row on the card and see no buttons; change an unrelated setting (a theme slider) and see no "Syncing…"; switch it off and see `~/.local/state/sekaipop/google-agenda.tsv` gone.
+## Unreleased — Battery popup: Bluetooth devices (taking over PR #185)
+
+**Run, not seen on screen.** `tests/battery-bt-test/bt_devices_test.js` (new) and the whole suite pass. The list script was run for real against a stand-in `bluetoothctl` (paired, connected, `info` with and without a battery, a name holding `|`). Nothing was run on a live Quickshell: the screen was not available, so the panel's look and its height animation are read, not seen.
+
+Anurag-J2004's PR added a Devices list to the battery popup, read through `Quickshell.Bluetooth`. Its review asked for one source, correct icons, a level for devices BlueZ can't read, and a list that doesn't jump. What changed on top of it:
+- **One data source.** The popup reads `QuickSource.bluetoothDevices`, the Quick Panel Bluetooth dialog's own list, handed over by `Bar.qml` (`bluetoothSource: win.quickPanel.source`; `quickState` is one instance for the whole shell). `Quickshell.Bluetooth` is no longer imported. Unifying cost little: the list already ran `bluetoothctl info` per connected device for the battery, and the icon comes from that same output. The line format is now `mac|connected|battery|icon|name`.
+- **Refresh while open.** `bluetoothLiveRefresh` also runs while `bluetoothBatteryWatchers > 0`; each popup counts itself in on open and out on close or destruction (a count, since every bar has its own popup).
+- **Icons** by BlueZ class (`BtDevices.iconFor`): the first version looked for "gamepad"/"joystick", which BlueZ never reports (`input-gaming`), and had no speaker or tablet.
+- **UPower fallback** (`upowerLevel`): by address in the native path, then by model = name; never the laptop battery.
+- **Reopening.** The first version cleared a manual close on every count change, so a device leaving reopened the list. Now only a new address does (`arrived`).
+- **Height animation** on the panel (an Item clipping the Column, `Behavior on height`) instead of `visible` flipping in one frame.
+- The *Bluetooth is off* text was dropped: `QuickSource.bluetoothOn` is only read while the Quick Panel is up, so it could be stale here.
+- `#e0575b` kept as the low colour, now `root.lowTone`: it is what the bar's battery and the Bluetooth dialog use (24 places), and there is no theme token for it.
+- Docs: `docs/BATTERY-BT-DEVICES.md`, the popup's header comment, CHANGELOG (the blank line before `## 1.0.0` restored).
 
 ## Unreleased — Tests: the whole suite passes on `main` again
 

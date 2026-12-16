@@ -1387,8 +1387,13 @@ Scope {
         }
     }
 
-    property var bluetoothDevices: []      // [{address, name, connected, battery}]
+    property var bluetoothDevices: []      // [{address, name, connected, battery, icon}]
     property bool bluetoothScanning: false
+    // The battery popup's Devices list (BatteryPopup.qml) reads bluetoothDevices
+    // too, so the bar and the Quick Panel never show two different levels for one
+    // device. Each open popup counts itself in here while it is open, which keeps
+    // the list fresh (bluetoothLiveRefresh) whether or not the phone is up.
+    property int bluetoothBatteryWatchers: 0
     property bool bluetoothManualScanning: false
     property bool bluetoothDialogOpen: false
     property string bluetoothConnectingAddress: ""
@@ -1400,7 +1405,9 @@ Scope {
     // `bluetoothctl info` round trip. The one exception is a connected
     // device: it gets a single `bluetoothctl info` for its battery level
     // (BlueZ's "Battery Percentage"; empty when the device doesn't report
-    // one). Each line is `mac|connected|battery|name`. No discovery here — pairing a new
+    // one) and its BlueZ icon name ("input-gaming", "audio-headset"...), read
+    // from that same call. Each line is `mac|connected|battery|icon|name`, the
+    // name last because it may hold a `|`. No discovery here — pairing a new
     // device needs bluetoothctl's own agent for the PIN/confirm prompt,
     // which doesn't fit this dialog; "Refresh" just re-runs this.
     readonly property string bluetoothListScript: [
@@ -1413,10 +1420,13 @@ Scope {
         "  conn=0",
         "  printf '%s\\n' \"$c\" | grep -q \"$mac\" && conn=1",
         "  batt=",
+        "  icon=",
         "  if [ \"$conn\" = 1 ]; then",
-        "    batt=$(timeout 2 bluetoothctl info \"$mac\" </dev/null 2>/dev/null | sed -n 's/.*Battery Percentage:.*(\\([0-9]*\\)).*/\\1/p' | head -n1)",
+        "    info=$(timeout 2 bluetoothctl info \"$mac\" </dev/null 2>/dev/null)",
+        "    batt=$(printf '%s\\n' \"$info\" | sed -n 's/.*Battery Percentage:.*(\\([0-9]*\\)).*/\\1/p' | head -n1)",
+        "    icon=$(printf '%s\\n' \"$info\" | sed -n 's/^[[:space:]]*Icon: *\\([A-Za-z0-9_-]*\\).*/\\1/p' | head -n1)",
         "  fi",
-        "  printf '%s|%s|%s|%s\\n' \"$mac\" \"$conn\" \"$batt\" \"$name\"",
+        "  printf '%s|%s|%s|%s|%s\\n' \"$mac\" \"$conn\" \"$batt\" \"$icon\" \"$name\"",
         "done"
     ].join("\n")
 
@@ -1461,19 +1471,20 @@ Scope {
             if (line.trim() === "")
                 continue
             const parts = line.split("|")
-            if (parts.length < 4)
+            if (parts.length < 5)
                 continue
             const address = parts[0]
             if (address === "")
                 continue
-            const name = parts.slice(3).join("|")
+            const name = parts.slice(4).join("|")
             // -1 = the device doesn't report a battery level.
             const battery = parseInt(parts[2], 10)
             list.push({
                 address: address,
                 name: name !== "" ? name : address,
                 connected: parts[1] === "1",
-                battery: isNaN(battery) ? -1 : Math.max(0, Math.min(100, battery))
+                battery: isNaN(battery) ? -1 : Math.max(0, Math.min(100, battery)),
+                icon: parts[3]
             })
         }
         list.sort((a, b) => (b.connected - a.connected))
@@ -1500,7 +1511,7 @@ Scope {
         id: bluetoothLiveRefresh
         interval: 3000
         repeat: true
-        running: root.active && root.bluetoothDialogOpen
+        running: (root.active && root.bluetoothDialogOpen) || root.bluetoothBatteryWatchers > 0
         onTriggered: root.scanBluetooth()
     }
 
