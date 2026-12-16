@@ -31,7 +31,7 @@ function world() {
         UserCardService: snap("usercard", { x: 3, y: 4, shown: true }),
         WeatherCardService: snap("weathercard", { x: 5, y: 6, shown: true, style: "classic" }),
         VisualizerService: snap("visualizer", { x: 7, y: 8, shown: true, style: "bars", vertical: false, bandX: -1, perf: 2 }),
-        CalendarCardService: snap("calendarcard", { x: 9, y: 9, shown: true, size: "full", events: ["mine"] }),
+        CalendarCardService: snap("calendarcard", { x: 9, y: 9, shown: true, size: "full", tiny: false, events: ["mine"] }),
         PaletteService: snap("palettecard", { x: 1, y: 1, shown: true, size: "full", colors: ["#fff"], scheme: "x" }),
         LyricsService: snap("lyrics", { x: 2, y: 3, shown: true, syncMs: 250, offsets: { "a|b|1": 300 } }),
         TodoService: { posX: 1, posY: 2, posScale: 1, shown: true, size: "2x2",
@@ -243,14 +243,19 @@ for (const id of ["weathercard", "visualizer", "todo"]) {
 }
 assert.deepStrictEqual(list.find(x => x.id === "weathercard").before, { style: "classic" })
 assert.deepStrictEqual(list.find(x => x.id === "todo").before, { size: "full" })
-// every card with a 2x2 / full size wears an old preset as "full"
-for (const id of ["calendarcard", "palettecard"])
-    assert.deepStrictEqual(list.find(x => x.id === id).before, { size: "full" }, id + ": an old preset wears the card as it always was")
+// every card with a 2x2 / full size wears an old preset as "full"; the calendar's disc
+// is a flag beside its size, and a preset from before the disc is not one
+assert.deepStrictEqual(list.find(x => x.id === "calendarcard").before, { size: "full", tiny: false }, "calendarcard: an old preset wears the card as it always was")
+assert.deepStrictEqual(list.find(x => x.id === "palettecard").before, { size: "full" }, "palettecard: an old preset wears the card as it always was")
 w = world(); list = reg.load(w); w.CalendarCardService.state.size = "2x2"; w.PaletteService.state.size = "2x2"
 const noCardSize = JSON.parse(JSON.stringify(PP.capture(list))); delete noCardSize.calendarcard.size; delete noCardSize.palettecard.size
 PP.wear(list, noCardSize, ctx)
 assert.deepStrictEqual([w.CalendarCardService.state.size, w.PaletteService.state.size], ["full", "full"], "an old preset puts both cards back to full")
 assert.deepStrictEqual(w.CalendarCardService.state.events, ["mine"], "...and the events are still yours")
+w = world(); list = reg.load(w); w.CalendarCardService.state.size = "2x2"; w.CalendarCardService.state.tiny = true
+const noDisc = JSON.parse(JSON.stringify(PP.capture(list))); noDisc.calendarcard.size = "2x2"; delete noDisc.calendarcard.tiny
+PP.wear(list, noDisc, ctx)
+assert.deepStrictEqual([w.CalendarCardService.state.size, w.CalendarCardService.state.tiny], ["2x2", false], "a 2 x 2 preset from before the disc takes the card off the disc")
 assert.deepStrictEqual(list.find(x => x.id === "visualizer").before, { vertical: false, bandX: -1 })
 
 // widgets this build doesn't know are left out of the comparison (it never wears them)

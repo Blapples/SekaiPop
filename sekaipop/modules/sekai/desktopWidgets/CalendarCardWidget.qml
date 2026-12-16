@@ -57,6 +57,12 @@ import qs.modules.sekai.editMode
 //   qs -c sekaipop ipc call calendarcard add "Rehearsal" 2026-10-23 14:00 event
 //                                                       (title, day, time or "", event | deadline)
 //   qs -c sekaipop ipc call calendarcard resetPosition   (if it ever ends up off-screen)
+//   qs -c sekaipop ipc call calendarcard size full|2x2|disc
+//
+// Three sizes: full (all of the above), 2 x 2 (the plate and the month, the footprint the
+// clock, user and weather cards share) and the disc (an 84 x 84 round plate with just
+// today's weekday and date, no housing). Step through them with the size key in Edit
+// Desktop, or pick one in Settings -> Desktop (docs/CALENDAR-CARD-DISC.md).
 
 PanelWindow {
     id: win
@@ -351,19 +357,9 @@ PanelWindow {
         win.monthShift = win.monthShift + by
     }
 
-    // The third size: just today's date as a small disc. Saved with the size
+    // The third size, the disc: just today's date. Saved with the size
     // (CalendarCardService.tiny), so a reload keeps it.
     readonly property bool tiny: CalendarCardService.tiny
-
-    // The corner key's cycle: full -> 2 x 2 -> disc -> full.
-    function cycleSize() {
-        if (win.tiny)
-            CalendarCardService.toggleSize()      // disc -> full (the service clears tiny)
-        else if (CalendarCardService.small)
-            CalendarCardService.setTiny(true)     // 2 x 2 -> disc
-        else
-            CalendarCardService.toggleSize()      // full -> 2 x 2
-    }
 
     function goToday() {
         win.monthShift = 0
@@ -713,61 +709,20 @@ PanelWindow {
                     onPressed: card.forceActiveFocus()
                 }
 
-                // Edit Desktop: flip between FULL and 2 x 2 (only while the card is selected).
+                // Edit Desktop: step through FULL -> 2 x 2 -> DISC (only while the card is
+                // selected). There is no size key on the normal desktop (SizeKey.qml): the disc
+                // is also in Settings -> Desktop and `ipc call calendarcard size disc`.
                 SizeKey {
                     shown: chrome.selected
                     small: card.small
+                    icon: card.tiny ? "open_in_full" : (card.small ? "radio_button_unchecked" : "close_fullscreen")
+                    label: "SIZE  " + (card.tiny ? "DISC" : (card.small ? "2 x 2" : "FULL"))
                     onToggled: CalendarCardService.toggleSize()
-                }
-
-                // The size key, on the desktop: a small round button in the card's top-left
-                // corner. Each click goes one step down: full -> 2 x 2 -> a disc with just
-                // today's date -> full again. Hover it to see it at full strength; it rests
-                // faded so it stays quiet.
-                Rectangle {
-                    id: sizeBtn
-                    z: 3
-                    x: 4
-                    y: 4
-                    width: 22
-                    height: 22
-                    radius: 8
-                    border.width: 2
-                    border.color: mt.pLine
-                    color: mt.chipFill
-                    antialiasing: true
-                    opacity: sizeArea.containsMouse || sizeArea.pressed ? 1 : 0.6
-                    scale: sizeArea.pressed ? 0.9 : 1
-
-                    Behavior on opacity {
-                        NumberAnimation { duration: 120 }
-                    }
-
-                    Behavior on scale {
-                        NumberAnimation { duration: 90 }
-                    }
-
-                    MaterialIcon {
-                        anchors.centerIn: parent
-                        name: card.tiny ? "open_in_full" : (card.small ? "circle" : "close_fullscreen")
-                        size: 14
-                        weight: 700
-                        color: mt.chipInk
-                    }
-
-                    MouseArea {
-                        id: sizeArea
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: win.cycleSize()
-                    }
                 }
 
                 // ===== the disc: just today's date =====
                 // The weekday over the day number on the same dark disc as the plate's
-                // "today" key. Click the corner key for the next size.
+                // "today" key. Nothing else: no content, no housing, nothing to click.
                 Item {
                     id: tinyFace
                     z: 2
