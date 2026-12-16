@@ -97,8 +97,7 @@ Scope {
         if (LockState.phase !== "locked")
             return
         root.armed = ""
-        if (typeof root.stopFp === "function")
-            root.stopFp()
+        stopFp()
         root.clearText()
         sleepAction.running = true
     }

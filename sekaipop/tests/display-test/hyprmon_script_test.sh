@@ -42,7 +42,7 @@ same "saved name inside" "$(jq -r .name "$P/Desk 9.json")" "Desk 9"
 # showed them, and the rest of the file is kept (Gone too)
 same "new one goes after the profiles missing from the order" "$(jq -c . "$P/.profile_order")" '["Work","Gone","Laptop","Broken","Home","Desk 9"]'
 same "and list shows it last" "$(sh "$S" list | jq -c 'map(.name)')" '["Work","Laptop","Home","Desk 9"]'
-same "file mode" "$(stat -c %a "$P/Desk 9.json")" "600"
+same "file mode" "$(stat -c %a "$P/Desk 9.json" 2>/dev/null || stat -f %Lp "$P/Desk 9.json")" "600"
 
 # overwrite: created_at kept, a backup made
 check "save over" sh "$S" save Laptop "$T/new.json"

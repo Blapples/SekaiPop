@@ -75,7 +75,10 @@ Scope {
             if ("animate" in win)
                 win.animate = false
             HyprlandData.active = true
-            captureTimer.restart()
+            if (Qt.platform.os === "osx")
+                captureTimer.restart()
+            else
+                grabber.exec(["sh", RegionService.script, "capture", win.screen ? win.screen.name : "", win.pic])
         }
         Component.onDestruction: HyprlandData.active = false
 

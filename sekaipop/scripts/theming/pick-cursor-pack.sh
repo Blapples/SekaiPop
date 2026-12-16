@@ -28,7 +28,7 @@ fi
 title="Choose a Windows cursor pack (.zip or install.inf)"
 patterns="*.zip *.ZIP *.inf *.INF *.cur *.CUR *.ani *.ANI"
 
-if [ "$(uname -s)" = "Darwin" ]; then
+if [ "$(uname -s)" = "Darwin" ] && [ -z "${SEKAIPOP_CHOOSER:-}" ]; then
     f=$(osascript -e 'try
         set f to choose file with prompt "'"$title"'" of type {"zip", "inf", "cur", "ani"} default location (POSIX file "'"$start"'")
         return POSIX path of f

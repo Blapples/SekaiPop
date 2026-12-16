@@ -24,11 +24,19 @@ here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/.." && pwd)          # the sekaipop folder
 cd "$top" || exit 2
 
-declare -A SKIP=(
-    [tests/perf-test/bisect-gpu.sh]="measures the running shell's GPU use"
-    [tests/perf-test/gpu-attribution.py]="measures the running shell's GPU use"
-    [tests/perf-test/perf-baseline.sh]="measures the running shell's CPU use"
-    [tests/perf-test/qs-frames.py]="restarts the running shell to count frames"
+skip_reason() {
+    case "$1" in
+        tests/perf-test/bisect-gpu.sh) echo "measures the running shell's GPU use" ;;
+        tests/perf-test/gpu-attribution.py) echo "measures the running shell's GPU use" ;;
+        tests/perf-test/perf-baseline.sh) echo "measures the running shell's CPU use" ;;
+        tests/perf-test/qs-frames.py) echo "restarts the running shell to count frames" ;;
+    esac
+}
+SKIP_TESTS=(
+    tests/perf-test/bisect-gpu.sh
+    tests/perf-test/gpu-attribution.py
+    tests/perf-test/perf-baseline.sh
+    tests/perf-test/qs-frames.py
 )
 
 base_tmp=${TMPDIR:-${XDG_CACHE_HOME:-$HOME/.cache}/test-tmp}
@@ -46,7 +54,7 @@ for dir in tests/*-test; do
     fi
     for f in "$dir"/*.js "$dir"/*.sh "$dir"/*.py; do
         [ -f "$f" ] || continue
-        [ -n "${SKIP[$f]:-}" ] && continue
+        [ -n "$(skip_reason "$f")" ] && continue
         tests+=("$f")
     done
 done
@@ -71,7 +79,11 @@ run_one() {  # test path -> writes <id>.status and <id>.log
         *.sh) if head -1 "$t" | grep -q bash; then cmd=(bash "$t"); else cmd=(sh "$t"); fi ;;
     esac
     local start=$SECONDS
-    TMPDIR="$tdir" timeout 600 "${cmd[@]}" </dev/null >"$run_dir/$id.log" 2>&1
+    if command -v timeout >/dev/null 2>&1; then
+        TMPDIR="$tdir" timeout 600 "${cmd[@]}" </dev/null >"$run_dir/$id.log" 2>&1
+    else
+        TMPDIR="$tdir" "${cmd[@]}" </dev/null >"$run_dir/$id.log" 2>&1
+    fi
     local rc=$?
     echo "$rc $((SECONDS - start))" >"$run_dir/$id.status"
     rm -rf "$tdir"
@@ -81,7 +93,8 @@ export run_dir
 
 dirty_before=$(git -C "$top" status --porcelain 2>/dev/null)
 
-printf '%s\n' "${tests[@]}" | xargs -P "${JOBS:-$(nproc)}" -I{} bash -c 'run_one "$1"' _ {}
+ncpu() { nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4; }
+printf '%s\n' "${tests[@]}" | xargs -P "${JOBS:-$(ncpu)}" -I{} bash -c 'run_one "$1"' _ {}
 
 # ---- report ----
 pass=0 fail=0 failed=()
@@ -97,7 +110,7 @@ for t in "${tests[@]}"; do
         if [ -n "${VERBOSE:-}" ]; then sed 's/^/      | /' "$run_dir/$id.log" | tail -40; fi
     fi
 done
-for f in "${!SKIP[@]}"; do printf 'SKIP  %-60s (%s)\n' "$f" "${SKIP[$f]}"; done | sort
+for f in "${SKIP_TESTS[@]}"; do printf 'SKIP  %-60s (%s)\n' "$f" "$(skip_reason "$f")"; done | sort
 
 dirty_after=$(git -C "$top" status --porcelain 2>/dev/null)
 if [ "$dirty_before" != "$dirty_after" ]; then
@@ -108,5 +121,5 @@ if [ "$dirty_before" != "$dirty_after" ]; then
 fi
 
 echo
-echo "$pass passed, $fail failed, ${#SKIP[@]} skipped"
+echo "$pass passed, $fail failed, ${#SKIP_TESTS[@]} skipped"
 [ "$fail" -eq 0 ]
