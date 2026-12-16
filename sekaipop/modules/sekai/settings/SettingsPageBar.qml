@@ -10,6 +10,8 @@ import qs.modules.sekai.quickPanel
 SettingsPage {
     id: page
 
+    readonly property bool isMac: Qt.platform.os === "osx"
+
     // The monitor this Settings Panel is on (the one "Reset" below means when
     // the bars are separate).
     readonly property string screenName: page.host ? page.host.screenName : ""
@@ -220,6 +222,7 @@ SettingsPage {
         }
 
         SettingToggle {
+            visible: !page.isMac
             icon: "deployed_code"
             label: "Count AUR updates"
             detail: "paru or yay"
@@ -268,7 +271,14 @@ SettingsPage {
             label: "Badge click opens"
             sublabel: "The terminal the update runs in"
             current: SettingsService.get("updates.terminal")
-            options: [
+            options: page.isMac ? [
+                { id: "Terminal", label: "Terminal", icon: "terminal" },
+                { id: "iTerm", label: "iTerm2", icon: "terminal" },
+                { id: "Ghostty", label: "Ghostty", icon: "terminal" },
+                { id: "kitty", label: "kitty", icon: "terminal" },
+                { id: "Alacritty", label: "Alacritty", icon: "terminal" },
+                { id: "WezTerm", label: "WezTerm", icon: "terminal" }
+            ] : [
                 { id: "kitty", label: "kitty", icon: "terminal" },
                 { id: "foot", label: "foot", icon: "terminal" },
                 { id: "alacritty", label: "alacritty", icon: "terminal" }

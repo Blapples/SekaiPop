@@ -270,6 +270,7 @@ SettingsPage {
         }
 
         SettingChoice {
+            visible: !page.isMac
             label: "Picture picker"
             sublabel: "The window that opens when you pick a picture (avatar, banner, phone wallpaper). Auto: KDE's if installed. GTK / system goes through the desktop portal and can be slow"
             current: SettingsService.get("files.chooser")
@@ -352,7 +353,9 @@ SettingsPage {
             visible: SettingsService.get("lock.style") === "calendar"
             icon: "power_settings_new"
             label: "Restart / Shut down keys"
-            detail: SettingsService.flag("lock.powerButtons") ? "On the Calendar lockscreen" : "OFF (Ctrl + Enter still sleeps)"
+            detail: SettingsService.flag("lock.powerButtons")
+                ? "On the Calendar lockscreen"
+                : (page.isMac ? "OFF (⌘ + Enter still sleeps)" : "OFF (Ctrl + Enter still sleeps)")
             checked: SettingsService.flag("lock.powerButtons")
             onToggled: SettingsService.toggle("lock.powerButtons")
         }
@@ -394,7 +397,9 @@ SettingsPage {
         SettingToggle {
             icon: "fingerprint"
             label: "Fingerprint unlock"
-            detail: SettingsService.flag("lock.fingerprint") ? "Scans alongside the password field (needs fprintd and enrolled prints)" : "OFF"
+            detail: SettingsService.flag("lock.fingerprint")
+                ? (page.isMac ? "Unlocks with Touch ID or Apple Watch via macOS loginwindow" : "Scans alongside the password field (needs fprintd and enrolled prints)")
+                : "OFF"
             checked: SettingsService.flag("lock.fingerprint")
             onToggled: SettingsService.toggle("lock.fingerprint")
         }

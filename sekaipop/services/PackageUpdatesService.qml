@@ -25,6 +25,8 @@ import qs.modules.common
 Singleton {
     id: root
 
+    readonly property bool isMac: Qt.platform.os === "osx"
+
     property int repoCount: 0
     property int aurCount: 0
     readonly property int total: root.repoCount + root.aurCount
@@ -69,14 +71,14 @@ Singleton {
     // "3 repo · 1 AUR" for the tag and the Settings page.
     readonly property string breakdown: {
         if (root.status === "nocmd")
-            return "checkupdates not found (install pacman-contrib)"
+            return root.isMac ? "Homebrew (brew) not found" : "checkupdates not found (install pacman-contrib)"
         if (root.status === "error")
             return "couldn't check for updates"
         if (root.status === "idle" || (root.status === "checking" && root.checkedAt === 0))
             return "checking…"
         if (root.total === 0)
             return "up to date"
-        const parts = [root.repoCount + " repo"]
+        const parts = [root.repoCount + (root.isMac ? " brew" : " repo")]
         if (root.aurCount > 0)
             parts.push(root.aurCount + " AUR")
         return parts.join(" · ")

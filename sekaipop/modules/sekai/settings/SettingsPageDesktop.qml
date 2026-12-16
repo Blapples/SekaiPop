@@ -8,6 +8,7 @@ import "../../common/functions/ShellFont.js" as SF
 SettingsPage {
     id: page
 
+    readonly property bool isMac: Qt.platform.os === "osx"
     readonly property var src: host ? host.source : null
     onVisibleChanged: if (visible) AppThemeService.refreshStatus()
 
@@ -169,12 +170,13 @@ SettingsPage {
             icon: "movie"
             label: "Play video wallpapers"
             detail: !SettingsService.flag("wallpaper.video") ? "First frame only"
-                : SettingsService.flag("wallpaper.mpvpaper") ? "Through mpvpaper" : "Needs qt6-multimedia"
+                : (!page.isMac && SettingsService.flag("wallpaper.mpvpaper") ? "Through mpvpaper" : (page.isMac ? "Built-in video player" : "Needs qt6-multimedia"))
             checked: SettingsService.flag("wallpaper.video")
             onToggled: SettingsService.toggle("wallpaper.video")
         }
 
         SettingToggle {
+            visible: !page.isMac
             icon: "speed"
             label: "Use mpvpaper for video"
             detail: SettingsService.flag("wallpaper.mpvpaper") ? "Hardware decoding, lighter" : "Built-in player"
@@ -547,12 +549,13 @@ SettingsPage {
         SettingToggle {
             icon: "music_note"
             label: "Visualizer: note analyzer"
-            detail: VisualizerService.analyzer ? "Kick, snare, hats, bass, voice" : "Plain cava bands"
+            detail: VisualizerService.analyzer ? "Kick, snare, hats, bass, voice" : (page.isMac ? "Native 24-band spectrum" : "Plain cava bands")
             checked: VisualizerService.analyzer
             onToggled: VisualizerService.setAnalyzer(!VisualizerService.analyzer)
         }
 
         SettingToggle {
+            visible: !page.isMac
             icon: "tune"
             label: "Visualizer: use aubio"
             detail: VisualizerService.useAubio ? "python-aubio, if installed" : "Built-in tracker"
@@ -1041,7 +1044,9 @@ SettingsPage {
         title: "App colours"
 
         Repeater {
-            model: AppThemeService.targets
+            model: page.isMac
+                ? AppThemeService.targets.filter(t => t.id !== "foot" && t.id !== "launcher" && t.id !== "hyprland")
+                : AppThemeService.targets
 
             delegate: Item {
                 id: appRow
@@ -1077,6 +1082,7 @@ SettingsPage {
     }
 
     SectionCard {
+        visible: !page.isMac
         title: "System colours"
 
         SettingToggle {
@@ -1147,7 +1153,7 @@ SettingsPage {
     }
 
     SectionCard {
-        title: "Icons & cursor"
+        title: page.isMac ? "Icons" : "Icons & cursor"
 
         // Rescan whenever this page is built, so a theme installed meanwhile shows up.
         Component.onCompleted: IconCursorService.refresh()
@@ -1326,6 +1332,7 @@ SettingsPage {
     // GTK, Qt and KDE apps' font (AppFontService.qml, scripts/theming/app-fonts.sh says
     // where each kind of app reads it). Type part of a name, pick it from the matches.
     SectionCard {
+        visible: !page.isMac
         title: "App fonts"
 
         Component.onCompleted: AppFontService.refresh()
@@ -1454,6 +1461,7 @@ SettingsPage {
         }
 
         SettingToggle {
+            visible: !page.isMac
             icon: "contrast"
             label: "Anti-Flashbang"
             readonly property int level: page.src ? page.src.antiFlashbangLevel : 0
