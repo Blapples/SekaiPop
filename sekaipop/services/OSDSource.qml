@@ -17,6 +17,26 @@ Singleton {
     readonly property string brightnessScript: Directories.script("macos/brightness.py")
     property var macBrightness: null
     property bool macBrightnessFailed: false
+    property var macNightLight: null
+    property bool macNightLightFailed: false
+
+    function ensureMacNightLight() {
+        if (!root.isMac || root.macNightLightFailed)
+            return false
+        if (root.macNightLight)
+            return true
+        try {
+            const box = Qt.createQmlObject('import QtQuick; import Quickshell.Cocoa as Cocoa; QtObject { readonly property var nl: Cocoa.NightLight }', root, "OsdMacNightLight")
+            if (box && box.nl) {
+                root.macNightLight = box.nl
+                return true
+            }
+            root.macNightLightFailed = true
+        } catch (e) {
+            root.macNightLightFailed = true
+        }
+        return false
+    }
 
     function ensureMacBrightness() {
         if (!root.isMac || root.macBrightnessFailed)
@@ -337,6 +357,14 @@ Singleton {
     // that doesn't parse (hyprsunset not running yet, hyprctl missing)
     // leaves the default of 100 — "unchanged".
     function withRealGamma(then) {
+        if (root.isMac && root.ensureMacNightLight()) {
+            const g = root.macNightLight.gamma
+            if (g > 0)
+                root.gamma = Math.max(root.gammaMin, Math.min(100, Math.round(g)))
+            root.gammaSynced = true
+            then()
+            return
+        }
         if (root.gammaSynced) {
             then()
             return
@@ -384,6 +412,10 @@ Singleton {
         id: settleGamma
         interval: 80
         onTriggered: {
+            if (root.isMac && root.ensureMacNightLight()) {
+                root.macNightLight.gamma = Math.round(root.gamma)
+                return
+            }
             if (gammaSet.running)
                 settleGamma.restart()
             else

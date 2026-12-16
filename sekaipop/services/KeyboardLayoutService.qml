@@ -18,6 +18,43 @@ import Quickshell.Io
 Singleton {
     id: root
 
+    readonly property bool isMac: Qt.platform.os === "osx"
+    property var macStatus: null
+    property bool macStatusFailed: false
+
+    function ensureMacStatus() {
+        if (!root.isMac || root.macStatusFailed)
+            return false
+        if (root.macStatus)
+            return true
+        try {
+            const box = Qt.createQmlObject('import QtQuick; import Quickshell.Cocoa as Cocoa; QtObject { readonly property var status: Cocoa.SystemStatus }', root, "KbdMacStatus")
+            if (box && box.status && box.status.keyboardLayouts !== undefined) {
+                root.macStatus = box.status
+                return true
+            }
+            root.macStatusFailed = true
+        } catch (e) {
+            root.macStatusFailed = true
+        }
+        return false
+    }
+
+    function syncMacLayout() {
+        if (!root.macStatus)
+            return
+        const list = root.macStatus.keyboardLayouts || []
+        root.layoutName = root.macStatus.activeKeyboardLayout || ""
+        root.layoutIds = list
+        root.layoutCount = list.length
+        root.activeIndex = root.macStatus.activeKeyboardLayoutIndex || 0
+    }
+
+    Connections {
+        target: root.isMac ? root.macStatus : null
+        function onKeyboardLayoutChanged() { root.syncMacLayout() }
+    }
+
     // Hyprland's name for the active keymap, "English (US)", "Russian", ...
     property string layoutName: ""
     // How many layouts kb_layout lists ("us,ru" is two).
@@ -60,12 +97,20 @@ Singleton {
     // same on a Lua-mode and a hyprlang config. "all" moves every keyboard together, so the
     // code shown is always the one you are typing with.
     function cycle() {
+        if (root.isMac && root.ensureMacStatus()) {
+            root.macStatus.cycleKeyboardLayout()
+            return
+        }
         Quickshell.execDetached(["hyprctl", "switchxkblayout", "all", "next"])
     }
 
     // Straight to one layout, on every keyboard.
     function select(index) {
         root.activeIndex = index
+        if (root.isMac && root.ensureMacStatus()) {
+            root.macStatus.selectKeyboardLayout(index)
+            return
+        }
         Quickshell.execDetached(["hyprctl", "switchxkblayout", "all", String(index)])
     }
 
@@ -74,6 +119,10 @@ Singleton {
     // within the same moment.
     property bool again: false
     function refresh() {
+        if (root.isMac && root.ensureMacStatus()) {
+            root.syncMacLayout()
+            return
+        }
         if (fetch.running)
             root.again = true
         else
@@ -85,9 +134,18 @@ Singleton {
     // few times, not for ever: with no Hyprland (niri) it never works.
     property int failures: 0
 
+    Component.onCompleted: {
+        if (root.isMac) {
+            if (root.ensureMacStatus())
+                root.syncMacLayout()
+            else
+                fetch.running = true
+        }
+    }
+
     Process {
         id: fetch
-        running: true
+        running: !root.isMac
         command: ["hyprctl", "-j", "devices"]
         onExited: {
             if (root.again) {

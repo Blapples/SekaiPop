@@ -48,6 +48,7 @@ Scope {
     property bool active: false
 
     readonly property bool isMac: Qt.platform.os === "osx"
+    readonly property string swiftRunner: Directories.script("macos/run-swift.sh")
     readonly property string brightnessScript: Directories.script("macos/brightness.py")
     readonly property string wifiScript: Directories.script("macos/wifi.swift")
     readonly property string bluetoothScript: Directories.script("macos/bluetooth.py")
@@ -57,6 +58,8 @@ Scope {
     property bool macStatusFailed: false
     property var macBrightness: null
     property bool macBrightnessFailed: false
+    property var macNightLight: null
+    property bool macNightLightFailed: false
 
     function ensureMacCocoa() {
         if (!root.isMac)
@@ -83,6 +86,17 @@ Scope {
                 root.macBrightnessFailed = true
             }
         }
+        if (!root.macNightLight && !root.macNightLightFailed) {
+            try {
+                const nlBox = Qt.createQmlObject('import QtQuick; import Quickshell.Cocoa as Cocoa; QtObject { readonly property var nl: Cocoa.NightLight }', root, "QuickMacNightLight")
+                if (nlBox && nlBox.nl)
+                    root.macNightLight = nlBox.nl
+                else
+                    root.macNightLightFailed = true
+            } catch (e) {
+                root.macNightLightFailed = true
+            }
+        }
     }
 
     function syncMacStatus() {
@@ -95,10 +109,37 @@ Scope {
         root.bluetoothDevice = root.macStatus.bluetoothOn ? root.macStatus.bluetoothDevice : ""
     }
 
+    function syncMacNightLight() {
+        if (!root.macNightLight)
+            return
+        if (root.macNightLight.supported && !nightLightApply.running) {
+            root.nightLightOn = root.macNightLight.enabled
+            if (root.macNightLight.temperature >= root.nightLightMinKelvin
+                && root.macNightLight.temperature < root.nightLightMaxKelvin)
+                root.nightLightTemperature = root.macNightLight.temperature
+        }
+        if (!settleGamma.running) {
+            const g = root.macNightLight.gamma
+            if (g > 0)
+                root.gamma = Math.max(root.gammaMin, Math.min(100, Math.round(g)))
+        }
+    }
+
     Connections {
         target: root.isMac ? root.macStatus : null
         function onNetworkChanged() { root.syncMacStatus() }
-        function onBluetoothChanged() { root.syncMacStatus() }
+        function onBluetoothChanged() {
+            root.syncMacStatus()
+            if (root.bluetoothDialogOpen) {
+                root.bluetoothConnectingAddress = ""
+                root.scanBluetooth(false)
+            }
+        }
+    }
+
+    Connections {
+        target: root.isMac ? root.macNightLight : null
+        function onChanged() { root.syncMacNightLight() }
     }
 
     Connections {
@@ -337,6 +378,16 @@ Scope {
                 root.macStatus.refreshAll()
                 root.syncMacStatus()
             }
+            if (root.macNightLight) {
+                root.macNightLight.refresh()
+                root.syncMacNightLight()
+            }
+            if (root.macStatus && root.macNightLight && root.macNightLight.supported) {
+                KeyboardService.refresh()
+                refreshBrightness()
+                refreshWarp()
+                return
+            }
         }
         if (!poll.running) {
             pollGen = actionGen
@@ -376,7 +427,7 @@ Scope {
     // NetworkManager's last-known scan instead of forcing a new one, so
     // the connected SSID stays put between polls.
     readonly property string script: root.isMac ? [
-        "ws=$(/usr/bin/swift '" + root.wifiScript + "' status 2>/dev/null)",
+        "ws=$(sh '" + root.swiftRunner + "' '" + root.wifiScript + "' status 2>/dev/null)",
         "w=$(printf '%s\\n' \"$ws\" | sed -n 's/^wifi=//p')",
         "s=$(printf '%s\\n' \"$ws\" | sed -n 's/^ssid=//p')",
         "wifidev=$(printf '%s\\n' \"$ws\" | sed -n 's/^interface=//p')",
@@ -714,6 +765,10 @@ Scope {
         id: settleGamma
         interval: 80
         onTriggered: {
+            if (root.isMac && root.macNightLight) {
+                root.macNightLight.gamma = Math.round(root.gamma)
+                return
+            }
             if (gammaAction.running)
                 settleGamma.restart()
             else
@@ -1012,6 +1067,12 @@ Scope {
         id: nightLightApply
         interval: 90
         onTriggered: {
+            if (root.isMac && root.macNightLight && root.macNightLight.supported) {
+                if (root.nightLightOn)
+                    root.macNightLight.temperature = root.nightLightTemperature
+                root.macNightLight.enabled = root.nightLightOn
+                return
+            }
             if (nightLightAction.running)
                 nightLightApply.restart()
             else
@@ -1406,7 +1467,7 @@ Scope {
             ].join("; ")])
         } else if (id === "colorPicker") {
             if (root.isMac) {
-                Quickshell.execDetached(["sh", "-c", "/usr/bin/swift \"" + root.colorPickerScript + "\" -a && notify-send -a sekaipop -i material:colorize \"Color copied\" \"Clipboard\""])
+                Quickshell.execDetached(["sh", "-c", "sh \"" + root.swiftRunner + "\" \"" + root.colorPickerScript + "\" -a && notify-send -a sekaipop -i material:colorize \"Color copied\" \"Clipboard\""])
             } else {
                 Quickshell.execDetached(["sh", "-c", "sleep 1; exec hyprpicker -a"])
             }
@@ -1523,7 +1584,7 @@ Scope {
     Process {
         id: wifiAction
         command: root.isMac
-            ? ["/usr/bin/swift", root.wifiScript, "power", root.wifiOn ? "on" : "off"]
+            ? ["sh", root.swiftRunner, root.wifiScript, "power", root.wifiOn ? "on" : "off"]
             : ["nmcli", "radio", "wifi", root.wifiOn ? "on" : "off"]
         onExited: root.refreshSoon()
     }
@@ -1572,7 +1633,7 @@ Scope {
     // they're safe to peel off the right with awk, whatever's left
     // (however many colons it has) is the SSID.
     readonly property string wifiListScript: root.isMac
-        ? ("/usr/bin/swift '" + root.wifiScript + "' scan 2>/dev/null")
+        ? ("sh '" + root.swiftRunner + "' '" + root.wifiScript + "' scan 2>/dev/null")
         : [
             "nmcli -t -e no -f SSID,SIGNAL,SECURITY,IN-USE device wifi list --rescan no 2>/dev/null | awk -F: '",
             "  { n = NF; inuse = $n; sec = $(n - 1); sig = $(n - 2)",
@@ -1583,7 +1644,7 @@ Scope {
         ].join("\n")
 
     readonly property string wifiRescanScript: root.isMac
-        ? ("/usr/bin/swift '" + root.wifiScript + "' scan --force 2>/dev/null")
+        ? ("sh '" + root.swiftRunner + "' '" + root.wifiScript + "' scan --force 2>/dev/null")
         : ("timeout 5 nmcli device wifi rescan >/dev/null 2>&1\nsleep 2\n" + wifiListScript)
 
     function scanWifi(forceRescan, manual) {
@@ -1675,8 +1736,8 @@ Scope {
         id: wifiConnectAction
         command: root.isMac
             ? (root.wifiConnectPassword !== ""
-                ? ["/usr/bin/swift", root.wifiScript, "connect", root.wifiConnectSsid, root.wifiConnectPassword]
-                : ["/usr/bin/swift", root.wifiScript, "connect", root.wifiConnectSsid])
+                ? ["sh", root.swiftRunner, root.wifiScript, "connect", root.wifiConnectSsid, root.wifiConnectPassword]
+                : ["sh", root.swiftRunner, root.wifiScript, "connect", root.wifiConnectSsid])
             : (root.wifiConnectPassword !== ""
                 ? ["nmcli", "device", "wifi", "connect", root.wifiConnectSsid, "password", root.wifiConnectPassword]
                 : ["nmcli", "device", "wifi", "connect", root.wifiConnectSsid])
@@ -1700,7 +1761,7 @@ Scope {
         // is nmcli's own default for anything you connected through it
         // or a GUI — a hand-renamed profile won't disconnect from here.
         command: root.isMac
-            ? ["/usr/bin/swift", root.wifiScript, "disconnect"]
+            ? ["sh", root.swiftRunner, root.wifiScript, "disconnect"]
             : ["nmcli", "connection", "down", "id", root.wifiConnectSsid]
         onExited: {
             root.refreshSoon()
@@ -1753,9 +1814,34 @@ Scope {
         Quickshell.execDetached(["sh", Directories.script("system/open-settings-app.sh"), "bluetooth"])
     }
 
+    Timer {
+        id: bluetoothClearConnecting
+        interval: 4000
+        onTriggered: root.bluetoothConnectingAddress = ""
+    }
+
     function scanBluetooth(manual) {
         if (manual)
             bluetoothManualScanning = true
+        if (root.isMac && root.macStatus && typeof root.macStatus.listBluetoothDevices === "function") {
+            const raw = root.macStatus.listBluetoothDevices()
+            const list = []
+            for (let i = 0; i < raw.length; i++) {
+                const d = raw[i]
+                const b = parseInt(d.battery, 10)
+                list.push({
+                    address: d.address,
+                    name: d.name || d.address,
+                    connected: !!d.connected,
+                    battery: isNaN(b) || b < 0 ? -1 : Math.min(100, b)
+                })
+            }
+            list.sort((a, b) => (b.connected - a.connected))
+            bluetoothDevices = list
+            bluetoothScanning = false
+            bluetoothManualScanning = false
+            return
+        }
         if (bluetoothListAction.running)
             return
         bluetoothScanning = true
@@ -1763,6 +1849,18 @@ Scope {
     }
 
     function connectBluetoothDevice(address) {
+        if (root.isMac && root.macStatus && typeof root.macStatus.connectBluetoothDevice === "function") {
+            actionGen++
+            bluetoothConnectError = ""
+            bluetoothConnectingAddress = address
+            if (root.macStatus.connectBluetoothDevice(address)) {
+                bluetoothClearConnecting.restart()
+            } else {
+                bluetoothConnectingAddress = ""
+                bluetoothConnectError = "Bluetooth device not found"
+            }
+            return
+        }
         if (bluetoothConnectAction.running || bluetoothDisconnectAction.running)
             return
         actionGen++
@@ -1773,6 +1871,18 @@ Scope {
     }
 
     function disconnectBluetoothDevice(address) {
+        if (root.isMac && root.macStatus && typeof root.macStatus.disconnectBluetoothDevice === "function") {
+            actionGen++
+            bluetoothConnectError = ""
+            bluetoothConnectingAddress = address
+            if (root.macStatus.disconnectBluetoothDevice(address)) {
+                bluetoothClearConnecting.restart()
+            } else {
+                bluetoothConnectingAddress = ""
+                bluetoothConnectError = "Bluetooth device not found"
+            }
+            return
+        }
         if (bluetoothConnectAction.running || bluetoothDisconnectAction.running)
             return
         actionGen++
@@ -1827,7 +1937,7 @@ Scope {
         id: bluetoothLiveRefresh
         interval: 3000
         repeat: true
-        running: root.active && root.bluetoothDialogOpen
+        running: root.active && root.bluetoothDialogOpen && !(root.isMac && root.macStatus && typeof root.macStatus.listBluetoothDevices === "function")
         onTriggered: root.scanBluetooth()
     }
 

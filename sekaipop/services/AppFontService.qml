@@ -20,7 +20,28 @@ import qs.modules.common
 Singleton {
     id: root
 
+    readonly property bool isMac: Qt.platform.os === "osx"
     readonly property string script: Directories.script("theming/app-fonts.sh")
+    property var macStatus: null
+    property bool macStatusFailed: false
+
+    function ensureMacStatus() {
+        if (!root.isMac || root.macStatusFailed)
+            return false
+        if (root.macStatus)
+            return true
+        try {
+            const box = Qt.createQmlObject('import QtQuick; import Quickshell.Cocoa as Cocoa; QtObject { readonly property var status: Cocoa.SystemStatus }', root, "FontsMacStatus")
+            if (box && box.status && typeof box.status.listFonts === "function") {
+                root.macStatus = box.status
+                return true
+            }
+            root.macStatusFailed = true
+        } catch (e) {
+            root.macStatusFailed = true
+        }
+        return false
+    }
 
     // Installed families: every one, and the monospaced ones.
     property var families: []
@@ -193,8 +214,12 @@ Singleton {
 
     // ===== reading =====
     function refresh() {
-        if (!lister.running)
+        if (root.isMac && root.ensureMacStatus()) {
+            root.families = root.macStatus.listFonts(false)
+            root.monoFamilies = root.macStatus.listFonts(true)
+        } else if (!lister.running) {
             lister.running = true
+        }
         root.readCurrent()
     }
 
