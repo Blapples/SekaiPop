@@ -1,6 +1,7 @@
 import Quickshell.Services.UPower
 import QtQuick
 import "BatteryMath.js" as BM
+import "BtDevices.js" as BD
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
@@ -29,6 +30,14 @@ import qs.modules.common.widgets
 //                 as a guess, not a promise.
 //   The keys      the time left (or to full) on two keycaps, hours navy and
 //                 minutes gradient, like the clock widget.
+//   Devices       the Bluetooth key beside "Life gauge" opens a list of the
+//                 connected Bluetooth devices, each with its battery on a small
+//                 gauge (red at 20% and under). The list is the Quick Panel's
+//                 Bluetooth dialog's own (QuickSource.bluetoothDevices, through
+//                 `bluetoothSource`), so the two always agree; a device BlueZ has
+//                 no level for falls back to UPower's. It opens by itself when a
+//                 device connects, and stays closed once you close it until
+//                 another one does. BtDevices.js, docs/BATTERY-BT-DEVICES.md.
 //   Power mode    Saver / Balanced / Boost as three keycaps; the one that is on
 //                 sits pressed in. Boost only shows when the power profile
 //                 daemon offers it.
@@ -44,6 +53,46 @@ SekaiPopup {
     readonly property bool plugged: root.charging || root.full || root.statusLabel === "Plugged in"
     readonly property bool low: root.percentage <= 20 && !root.charging
     readonly property int minutes: BM.parseMins(root.timeRemaining)
+
+    // ===== Bluetooth devices =====
+    // QuickSource (shell.qml's quickState), given by Bar.qml. Null leaves the
+    // list empty rather than reading Bluetooth some second way that could
+    // disagree with the Quick Panel.
+    property var bluetoothSource: null
+    readonly property var btRows: BD.rows(root.bluetoothSource ? root.bluetoothSource.bluetoothDevices : [],
+                                          UPower.devices.values)
+    // Red at 20% and under, the colour the bar's battery and the Bluetooth
+    // dialog use for low (there is no theme token for it).
+    readonly property color lowTone: "#e0575b"
+
+    // Open by itself while a device is connected; the Bluetooth key overrides
+    // that until a device that wasn't there before connects (BD.arrived).
+    property bool devicesManuallyToggled: false
+    property bool manualDevicesOpen: false
+    property var btSeen: []
+    readonly property bool devicesOpen: root.devicesManuallyToggled
+        ? root.manualDevicesOpen
+        : root.btRows.length > 0
+
+    onBtRowsChanged: {
+        const now = BD.addresses(root.btRows)
+        if (BD.arrived(root.btSeen, now))
+            root.devicesManuallyToggled = false
+        root.btSeen = now
+    }
+
+    // While the card is open the list is kept fresh (QuickSource's
+    // bluetoothLiveRefresh), counted so two bars' popups don't undo each other.
+    property bool btWatching: false
+    function watchBluetooth(on) {
+        if (!root.bluetoothSource || on === root.btWatching)
+            return
+        root.btWatching = on
+        root.bluetoothSource.bluetoothBatteryWatchers += on ? 1 : -1
+        if (on)
+            root.bluetoothSource.scanBluetooth()
+    }
+    Component.onDestruction: root.watchBluetooth(false)
 
     // What the pointer is doing on the gauge.
     readonly property bool scrubbing: scrub.containsMouse
@@ -119,6 +168,9 @@ SekaiPopup {
     }
 
     onOpenChanged: {
+        root.devicesManuallyToggled = false
+        root.watchBluetooth(open)
+
         // Pressed again while the card was still going away: it turns round
         // instead of replaying the fill-in.
         if (open && root.reveal < 0.35) {
@@ -305,21 +357,55 @@ SekaiPopup {
         Item {
             id: gaugeHead
             width: root.innerW
-            height: 24
+            height: 28
 
             SectionTab {
                 text: "Life gauge"
             }
 
             Text {
-                anchors.right: parent.right
-                anchors.rightMargin: 4
+                anchors.right: btButton.left
+                anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 text: "slide along it to forecast"
                 color: mt.inkSub
                 font.family: mt.fontFamily
                 font.pixelSize: 10
                 font.weight: Font.DemiBold
+            }
+
+            // Opens / closes the Bluetooth devices panel.
+            Pill {
+                id: btButton
+                width: 32
+                height: 26
+                anchors.right: parent.right
+                anchors.rightMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                shadowDy: 2
+                cornerRadius: 9
+                ringWidth: 3
+                pressed: btArea.pressed || root.devicesOpen
+                fillColor: root.devicesOpen ? mt.accentMint : mt.chipFill
+
+                MaterialIcon {
+                    anchors.centerIn: parent
+                    name: "bluetooth"
+                    fill: 0
+                    size: 16
+                    weight: 600
+                    color: root.devicesOpen ? mt.colBorder : mt.chipInk
+                }
+
+                MouseArea {
+                    id: btArea
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.devicesManuallyToggled = true
+                        root.manualDevicesOpen = !root.devicesOpen
+                    }
+                }
             }
         }
 
@@ -634,6 +720,133 @@ SekaiPopup {
                     color: mt.inkSub
                     font.family: mt.fontFamily
                     font.pixelSize: 12
+                }
+            }
+        }
+
+        // ===== Bluetooth devices =====
+        // Grows and shrinks rather than jumping a whole row in one frame when a
+        // device comes or goes, or the list is opened and closed.
+        Item {
+            id: devicesPanel
+            width: root.innerW
+            height: root.devicesOpen ? devicesList.implicitHeight : 0
+            visible: height > 0
+            clip: true
+            Behavior on height {
+                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+            }
+
+            Column {
+                id: devicesList
+                width: parent.width
+                spacing: 6
+
+                SectionTab {
+                    text: "Devices"
+                }
+
+                Text {
+                    visible: root.btRows.length === 0
+                    width: parent.width
+                    // Not "Bluetooth is off": QuickSource only reads that while the
+                    // Quick Panel is up, so here it could be stale.
+                    text: "No connected devices"
+                    color: mt.inkSub
+                    font.family: mt.fontFamily
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    leftPadding: 4
+                }
+
+                Repeater {
+                    model: root.btRows
+
+                    delegate: Rectangle {
+                        id: devRow
+                        required property var modelData
+                        readonly property bool hasBattery: devRow.modelData.battery >= 0
+                        readonly property int pct: devRow.modelData.battery
+                        readonly property bool lowLevel: devRow.hasBattery && devRow.pct <= 20
+
+                        width: root.innerW
+                        height: 44
+                        radius: 14
+                        color: mt.surfaceHover
+                        border.width: 3
+                        border.color: mt.line
+                        antialiasing: true
+
+                        MaterialIcon {
+                            id: devIcon
+                            x: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: devRow.modelData.icon
+                            fill: 0
+                            size: 20
+                            weight: 600
+                            color: mt.ink
+                        }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: devIcon.x + 20 + 10
+                            width: parent.width - x - 64
+                            spacing: 3
+
+                            Text {
+                                width: parent.width
+                                elide: Text.ElideRight
+                                text: devRow.modelData.name
+                                color: mt.ink
+                                font.family: mt.fontFamily
+                                font.pixelSize: 12
+                                font.weight: Font.ExtraBold
+                                font.styleName: mt.fontStyleBold
+                            }
+
+                            // A small gauge of the level.
+                            Rectangle {
+                                visible: devRow.hasBattery
+                                width: parent.width
+                                height: 7
+                                radius: 3.5
+                                color: Qt.rgba(mt.colBorder.r, mt.colBorder.g, mt.colBorder.b, 0.28)
+
+                                Rectangle {
+                                    width: Math.max(7, parent.width * devRow.pct / 100)
+                                    height: parent.height
+                                    radius: 3.5
+                                    color: devRow.lowLevel ? root.lowTone : "transparent"
+                                    gradient: devRow.lowLevel ? null : accentGradient
+                                    Behavior on width {
+                                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: !devRow.hasBattery
+                                text: "No battery info"
+                                color: mt.inkSub
+                                font.family: mt.fontFamily
+                                font.pixelSize: 10
+                            }
+                        }
+
+                        Text {
+                            visible: devRow.hasBattery
+                            anchors.right: parent.right
+                            anchors.rightMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: devRow.pct + "%"
+                            color: devRow.lowLevel ? root.lowTone : mt.ink
+                            font.family: mt.fontFamily
+                            font.pixelSize: 14
+                            font.weight: Font.ExtraBold
+                            font.styleName: mt.fontStyleBold
+                        }
+                    }
                 }
             }
         }

@@ -151,7 +151,7 @@ Item {
     property bool wifiManualScanning: false
     property string wifiConnectingSsid: ""
     property string wifiConnectError: ""
-    property var bluetoothDevices: []      // [{address, name, connected, battery}]
+    property var bluetoothDevices: []      // [{address, name, connected, battery, icon}]
     property bool bluetoothScanning: false
     property bool bluetoothManualScanning: false
     property string bluetoothConnectingAddress: ""
