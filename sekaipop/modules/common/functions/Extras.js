@@ -234,17 +234,23 @@ var ACTIONS = [
     { id: "panel",     title: "Quick Panel",          sub: "Open or close the phone panel",     glyph: "smartphone",         keys: "phone panel notifications quick",  ipc: ["quickpanel", "toggle"] },
     { id: "wallpaper", title: "Wallpapers",           sub: "Open the wallpaper board",          glyph: "photo_library",      keys: "wallpaper background picker",      ipc: ["wallpaperpicker", "toggle"] },
     { id: "shot",      title: "Screenshot region",    sub: "Select an area; saved and copied",  glyph: "screenshot_region",  keys: "screenshot screen capture snip grim", delay: 0.5,
-      argv: ["bash", "-c", "d=\"$HOME/Pictures/Screenshots\"; mkdir -p \"$d\"; f=\"$d/$(date +%Y-%m-%d_%H-%M-%S).png\"; g=$(slurp) || exit 0; grim -g \"$g\" \"$f\" && wl-copy < \"$f\" && notify-send -a sekaipop -i material:photo_camera 'Screenshot saved' \"$f\""] },
+      argv: ["bash", "-c", "d=\"$HOME/Pictures/Screenshots\"; mkdir -p \"$d\"; f=\"$d/$(date +%Y-%m-%d_%H-%M-%S).png\"; g=$(slurp) || exit 0; grim -g \"$g\" \"$f\" && wl-copy < \"$f\" && notify-send -a sekaipop -i material:photo_camera 'Screenshot saved' \"$f\""],
+      macArgv: ["sh", "-c", "d=\"$HOME/Pictures/Screenshots\"; mkdir -p \"$d\"; f=\"$d/$(date +%Y-%m-%d_%H-%M-%S).png\"; /usr/sbin/screencapture -i -c \"$f\" && [ -s \"$f\" ] && notify-send -a sekaipop -i material:photo_camera 'Screenshot saved' \"$f\""] },
     { id: "pickcolor", title: "Pick a colour",        sub: "Eyedropper anywhere on screen",     glyph: "colorize",           keys: "color colour picker eyedropper hyprpicker", special: "colorpick" },
-    { id: "mutespk",   title: "Mute / unmute speakers", sub: "Toggle the default output",       glyph: "volume_off",         keys: "mute speaker volume sound audio",  argv: ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"] },
-    { id: "mutemic",   title: "Mute / unmute microphone", sub: "Toggle the default input",      glyph: "mic_off",            keys: "mute microphone mic input",        argv: ["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"] },
+    { id: "mutespk",   title: "Mute / unmute speakers", sub: "Toggle the default output",       glyph: "volume_off",         keys: "mute speaker volume sound audio",
+      argv: ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],
+      macArgv: ["osascript", "-e", "set volume output muted (not (output muted of (get volume settings)))"] },
+    { id: "mutemic",   title: "Mute / unmute microphone", sub: "Toggle the default input",      glyph: "mic_off",            keys: "mute microphone mic input",
+      argv: ["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"],
+      macArgv: ["osascript", "-e", "set v to input volume of (get volume settings)\nif v > 0 then\nset volume input volume 0\nelse\nset volume input volume 100\nend if"] },
     { id: "theme",     title: "Dark / light mode",    sub: "Flip the system colour scheme",     glyph: "contrast",           keys: "dark light theme mode appearance", 
-      argv: ["sh", "-c", "case \"$(gsettings get org.gnome.desktop.interface color-scheme)\" in *dark*) gsettings set org.gnome.desktop.interface color-scheme prefer-light;; *) gsettings set org.gnome.desktop.interface color-scheme prefer-dark;; esac"] },
+      argv: ["sh", "-c", "case \"$(gsettings get org.gnome.desktop.interface color-scheme)\" in *dark*) gsettings set org.gnome.desktop.interface color-scheme prefer-light;; *) gsettings set org.gnome.desktop.interface color-scheme prefer-dark;; esac"],
+      macArgv: ["osascript", "-e", "tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode"] },
     { id: "wifi",      title: "Wi-Fi on / off",       sub: "Toggle the Wi-Fi radio",            glyph: "wifi",               keys: "wifi wi-fi wireless network internet",
       argv: ["sh", "-c", "if command -v nmcli >/dev/null 2>&1; then if nmcli radio wifi | grep -q enabled; then nmcli radio wifi off; else nmcli radio wifi on; fi; elif [ \"$(uname -s)\" = 'Darwin' ]; then dev=$(networksetup -listallhardwareports | awk '/Wi-Fi|AirPort/{getline; print $2}'); [ -n \"$dev\" ] && { if networksetup -getairportpower \"$dev\" | grep -q ': On'; then networksetup -setairportpower \"$dev\" off; else networksetup -setairportpower \"$dev\" on; fi; }; fi"] },
     { id: "bluetooth", title: "Bluetooth on / off",   sub: "Toggle the Bluetooth adapter",      glyph: "bluetooth",          keys: "bluetooth bt",
       argv: ["sh", "-c", "if command -v bluetoothctl >/dev/null 2>&1; then if bluetoothctl show | grep -q 'Powered: yes'; then bluetoothctl power off; else bluetoothctl power on; fi; elif [ \"$(uname -s)\" = 'Darwin' ]; then for b in blueutil /opt/homebrew/bin/blueutil /usr/local/bin/blueutil; do if [ -x \"$b\" ] || command -v \"$b\" >/dev/null 2>&1; then \"$b\" -p toggle; break; fi; done; fi"] },
-    { id: "clipwipe",  title: "Clear clipboard history", sub: "Delete everything cliphist saved", glyph: "delete_sweep",      keys: "clipboard clear wipe history cliphist", argv: ["cliphist", "wipe"], confirm: true }
+    { id: "clipwipe",  title: "Clear clipboard history", sub: "Delete saved clipboard history", glyph: "delete_sweep",      keys: "clipboard clear wipe history cliphist", argv: ["cliphist", "wipe"], confirm: true }
 ];
 
 // Actions matching the box, best first. Needs two letters so a lone "l"
@@ -288,7 +294,7 @@ function terminalArgv(cmd) {
         + "kitty|foot) exec \"$t\" sh -c \"$run\" sh \"$1\";; "
         + "wezterm) exec wezterm start -- sh -c \"$run\" sh \"$1\";; "
         + "gnome-terminal) exec gnome-terminal -- sh -c \"$run\" sh \"$1\";; "
-        + "\"\") notify-send -a sekaipop -i material:terminal 'No terminal found' 'Set $TERMINAL or install kitty / foot / alacritty'; exit 1;; "
+        + "\"\") if [ \"$(uname -s)\" = 'Darwin' ]; then osascript -e 'on run argv' -e 'tell application \"Terminal\"' -e 'activate' -e 'do script (item 1 of argv)' -e 'end tell' -e 'end run' \"$1\"; exit $?; fi; notify-send -a sekaipop -i material:terminal 'No terminal found' 'Set $TERMINAL or install kitty / foot / alacritty'; exit 1;; "
         + "*) exec \"$t\" -e sh -c \"$run\" sh \"$1\";; esac",
         "sh", cmd];
 }

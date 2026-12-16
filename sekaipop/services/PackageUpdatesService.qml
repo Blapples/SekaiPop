@@ -163,8 +163,29 @@ Singleton {
         + "else sudo pacman -Syu; fi; "
         + "echo; printf 'Press Enter to close '; read _"
 
+    readonly property string macUpdateScript:
+        "brew outdated --verbose; echo; brew upgrade; echo; printf 'Press Enter to close '; read _"
+
     function terminalCommand() {
         const t = SettingsService.get("updates.terminal")
+        if (root.isMac) {
+            if (t === "iTerm") {
+                return ["osascript", "-e",
+                    "on run argv\ntell application \"iTerm\"\nactivate\ntry\ncreate window with default profile command (item 1 of argv)\non error\ntell current window to create tab with default profile command (item 1 of argv)\nend try\nend tell\nend run",
+                    root.macUpdateScript]
+            }
+            if (t === "kitty")
+                return ["kitty", "sh", "-c", root.macUpdateScript]
+            if (t === "Ghostty")
+                return ["ghostty", "-e", "sh", "-c", root.macUpdateScript]
+            if (t === "Alacritty")
+                return ["alacritty", "-e", "sh", "-c", root.macUpdateScript]
+            if (t === "WezTerm")
+                return ["wezterm", "start", "--", "sh", "-c", root.macUpdateScript]
+            return ["osascript", "-e",
+                "on run argv\ntell application \"Terminal\"\nactivate\ndo script (item 1 of argv)\nend tell\nend run",
+                root.macUpdateScript]
+        }
         if (t === "foot")
             return ["foot", "sh", "-c", root.updateScript]
         if (t === "alacritty")

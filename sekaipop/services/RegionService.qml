@@ -380,14 +380,15 @@ Singleton {
     function startRecording(withSound, geometry) {
         if (recorder.running)
             return
-        const dir = Quickshell.env("HOME") + "/Videos/Recordings"
-        root.recordFile = dir + "/" + Qt.formatDateTime(new Date(), "yyyy-MM-dd_HH-mm-ss") + ".mp4"
+        const isMac = Qt.platform.os === "osx"
+        const dir = Quickshell.env("HOME") + (isMac ? "/Movies/Recordings" : "/Videos/Recordings")
+        root.recordFile = dir + "/" + Qt.formatDateTime(new Date(), "yyyy-MM-dd_HH-mm-ss") + (isMac ? ".mov" : ".mp4")
         const sound = withSound ? SettingsService.get("region.audio") : "none"
         recorder.exec(["sh", root.script, "record", geometry, sound, root.recordFile])
     }
 
     function stopRecording() {
-        // SIGINT: wf-recorder needs it (not a kill) to finish the file.
+        // SIGINT: wf-recorder / screencapture need it (not SIGKILL) to finish the file.
         if (recorder.running)
             recorder.signal(2)
     }
@@ -396,10 +397,13 @@ Singleton {
         id: recorder
         onExited: {
             if (root.recordFile !== "") {
+                const failMsg = Qt.platform.os === "osx"
+                    ? "screencapture stopped before saving. Check Screen Recording permission in System Settings."
+                    : "wf-recorder stopped before it saved anything. Run it in a terminal to see why."
                 Quickshell.execDetached(["sh", "-c",
                     "if [ -s \"$1\" ]; then notify-send -a sekaipop -i material:videocam 'Recording saved' \"$1\"; "
-                    + "else notify-send -a sekaipop -i material:error 'Recording failed' 'wf-recorder stopped before it saved anything. Run it in a terminal to see why.'; fi",
-                    "sh", root.recordFile])
+                    + "else notify-send -a sekaipop -i material:error 'Recording failed' \"$2\"; fi",
+                    "sh", root.recordFile, failMsg])
                 root.recordFile = ""
             }
         }

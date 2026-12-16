@@ -64,7 +64,9 @@ Scope {
     property bool showAll: false    // false = only the essentials, true = every bind
     property int hiddenCount: 0     // binds the essentials view left out
     // The modifier chips, plus one last chip (mask 0) for showAll.
-    readonly property var chipModel: CB.MODS.concat([["", 0]])
+    readonly property var chipModel: (Qt.platform.os === "osx"
+        ? [["⌘", 64], ["⌃", 4], ["⌥", 8], ["⇧", 1]]
+        : CB.MODS).concat([["", 0]])
     property int modFilter: 0       // OR of the active chips' hyprland mask bits
     readonly property string query: search.text
 
@@ -632,7 +634,9 @@ Scope {
                                         ? "No shell keybinds found.\nBind something to `qs -c sekaipop ipc call ...`"
                                         : root.hiddenCount > 0
                                             ? "Only minor keybinds found.\nTap \"+" + root.hiddenCount + " more\" above."
-                                            : "No keybinds found.\nAdd some to your Hyprland config.")
+                                            : (Qt.platform.os === "osx"
+                                                ? "No keybinds found.\nAdd binds to ~/.config/skhd/skhdrc or ~/.config/quickshell-macos/shortcuts.json."
+                                                : "No keybinds found.\nAdd some to your Hyprland config."))
                                     : "Nothing matches that."
                                 color: ScrapbookTheme.ink
                                 font.family: Theme.fontFamily

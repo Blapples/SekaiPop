@@ -216,8 +216,19 @@ case "$mode" in
     record)
         geom="$1"; sound="${2:-none}"; file="$3"
         [ -n "$geom" ] && [ -n "$file" ] || exit 2
-        have wf-recorder || { notify -i material:videocam "Recording" "wf-recorder is not installed"; exit 127; }
         mkdir -p "$(dirname "$file")" || exit 1
+        if [ "$(uname -s)" = "Darwin" ]; then
+            # geom arrives as "x,y wxh" -> screencapture -v -R x,y,w,h
+            rx=$(printf '%s' "$geom" | awk -F'[ ,x]+' '{print $1}')
+            ry=$(printf '%s' "$geom" | awk -F'[ ,x]+' '{print $2}')
+            rw=$(printf '%s' "$geom" | awk -F'[ ,x]+' '{print $3}')
+            rh=$(printf '%s' "$geom" | awk -F'[ ,x]+' '{print $4}')
+            if [ -n "$rx" ] && [ -n "$ry" ] && [ -n "$rw" ] && [ -n "$rh" ]; then
+                exec /usr/sbin/screencapture -v -R "$rx,$ry,$rw,$rh" "$file"
+            fi
+            exec /usr/sbin/screencapture -v "$file"
+        fi
+        have wf-recorder || { notify -i material:videocam "Recording" "wf-recorder is not installed"; exit 127; }
         enc=$(pick_encoder)
         case "$sound" in
             system)

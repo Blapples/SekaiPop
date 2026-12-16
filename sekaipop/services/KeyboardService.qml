@@ -92,7 +92,9 @@ Singleton {
                 root.open = true
             } else {
                 Quickshell.execDetached(["notify-send", "-a", "Shell", "-i", "material:error",
-                    "On-screen keyboard", "wtype is not installed, so the keyboard cannot type. Install it (pacman -S wtype) and try again."])
+                    "On-screen keyboard", Qt.platform.os === "osx"
+                        ? "On-screen keyboard typing requires wtype (Wayland), which is not yet supported on macOS."
+                        : "wtype is not installed, so the keyboard cannot type. Install it (pacman -S wtype) and try again."])
             }
         }
     }

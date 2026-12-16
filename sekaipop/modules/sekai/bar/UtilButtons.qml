@@ -180,6 +180,15 @@ Item {
             recorder.signal(2)
             return
         }
+        if (Qt.platform.os === "osx") {
+            const dir = Quickshell.env("HOME") + "/Movies/Recordings"
+            root.recordFile = dir + "/" + Qt.formatDateTime(new Date(), "yyyy-MM-dd_HH-mm-ss") + ".mov"
+            recorder.command = ["sh", "-c",
+                "mkdir -p \"$(dirname \"$1\")\"; exec /usr/sbin/screencapture -v -i \"$1\"",
+                "sh", root.recordFile]
+            recorder.running = true
+            return
+        }
         const dir = Quickshell.env("HOME") + "/Videos/Recordings"
         root.recordFile = dir + "/" + Qt.formatDateTime(new Date(), "yyyy-MM-dd_HH-mm-ss") + ".mp4"
         // The encoder is picked by region-action.sh (NVENC, VAAPI or software, whichever works).

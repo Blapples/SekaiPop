@@ -14,11 +14,16 @@ note() { notify-send -a "Music Recognition" -i "material:music_cast" "Music Reco
 command -v songrec >/dev/null 2>&1 || { note "songrec isn't installed"; exit 0; }
 command -v ffmpeg >/dev/null 2>&1 || { note "ffmpeg isn't installed"; exit 0; }
 
-f=$(mktemp --suffix=.wav) || exit 1
-trap 'rm -f "$f"' EXIT
+tmp=$(mktemp "${TMPDIR:-/tmp}/sekaipop-music.XXXXXX") || exit 1
+f="$tmp.wav"
+trap 'rm -f "$tmp" "$f"' EXIT
 
-src="$(pactl get-default-sink 2>/dev/null).monitor"
-ffmpeg -loglevel error -y -f pulse -i "$src" -t 8 -ac 1 -ar 16000 "$f" 2>/dev/null
+if [ "$(uname -s)" = "Darwin" ]; then
+    ffmpeg -loglevel error -y -f avfoundation -i ":0" -t 8 -ac 1 -ar 16000 "$f" 2>/dev/null
+else
+    src="$(pactl get-default-sink 2>/dev/null).monitor"
+    ffmpeg -loglevel error -y -f pulse -i "$src" -t 8 -ac 1 -ar 16000 "$f" 2>/dev/null
+fi
 
 # Newer songrec: `recognize <file>`; older: `audio-file-to-recognized-song`.
 out=$(songrec recognize "$f" 2>/dev/null || songrec audio-file-to-recognized-song "$f" 2>/dev/null)
