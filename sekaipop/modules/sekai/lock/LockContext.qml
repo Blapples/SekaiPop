@@ -337,7 +337,7 @@ Scope {
                 root.failureText = "Wrong password"
 
             if (root.isMac && root.failureCount >= 5) {
-                Quickshell.execDetached(["/usr/bin/swift", Directories.script("macos/lock.swift"), "lock"])
+                Quickshell.execDetached(["sh", Directories.script("macos/run-swift.sh"), Directories.script("macos/lock.swift"), "lock"])
             }
 
             // Re-enable fingerprint scanning if password check failed.

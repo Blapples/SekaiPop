@@ -931,7 +931,7 @@ Item {
     Process {
         id: picker
         command: Qt.platform.os === "osx"
-            ? ["/usr/bin/swift", Directories.script("macos/colorpicker.swift")]
+            ? ["sh", Directories.script("macos/run-swift.sh"), Directories.script("macos/colorpicker.swift")]
             : ["hyprpicker", "-f", "hex"]
         stdout: StdioCollector {
             onStreamFinished: {

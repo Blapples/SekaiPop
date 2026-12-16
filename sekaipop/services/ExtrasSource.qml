@@ -521,12 +521,13 @@ Scope {
         picker.running = true
     }
 
+    readonly property string swiftRunner: Directories.script("macos/run-swift.sh")
     readonly property string colorPickerScript: Directories.script("macos/colorpicker.swift")
 
     Process {
         id: picker
         command: Qt.platform.os === "osx"
-            ? ["/usr/bin/swift", root.colorPickerScript]
+            ? ["sh", root.swiftRunner, root.colorPickerScript]
             : ["sh", "-c", "sleep 0.4; exec hyprpicker --format=hex"]
         stdout: StdioCollector {
             onStreamFinished: {

@@ -19,8 +19,14 @@
 # builtins (it used to be a sed | head pipeline per value, ~10 extra forks).
 
 if [ "$(uname -s)" = "Darwin" ]; then
-    wifi_helper="$(cd "$(dirname "$0")/../macos" && pwd)/wifi.swift"
-    ws=$(/usr/bin/swift "$wifi_helper" status 2>/dev/null)
+    macos_dir="$(cd "$(dirname "$0")/../macos" && pwd)"
+    wifi_helper="$macos_dir/wifi.swift"
+    swift_runner="$macos_dir/run-swift.sh"
+    if [ -x "$swift_runner" ]; then
+        ws=$(sh "$swift_runner" "$wifi_helper" status 2>/dev/null)
+    else
+        ws=$(/usr/bin/swift "$wifi_helper" status 2>/dev/null)
+    fi
     w=$(printf '%s\n' "$ws" | sed -n 's/^wifi=//p')
     s=$(printf '%s\n' "$ws" | sed -n 's/^ssid=//p')
     wifidev=$(printf '%s\n' "$ws" | sed -n 's/^interface=//p')

@@ -218,7 +218,7 @@ Item {
 
     function pickColor() {
         if (Qt.platform.os === "osx") {
-            Quickshell.execDetached(["sh", "-c", "/usr/bin/swift \"" + Directories.script("macos/colorpicker.swift") + "\" -a && notify-send -a sekaipop -i material:colorize \"Color copied\" \"Clipboard\""])
+            Quickshell.execDetached(["sh", "-c", "sh \"" + Directories.script("macos/run-swift.sh") + "\" \"" + Directories.script("macos/colorpicker.swift") + "\" -a && notify-send -a sekaipop -i material:colorize \"Color copied\" \"Clipboard\""])
             return
         }
         Quickshell.execDetached(["hyprpicker", "-a"])

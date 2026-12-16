@@ -25,6 +25,7 @@ Scope {
     id: root
 
     readonly property bool isMac: Qt.platform.os === "osx"
+    readonly property string swiftRunner: Directories.script("macos/run-swift.sh")
     readonly property string menubarScript: Directories.script("macos/menubar.swift")
 
     property var macStatus: null
@@ -78,7 +79,7 @@ Scope {
             root.macStatus.activateApp(id, pid)
             return
         }
-        Quickshell.execDetached(["/usr/bin/swift", root.menubarScript, "activate", String(pid > 0 ? pid : id)])
+        Quickshell.execDetached(["sh", root.swiftRunner, root.menubarScript, "activate", String(pid > 0 ? pid : id)])
     }
 
     function quitApp(id, pid) {
@@ -87,7 +88,7 @@ Scope {
             root.macStatus.quitApp(id, pid)
             return
         }
-        Quickshell.execDetached(["/usr/bin/swift", root.menubarScript, "quit", String(pid > 0 ? pid : id)])
+        Quickshell.execDetached(["sh", root.swiftRunner, root.menubarScript, "quit", String(pid > 0 ? pid : id)])
         macPoll.restart()
     }
 
@@ -98,12 +99,12 @@ Scope {
     function toggleAutohide() {
         if (!isMac) return
         root.menuBarAutohide = !root.menuBarAutohide
-        Quickshell.execDetached(["/usr/bin/swift", root.menubarScript, "autohide", "toggle"])
+        Quickshell.execDetached(["sh", root.swiftRunner, root.menubarScript, "autohide", "toggle"])
     }
 
     function openSettings() {
         if (!isMac) return
-        Quickshell.execDetached(["/usr/bin/swift", root.menubarScript, "settings"])
+        Quickshell.execDetached(["sh", root.swiftRunner, root.menubarScript, "settings"])
     }
 
     function openControlCenter() {
@@ -225,7 +226,7 @@ Scope {
     Process {
         id: macScanner
         running: false
-        command: ["/usr/bin/swift", root.menubarScript, "list", root.pinnedIds.join(",")]
+        command: ["sh", root.swiftRunner, root.menubarScript, "list", root.pinnedIds.join(",")]
         stdout: StdioCollector {
             onStreamFinished: root.parseMacItems(text)
         }
@@ -234,7 +235,7 @@ Scope {
     Process {
         id: autohideCheck
         running: false
-        command: ["/usr/bin/swift", root.menubarScript, "autohide", "get"]
+        command: ["sh", root.swiftRunner, root.menubarScript, "autohide", "get"]
         stdout: StdioCollector {
             onStreamFinished: {
                 root.menuBarAutohide = text.indexOf("autohide=true") !== -1

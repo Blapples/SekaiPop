@@ -45,7 +45,7 @@ SettingsPage {
 
     Process {
         id: iconTintPicker
-        command: ["/usr/bin/swift", Directories.script("macos/colorpicker.swift")]
+        command: ["sh", Directories.script("macos/run-swift.sh"), Directories.script("macos/colorpicker.swift")]
         stdout: StdioCollector {
             onStreamFinished: {
                 const hex = text.trim()
@@ -567,7 +567,7 @@ SettingsPage {
             onToggled: {
                 const next = !SettingsService.get("aqua.menuBarAutoHide")
                 SettingsService.set("aqua.menuBarAutoHide", next)
-                Quickshell.execDetached(["/usr/bin/swift", Directories.script("macos/menubar.swift"), "autohide", "set", next ? "true" : "false"])
+                Quickshell.execDetached(["sh", Directories.script("macos/run-swift.sh"), Directories.script("macos/menubar.swift"), "autohide", "set", next ? "true" : "false"])
             }
         }
 
@@ -575,7 +575,7 @@ SettingsPage {
             icon: "tune"
             label: "Control Center settings"
             detail: "Open macOS Control Center & Menu Bar preferences"
-            onActivated: Quickshell.execDetached(["/usr/bin/swift", Directories.script("macos/menubar.swift"), "settings"])
+            onActivated: Quickshell.execDetached(["sh", Directories.script("macos/run-swift.sh"), Directories.script("macos/menubar.swift"), "settings"])
         }
     }
 
