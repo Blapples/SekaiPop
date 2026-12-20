@@ -125,7 +125,8 @@ console.log('ok  hide is instant, return waits for the answer to settle, per mon
 
 // 14. the wake-up order
 assert.strictEqual(F.slotDelay('clock'), 0)
-assert.strictEqual(F.slotDelay('visualizer'), 4 * F.STAGGER_MS)
+assert.strictEqual(F.slotDelay('lyrics'), 1 * F.STAGGER_MS)
+assert.strictEqual(F.slotDelay('visualizer'), 5 * F.STAGGER_MS)
 assert.strictEqual(F.slotDelay('nothing'), 0)
 console.log('ok  widgets wake one after another')
 

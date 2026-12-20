@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import qs.modules.common
 import "../modules/common/functions/LyricsMath.js" as LM
+import "../modules/common/functions/LyricsQuality.js" as LQ
 
 // The desktop lyrics widget's state (where it sits, whether it is shown, the sync nudge)
 // and the lyrics of the track that is playing. LyricsWidget.qml is the only thing that
@@ -43,6 +44,9 @@ Singleton {
     property real posY: -1
     // The shell scale posX / posY were saved at (see ClockService.posScale).
     property real posScale: 0
+    // The card's own size, in design pixels. -1 = never resized; the widget uses its default.
+    property real cardW: -1
+    property real cardH: -1
     // The monitor the widget was last dropped on (see ClockService.screenName).
     property string screenName: ""
     // Lyrics shown this many milliseconds early (+) or late (-) against the player's clock,
@@ -60,6 +64,412 @@ Singleton {
     property bool hideNotes: false
     // "auto" (the best provider for each song) or one provider's id to use whenever it has the song.
     property string preferred: "auto"
+    property bool alwaysOnTop: false
+    // A second line under the sung one, whenever the source that is on has a translation of it.
+    property bool showTranslation: true
+    // Language for the Google fallback when no source has a translation. Source-provided
+    // translations (NetEase, QQ, Kugou, ...) are shown as the source gives them.
+    property string machineLang: "en"
+    readonly property string spicyDashboardUrl: "https://developers.spicylyrics.org/dashboard"
+    // Paint the lyrics with the playing track's cover colours instead of the shell theme.
+    property bool coverColor: false
+    // The playing track's cover palette as the lyrics widget worked it out (null: none read). Not
+    // saved. The source picker wears it while cover colour is on, as the lyrics do.
+    property var coverPal: null
+    // Each character of a sung word floats up by how long it is sung, and the word drops whole as
+    // the marker strikes the next one (the picker row). Held notes keep their crest either way.
+    property bool charRise: true
+    // The hopping diamond between lines (the picker row): true - it jumps from the line before's
+    // last word onto the new line's first word, landing as the line starts; false - the line
+    // before's diamond fades out and the new line's grows in on its first word.
+    property bool markerJump: true
+    // How the diamond moves along a line's words (the picker row): true - it stands on the word
+    // being sung and hops only as the next one comes (at most 0.32 s in the air), so each word is
+    // squashed under it; false - the old bouncing ball, in the air for the whole word and touching
+    // down only on each stamp. The hop's shape (quick fall) and the crouch are the same for both.
+    property bool markerStand: true
+    // Which curve the line stack climbs with (the picker row): "spring" (the damped spring that
+    // matches Apple's scroll, default) or "smooth" (the original cubic ease, no overshoot and no
+    // stagger). A saved "bump" (the third curve, dropped) reads back as "spring".
+    property string motionStyle: "spring"
+    // GNOME's actual colour scheme, independent of the shell's saved light/dark mode.
+    // UtilButtons.qml watches it the same way; the cover outline must follow the desktop,
+    // not a stale ThemeService.dark value.
+    property bool systemDark: true
+
+    Process {
+        running: true
+        command: [
+            "setpriv", "--pdeathsig", "TERM", "bash", "-c",
+            "gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null; "
+            + "exec gsettings monitor org.gnome.desktop.interface color-scheme 2>/dev/null"
+        ]
+        stdout: SplitParser {
+            onRead: line => root.systemDark = line.indexOf("prefer-dark") !== -1
+        }
+    }
+    // Which providers gave a translation for which track: { trackId: { providerId: true } }.
+    property var translationTracks: ({})
+    // The translation text itself this session: { trackId: { providerId: lrc } }. Kept per
+    // provider on purpose: a translation only lines up with the lyrics it was written for, so
+    // another source's is never pasted onto these words.
+    property var transCache: ({})
+    // The ones that have one for the track on now (empty when nobody has a translation).
+    readonly property var translationProviderIds: (root.trackId !== "" && root.translationTracks[root.trackId])
+        ? Object.keys(root.translationTracks[root.trackId]) : []
+    // There is something to turn on (a source's own translation, or one that can be made): the
+    // button is dead otherwise.
+    readonly property bool translationAvailable: root.trackId !== "" && root.status === "ready"
+        && (root.translationProviderIds.length > 0 || root.machinePossible)
+
+    function noteTranslation(trackId, providerId, text) {
+        if (trackId === "" || providerId === "")
+            return
+        const all = Object.assign({}, root.translationTracks)
+        const set = Object.assign({}, all[trackId] || {})
+        set[providerId] = true
+        all[trackId] = set
+        const keys = Object.keys(all)
+        for (let i = 0; i < keys.length - 400; i++)
+            delete all[keys[i]]
+        root.translationTracks = all
+        const tr = String(text || "")
+        if (tr === "")
+            return
+        const cache = Object.assign({}, root.transCache)
+        const byProvider = Object.assign({}, cache[trackId] || {})
+        if (byProvider[providerId] === tr)
+            return
+        byProvider[providerId] = tr
+        cache[trackId] = byProvider
+        const ck = Object.keys(cache)
+        for (let i = 0; i < ck.length - 40; i++)
+            delete cache[ck[i]]
+        root.transCache = cache
+    }
+
+    // Put a translation on the lines that are already on screen (a new array, so the repeater
+    // draws them again: the line objects are changed in place by attachTranslation).
+    function attachTranslationNow(text) {
+        if (!text || !root.lines || root.lines.length === 0)
+            return false
+        LM.attachTranslation(root.lines, text)
+        root.linesQuietly = true
+        root.linesTranslationOnly = true
+        root.lines = root.lines.slice()
+        return root.lines.some(l => l.trans)
+    }
+
+    // ----- a machine translation, when no source has one of its own -----
+    // A source's own translation always wins (it was written for that cut of the song); this is
+    // only the fallback for a song nobody translates. Google's public endpoint answers one line
+    // per `q`, in the order asked, so the lines come back lined up with the ones sent.
+    property var machineCache: ({})       // trackId -> LRC of translated lines
+    property var machineSeen: ({})        // tracks whose kept translation has been looked at
+    property string machineBusy: ""
+    // A translation belongs to the words it was made for. Keyed per track AND per source, or the
+    // next source's lines get the previous source's timings - which lands every line out of step,
+    // or (when nothing lines up) leaves the subtitle empty.
+    readonly property string machineKey: root.trackId + "|" + root.source
+    // The last source the translation service refused to answer for (a captcha or an empty body),
+    // so the reason can be shown instead of a silent nothing.
+    property string machineBlocked: ""
+    property string machineRetried: ""
+    // A track whose providers may still be about to answer with a translation of their own.
+    property string awaitingTranslation: ""
+    // The track whose subtitle on screen came from the machine (so a later batch may add to it,
+    // while a source's own translation, once there, must never be overwritten by one).
+    property string machineApplied: ""
+
+    // Does this line want putting into Chinese? A Japanese or Korean line does (its own script),
+    // and so does one that is mostly Latin letters. A line that is mostly Han characters is
+    // Chinese already: asking would only hand it back. (Not a whole-song ratio: a Chinese track
+    // with one English line in it still gets that line translated, and a Japanese track whose
+    // choruses are English gets both.)
+    function lineNeedsMachine(text) {
+        const s = String(text || "")
+        let han = 0, kana = 0, hangul = 0, latin = 0
+        for (let j = 0; j < s.length; j++) {
+            const c = s.charCodeAt(j)
+            if (c >= 0x4e00 && c <= 0x9fff)
+                han++
+            else if (c >= 0x3040 && c <= 0x30ff)
+                kana++
+            else if (c >= 0xac00 && c <= 0xd7af)
+                hangul++
+            else if ((c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a))
+                latin++
+        }
+        if (kana >= 2 || hangul >= 2)
+            return true
+        return latin > 0 && latin >= han
+    }
+
+    function needsMachine(lines) {
+        if (!lines || lines.length === 0)
+            return false
+        for (let i = 0; i < lines.length; i++)
+            if (root.lineNeedsMachine(lines[i].text))
+                return true
+        return false
+    }
+    readonly property bool machinePossible: root.lines.length > 0 && root.needsMachine(root.lines)
+
+    // What the subtitle currently on screen actually is. The source's own translation always
+    // wins over the Google fallback; this is also what the source picker prints.
+    readonly property string translationOrigin: {
+        if (!root.showTranslation)
+            return "off"
+        const n = root.lines ? root.lines.filter(l => l.trans).length : 0
+        if (n === 0)
+            return root.machineBusy !== "" ? "asking" : "none"
+        return root.machineApplied === root.trackId ? "machine" : "source"
+    }
+    readonly property string translationOriginLabel: {
+        switch (root.translationOrigin) {
+        case "machine": return "Machine translation (Google)"
+        case "source": return "Source translation (" + root.providerName(root.source) + ")"
+        case "asking": return "Machine translating…"
+        case "off": return "Off"
+        default: return "None"
+        }
+    }
+
+    function lrcStamp(t) {
+        const v = Math.max(0, Number(t) || 0)
+        const m = Math.floor(v / 60)
+        const s = v - m * 60
+        return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s.toFixed(2)
+    }
+
+    function machineTranslate() {
+        if (root.status !== "ready" || !root.showTranslation || root.linesSerial !== root.serial)
+            return
+        const track = root.trackId
+        if (track === "" || track === root.machineBusy)
+            return
+        if (!root.lines || root.lines.length === 0 || root.lines.some(l => l.trans))
+            return
+        // A song that is already Chinese is left alone. (Before, the kept-translation lookup
+        // below called this with `force` and slipped past this check: it asked Google to put
+        // Chinese into Chinese for a whole track, all of which came back as the same text.)
+        if (!root.needsMachine(root.lines))
+            return
+        const mkey = root.machineKey
+        const cached = root.machineCache[mkey]
+        if (cached) {
+            if (root.applyMachine(cached))
+                return
+            // Kept for a different cut of the song: it does not fit these lines. Drop it and ask
+            // again - this used to just return, which left the subtitle empty with no request made.
+            const cache = Object.assign({}, root.machineCache)
+            delete cache[mkey]
+            root.machineCache = cache
+        }
+        // Once per source: the one kept from an earlier play, if any.
+        if (!root.machineSeen[mkey]) {
+            const seen = Object.assign({}, root.machineSeen)
+            seen[mkey] = true
+            root.machineSeen = seen
+            const at = root.serial
+            root.runScript(["get", Qt.md5(mkey + "#machine")], text => {
+                if (at !== root.serial)
+                    return
+                const o = root.parseJson(String(text).trim())
+                const tr = o && typeof o.trans === "string" ? o.trans : ""
+                if (tr !== "") {
+                    const cache = Object.assign({}, root.machineCache)
+                    cache[mkey] = tr
+                    root.machineCache = cache
+                    if (root.applyMachine(tr))
+                        return
+                }
+                root.machineTranslate()
+            })
+            return
+        }
+        const serial = root.serial
+        root.machineBusy = track
+        const asked = []
+        for (let i = 0; i < root.lines.length; i++)
+            if (root.lines[i].text && root.lineNeedsMachine(root.lines[i].text))
+                asked.push(i)
+        if (asked.length === 0) {
+            root.machineBusy = ""
+            return
+        }
+        const out = {}
+        // What has come back so far, as an LRC: put on screen after every batch, not only when the
+        // whole song is done (a long one is six answers, and waiting for all of them leaves the
+        // subtitle blank for seconds, which reads as "it did not work").
+        const flush = () => {
+            const parts = []
+            for (let i = 0; i < asked.length; i++) {
+                const n = asked[i]
+                if (out[n])
+                    parts.push("[" + root.lrcStamp(root.lines[n].t) + "]" + out[n])
+            }
+            return parts.length > 0 ? parts.join("\n") : ""
+        }
+        const step = k => {
+            if (serial !== root.serial) {
+                root.machineBusy = ""
+                return
+            }
+            if (k >= asked.length) {
+                root.machineBusy = ""
+                const text = flush()
+                if (text === "")
+                    return
+                console.log("[lyrics] machine translation, " + Object.keys(out).length + " lines")
+                const cache = Object.assign({}, root.machineCache)
+                cache[mkey] = text
+                root.machineBlocked = ""
+                const keys = Object.keys(cache)
+                for (let i = 0; i < keys.length - 40; i++)
+                    delete cache[keys[i]]
+                root.machineCache = cache
+                root.applyMachine(text)
+                root.runScript(["put", Qt.md5(mkey + "#machine"), JSON.stringify({ trans: text })], () => {})
+                return
+            }
+            const batch = asked.slice(k, k + 10)
+            let url = "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=" + encodeURIComponent(root.machineLang)
+            for (let i = 0; i < batch.length; i++)
+                url += "&q=" + encodeURIComponent(root.lines[batch[i]].text)
+            // A line long enough to be split into two answers would put every line after it one
+            // out of step: when the count does not match, ask that batch one line at a time.
+            const oneByOne = (i, then) => {
+                if (i >= batch.length) {
+                    then()
+                    return
+                }
+                const n = batch[i]
+                const u = "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=" + encodeURIComponent(root.machineLang) + "&q="
+                    + encodeURIComponent(root.lines[n].text)
+                root.http(u, (s2, b2) => {
+                    if (serial !== root.serial) {
+                        root.machineBusy = ""
+                        return
+                    }
+                    const a2 = s2 === 200 ? root.parseJson(b2) : null
+                    const item = Array.isArray(a2) && a2.length > 0 ? a2[0] : null
+                    const t = Array.isArray(item) ? item[0] : (typeof item === "string" ? item : "")
+                    if (typeof t === "string" && t !== "")
+                        out[n] = t
+                    oneByOne(i + 1, then)
+                }, ["-H", "User-Agent: Mozilla/5.0"])
+            }
+            root.http(url, (status, body) => {
+                if (serial !== root.serial) {
+                    root.machineBusy = ""
+                    return
+                }
+                // A refused answer (a captcha page, a redirect to "sorry", or nothing at all) used to
+                // just be an empty batch: the subtitle stayed blank and nothing said why. Name it,
+                // stop here - asking again once per line would be the same wall 36 times over, ten
+                // seconds each - and try once more a minute later in case it was a passing block.
+                const html = typeof body === "string" && body.replace(/^\s+/, "").charAt(0) === "<"
+                if (status !== 200 || html) {
+                    root.machineBusy = ""
+                    if (root.machineBlocked !== mkey) {
+                        root.machineBlocked = mkey
+                        console.log("[lyrics] machine translation refused (HTTP " + status + "); the "
+                            + "translate service is blocking this network, not a fault in the lyrics")
+                    }
+                    if (root.machineRetried !== mkey) {
+                        root.machineRetried = mkey
+                        machineRetry.restart()
+                    }
+                    return
+                }
+                const arr = root.parseJson(body)
+                if (Array.isArray(arr) && arr.length === batch.length) {
+                    for (let i = 0; i < batch.length; i++) {
+                        const item = arr[i]
+                        const t = Array.isArray(item) ? item[0] : (typeof item === "string" ? item : "")
+                        if (typeof t === "string" && t !== "")
+                            out[batch[i]] = t
+                    }
+                    const partial = flush()
+                    if (partial !== "")
+                        root.applyMachine(partial)
+                    step(k + 10)
+                } else {
+                    oneByOne(0, () => {
+                        const partial = flush()
+                        if (partial !== "")
+                            root.applyMachine(partial)
+                        step(k + 10)
+                    })
+                }
+            }, ["-H", "User-Agent: Mozilla/5.0"])
+        }
+        step(0)
+    }
+
+    function applyMachine(lrc) {
+        if (!lrc || !root.lines || root.lines.length === 0)
+            return false
+        if (root.lines.some(l => l.trans) && root.machineApplied !== root.trackId)
+            return false                      // a source's own came in first: it wins
+        LM.attachTranslation(root.lines, lrc)
+        root.machineApplied = root.trackId
+        root.linesQuietly = true
+        root.linesTranslationOnly = true
+        root.lines = root.lines.slice()
+        return root.lines.some(l => l.trans)
+    }
+
+    // Turn the translated line on - moving the source when the one on screen has none - or off.
+    function toggleTranslation() {
+        if (root.showTranslation) {
+            root.showTranslation = false
+            root.persist()
+            // If Auto moved to a line-synced source only to get its translation, put the best
+            // automatic pick back on screen now that translation is off. A hand-picked source
+            // stays where the listener put it.
+            if (!root.trackSources[root.trackId] && root.sourceKind !== "word")
+                root.refreshWithFade()
+            return
+        }
+        if (!root.translationAvailable)
+            return
+        root.showTranslation = true
+        root.persist()
+        if (root.lines.some(l => l.trans))
+            return                          // the lines on screen already carry it
+        // The source on screen has none: this session's text for it, or move to a source that
+        // has one (never another source's translation on these words: the lines would not line up).
+        const own = (root.transCache[root.trackId] || {})[root.source]
+        if (own && root.attachTranslationNow(own))
+            return
+        const ids = root.translationProviderIds
+        const pinned = root.trackSources[root.trackId] || ""
+        const byHand = pinned !== "" && root.handPins[root.trackId] === pinned
+        if (ids.length === 0 || root.sourceKind === "word" || byHand) {
+            root.machineTranslate()         // nobody has one, or these words are worth keeping
+            return
+        }
+        if (ids.indexOf(root.source) >= 0) {
+            root.refreshWithFade()          // the source has one: ask it again, the cache has none
+            return
+        }
+        root.refreshWithFade()              // auto: choose again, a translated source now wins
+    }
+    function toggleAlwaysOnTop() {
+        root.alwaysOnTop = !root.alwaysOnTop
+        root.persist()
+    }
+    // Per-track provider overrides, keyed by LM.trackKey; absent keys use global preferred.
+    property var trackSources: ({})
+    // Of those, the ones the listener picked by hand in the picker (or with `ipc lyrics use`). A pin
+    // made by the translation switch is never one of them: switching translation on must not turn
+    // into source memory that keeps overriding automatic selection later.
+    property var handPins: ({})
+    readonly property string effectivePreferred: root.trackSources[root.trackId] || root.preferred
+    readonly property string effectiveUsedSource: root.status === "ready" && root.providerIds.indexOf(root.source) >= 0
+        ? root.source : root.effectivePreferred
     // The same, for single tracks: a lyrics file is made for one cut of a song, so one track
     // can be off by a different amount than the next. { trackId: ms }, set with the keys that
     // show when you point at the lyrics (or ipc: lyrics nudge <ms>), remembered.
@@ -95,7 +505,14 @@ Singleton {
     readonly property var ytmHeaders: ["-H", "User-Agent: Mozilla/5.0", "-H", "Origin: https://music.youtube.com", "-H", "Referer: https://music.youtube.com/"]
     // What is kept in the cache says which version of this list asked for it (see apply()):
     // a song kept as line-synced before a provider was added is asked for once more.
-    readonly property int cacheRev: 2
+    // NOT bumped for the <start+len> change, on purpose. fromCache() throws an entry away when the
+    // rev differs and then re-asks the network - and a re-ask that fails (a provider that will not
+    // match this cut, a rate limit) leaves the song with NO lyrics where the cache used to serve
+    // them. That is exactly what happened on 2026-11-08 when this was bumped to 5: songs that had
+    // netease lyrics suddenly had none. A stale entry without word ends only costs the long-note
+    // highlight until it expires; a thrown-away entry costs the lyrics. (Entries are re-fetched on
+    // their own 30-day expiry, and every song that is asked fresh now carries the ends.)
+    readonly property int cacheRev: 4
     readonly property var wordHeaders: ["-H", "Referer: https://music.163.com/", "-H", "User-Agent: Mozilla/5.0"]
 
     // The widget calls this every time the track may have changed; asking for the same
@@ -113,28 +530,49 @@ Singleton {
             return
         root.lastArgs = [a, t, album, length, url]
         root.serial += 1
+        root.pendingLines = null
+        pendingLinesTimer.stop()
+        root.linesQuietly = false
+        root.linesTranslationOnly = false
         root.trackId = id
+        root.awaitingTranslation = ""
+        root.machineApplied = ""
         root.lines = []
         root.versionDiff = 0
         root.source = ""
         root.sourceKind = ""
         root.sourceStates = ({})
+        // A song searched for by hand is asked under the words given, but kept under its own key,
+        // so the next play finds what was found.
+        const fix = root.queryFix[id]
+        const qa = fix ? fix.artist : a
+        const qt = fix ? fix.title : t
         const ctx = {
             serial: root.serial,
             id: id,
             hash: Qt.md5(id),
-            artist: a,
-            title: t,
-            album: String(album || ""),
+            artist: qa,
+            title: qt,
+            album: fix ? "" : String(album || ""),
             length: len,
-            url: String(url || ""),
-            cands: LM.candidates(a, t),
+            url: fix ? "" : String(url || ""),
+            cands: LM.candidates(qa, qt),
             answered: false
         }
+        // A song looked for in the last ten minutes with nothing found: the sources that said they do
+        // not have it are not asked again; the ones that could not be reached (offline, throttled)
+        // are. Only when every source said no is the song shown as not found without asking.
         const missed = root.misses[id]
-        if (force !== true && missed !== undefined && Date.now() - missed < 600000) {
-            root.status = "none"
-            return
+        if (force !== true && !root.trackSources[id] && missed && Date.now() - missed.at < 600000) {
+            const left = root.providerIds.filter(p => missed.gone.indexOf(p) < 0)
+            if (left.length === 0) {
+                const st = {}
+                for (const p of root.providerIds) st[p] = "none"
+                root.sourceStates = st
+                root.status = "none"
+                return
+            }
+            ctx.skip = missed.gone
         }
         root.status = "loading"
         // `force` (ipc lyrics refresh) skips what an earlier play kept.
@@ -142,6 +580,33 @@ Singleton {
             root.fromCache(ctx, "")
         else
             root.runScript(["get", ctx.hash], text => root.fromCache(ctx, text))
+    }
+
+    // Does this player metadata still describe the track the lyrics service is on? Used while
+    // Focus Mode tears the MediaSource down and rebuilds it: the new player fills title, artist
+    // and length a field at a time, so an empty artist / length must not read as a new song.
+    function trackMatches(artist, title, length) {
+        if (root.trackId === "")
+            return false
+        const a = String(artist || "")
+        const t = String(title || "")
+        if (t === "")
+            return false
+        const len = Number(length) || 0
+        if (LM.trackKey(a, t, len) === root.trackId)
+            return true
+        if (!root.lastArgs)
+            return false
+        const la = String(root.lastArgs[0] || "")
+        const lt = String(root.lastArgs[1] || "")
+        const ll = Number(root.lastArgs[3] || 0)
+        if (t.toLowerCase() !== lt.toLowerCase())
+            return false
+        if (a !== "" && a.toLowerCase() !== la.toLowerCase())
+            return false
+        if (len > 0 && ll > 0 && Math.abs(len - ll) > 1.5)
+            return false
+        return true
     }
 
     // Look for this track's lyrics again, ignoring the cache and the ten-minute "nobody has
@@ -152,14 +617,88 @@ Singleton {
         if (!root.lastArgs)
             return
         root.misses = ({})
+        // asking again is also asking the throttled ones to try once more
+        root.coolUntil = ({})
         const a = root.lastArgs
         root.request(a[0], a[1], a[2], a[3], a[4], true)
+    }
+
+    // Searching by hand: the player's title and artist are wrong or too noisy for the sources
+    // ("Song (Official MV) [4K]", an uploader as the artist). The song on now is looked for under
+    // the words typed instead, and that is remembered for it, so the next play asks the same way.
+    property var queryFix: ({})
+    readonly property var activeFix: root.trackId !== "" && root.queryFix[root.trackId] ? root.queryFix[root.trackId] : null
+    // What the song on now is being looked for as (the box opens with these).
+    readonly property string queryTitle: root.activeFix ? root.activeFix.title : (root.lastArgs ? String(root.lastArgs[1] || "") : "")
+    readonly property string queryArtist: root.activeFix ? root.activeFix.artist : (root.lastArgs ? String(root.lastArgs[0] || "") : "")
+
+    function searchAs(artist, title) {
+        if (!root.lastArgs || root.trackId === "") return false
+        const a = String(artist || "").trim()
+        const t = String(title || "").trim()
+        if (t === "") return false
+        const fixes = Object.assign({}, root.queryFix)
+        if (a === String(root.lastArgs[0] || "").trim() && t === String(root.lastArgs[1] || "").trim())
+            delete fixes[root.trackId]
+        else
+            fixes[root.trackId] = { artist: a, title: t }
+        const keys = Object.keys(fixes)
+        for (let i = 0; i < keys.length - 400; i++) delete fixes[keys[i]]
+        root.queryFix = fixes
+        root.forgetPick()
+        root.persist()
+        root.refreshWithFade()
+        return true
+    }
+
+    // Back to what the player says.
+    function clearSearch() {
+        if (!root.activeFix) return false
+        const fixes = Object.assign({}, root.queryFix)
+        delete fixes[root.trackId]
+        root.queryFix = fixes
+        root.forgetPick()
+        root.persist()
+        root.refreshWithFade()
+        return true
+    }
+
+    // A source picked for the old words says nothing about the new ones.
+    function forgetPick() {
+        const sources = Object.assign({}, root.trackSources)
+        delete sources[root.trackId]
+        root.trackSources = sources
+        const hands = Object.assign({}, root.handPins)
+        delete hands[root.trackId]
+        root.handPins = hands
+    }
+
+    // A source switch should not cut the old words off: fade them out, then ask again.
+    property int sourceRefreshSerial: 0
+    Timer {
+        id: sourceRefreshTimer
+        interval: 170
+        onTriggered: {
+            if (root.sourceRefreshSerial === root.serial)
+                root.refresh()
+        }
+    }
+    function refreshWithFade() {
+        if (root.lines.length > 0) {
+            root.sourceRefreshSerial = root.serial
+            root.linesFadingOut()
+            sourceRefreshTimer.restart()
+        } else {
+            root.refresh()
+        }
     }
 
     function clear() {
         root.serial += 1
         root.trackId = ""
         root.lines = []
+        root.linesQuietly = false
+        root.linesTranslationOnly = false
         root.source = ""
         root.sourceKind = ""
         root.sourceStates = ({})
@@ -212,7 +751,50 @@ Singleton {
             return false
         root.preferred = v
         root.persist()
-        root.refresh()
+        root.refreshWithFade()
+        return true
+    }
+
+    // The picker's "Automatic" row: this is not just "forget the per-track pin" - if a global
+    // provider preference was set earlier, clearing only the track pin still fell straight back
+    // to that provider. Auto here means Auto for real.
+    function useAuto() {
+        root.preferred = "auto"
+        if (root.trackId !== "") {
+            const sources = Object.assign({}, root.trackSources)
+            delete sources[root.trackId]
+            root.trackSources = sources
+            const hands = Object.assign({}, root.handPins)
+            delete hands[root.trackId]
+            root.handPins = hands
+        }
+        root.persist()
+        root.refreshWithFade()
+        return true
+    }
+
+    function setTrackSource(id, byHand) {
+        const v = root.providerId(id)
+        if (v === "" || root.trackId === "") return false
+        const sources = Object.assign({}, root.trackSources)
+        if (v === "auto")
+            delete sources[root.trackId]
+        else
+            sources[root.trackId] = v
+        const keys = Object.keys(sources)
+        for (let i = 0; i < keys.length - 400; i++) delete sources[keys[i]]
+        root.trackSources = sources
+        // Picked by hand (the picker, `ipc lyrics use`): remember that this was a decision, so the
+        // word-timing rule leaves it alone. Anything else - the translation switch moving the source
+        // to one with a translation - is not, and may be moved again.
+        const hands = Object.assign({}, root.handPins)
+        if (v === "auto" || byHand !== true)
+            delete hands[root.trackId]
+        else
+            hands[root.trackId] = v
+        root.handPins = hands
+        root.persist()
+        root.refreshWithFade()
         return true
     }
 
@@ -221,11 +803,61 @@ Singleton {
     function setWords(on) {
         root.wordsOn = on === true
         root.persist()
-        root.refresh()
+        root.refreshWithFade()
     }
     function setHideNotes(on) {
         root.hideNotes = on === true
         root.persist()
+    }
+    function setCoverColor(on) {
+        root.coverColor = on === true
+        root.persist()
+    }
+    function toggleCoverColor() {
+        root.setCoverColor(!root.coverColor)
+    }
+    function setCharRise(on) {
+        root.charRise = on === true
+        root.persist()
+    }
+    function toggleCharRise() {
+        root.setCharRise(!root.charRise)
+    }
+    function setMarkerJump(on) {
+        root.markerJump = on === true
+        root.persist()
+    }
+    function toggleMarkerJump() {
+        root.setMarkerJump(!root.markerJump)
+    }
+    function setMarkerStand(on) {
+        root.markerStand = on === true
+        root.persist()
+    }
+    function toggleMarkerStand() {
+        root.setMarkerStand(!root.markerStand)
+    }
+    function setMotionStyle(v) {
+        root.motionStyle = v === "smooth" ? "smooth" : "spring"
+        root.persist()
+    }
+    function setMachineLang(v) {
+        root.machineLang = String(v || "en")
+        root.persist()
+        root.machineTranslate()
+    }
+    function toggleMotionStyle() {
+        root.setMotionStyle(root.motionStyle === "smooth" ? "spring" : "smooth")
+    }
+    // The Apple Music source (Spicy Lyrics) needs a developer key. Store it in settings.json
+    // only; an empty key puts the picker back into its "needs key" state.
+    function setSpicyKey(v) {
+        const key = String(v || "").trim()
+        SettingsService.set("lyrics.spicyKey", key)
+        const st = Object.assign({}, root.sourceStates)
+        st.spicy = key === "" ? "key" : "loading"
+        root.sourceStates = st
+        root.refresh()
     }
     function setSync(ms) {
         root.syncMs = Math.max(-5000, Math.min(5000, Math.round(Number(ms) || 0)))
@@ -239,26 +871,30 @@ Singleton {
     // synced, then the one cut to the track's length, then the one liked best (this order).
     // What was chosen is cached with the provider's name, so later plays do not ask at all.
     // In the order they are liked: the first is the one whose lyrics win when two are as good
-    // (same kind of timing, same length). `hint` is the small line under the name in the picker.
+    // (same kind of timing, same length). `hint` says what kind of timing the provider usually has (the picker itself only says what each found for the song on now).
     readonly property var providers: [
-        { id: "boidu", name: "Boidu", hint: "Better Lyrics: word by word, Apple Music's timing" },
+        { id: "spicy", name: "Apple Music", hint: "word by word, through the Spicy Lyrics Apple API" },
+        { id: "netease", name: "NetEase Cloud Music", hint: "word by word where it has it, else line synced" },
+        { id: "qq", name: "QQ Music", hint: "word by word with QRC, else line synced" },
+        { id: "kuwo", name: "Kuwo Music", hint: "line synced" },
+        { id: "boidu", name: "Boidu", hint: "Better Lyrics: word by word, Apple Music timing" },
         { id: "lyricsplus", name: "LyricsPlus", hint: "word by word where it has it" },
         { id: "lrclib", name: "LRCLIB", hint: "line synced, open database" },
         { id: "youtubemusic", name: "YouTube Music", hint: "line synced, as YouTube Music shows it" },
         { id: "simpmusic", name: "SimpMusic", hint: "community lyrics, found by YouTube video" },
-        { id: "netease", name: "NetEase Cloud Music", hint: "word by word where it has it" },
-        { id: "qq", name: "QQ Music", hint: "line synced" },
-        { id: "kugou", name: "Kugou", hint: "line synced" }
+        { id: "kugou", name: "Kugou Music", hint: "word by word with KRC" }
     ]
     readonly property var providerIds: root.providers.map(p => p.id)
 
     // Other ways to write a provider's name (ipc lyrics source neteasecloudmusic).
     readonly property var aliases: ({
+        spicylyrics: "spicy", spicilyrics: "spicy", applemusic: "spicy", apple: "spicy", aml: "spicy",
         betterlyrics: "boidu", better: "boidu",
         ytmusic: "youtubemusic", youtube: "youtubemusic", ytm: "youtubemusic",
         simp: "simpmusic",
         neteasecloudmusic: "netease", neteasemusic: "netease", ne: "netease",
         qqmusic: "qq", tencent: "qq",
+        kuwo: "kuwo", kw: "kuwo",
         kugoumusic: "kugou"
     })
 
@@ -285,16 +921,18 @@ Singleton {
     property string pickerScreen: ""
     property real pickerX: -1       // where to open it, in the widget's design pixels (-1: the screen's middle)
     property real pickerY: -1
+    property real pickerH: 0        // the lyrics card's height, so the list can sit clear of it
 
     function providerName(id) {
         const p = root.providers.find(x => x.id === id)
         return p ? p.name : String(id)
     }
 
-    function openPicker(screenName, x, y) {
+    function openPicker(screenName, x, y, h) {
         root.pickerScreen = screenName !== "" ? screenName : root.screenName
         root.pickerX = x === undefined ? -1 : x
         root.pickerY = y === undefined ? -1 : y
+        root.pickerH = h === undefined ? 0 : h
         root.pickerOpen = true
     }
 
@@ -302,50 +940,126 @@ Singleton {
         root.pickerOpen = false
     }
 
-    function togglePicker(screenName, x, y) {
+    function togglePicker(screenName, x, y, h) {
         if (root.pickerOpen)
             root.closePicker()
         else
-            root.openPicker(screenName, x, y)
+            root.openPicker(screenName, x, y, h)
     }
 
     function fromCache(ctx, text) {
         if (ctx.serial !== root.serial)
             return
-        const got = root.parseStored(text)
+        // An entry the Spicy Lyrics API produced is only kept for 30 days (its rules), so it is
+        // dropped here instead of being shown one last time.
+        // An entry the Spicy Lyrics API produced is only kept for 30 days (its rules), and one written
+        // under an older provider list is asked for once more rather than trusted.
+        let got = root.parseStored(text)
+        if (LM.cacheExpired(got, got ? got.provider : "", Date.now() / 1000) || LM.cacheOldRev(got, root.cacheRev)
+                || LM.translationOldRev(got))
+            got = null
+        // Whatever is in the cache is a fallback for the rest of this request: a re-ask that comes back
+        // with nothing (a provider throttling us, a source that will not match this cut) must not leave
+        // the song with no lyrics when a usable answer is sitting on disk.
+        if (got !== null && got.synced !== "")
+            ctx.fallback = got
+        const pinned = root.trackSources[ctx.id]
+        if (pinned && (!got || got.provider !== pinned)) {
+            const pinnedCache = Object.assign({}, ctx, { pinned: pinned })
+            root.runScript(["get-provider", ctx.hash, pinned], cached => {
+                if (ctx.serial !== root.serial) return
+                const exact = root.parseStored(cached)
+                if (exact && exact.provider === pinned && !LM.cacheExpired(exact, pinned, Date.now() / 1000)
+                    && !LM.cacheOldRev(exact, root.cacheRev) && !LM.translationOldRev(exact)) {
+                    if (!root.wordsOn && exact.synced !== "") exact.synced = LM.stripWords(exact.synced)
+                    if (root.showPinnedCache(ctx, exact, pinned)) return
+                }
+                root.gather(pinnedCache)
+            })
+            return
+        }
+        if (pinned && got && got.provider === pinned) {
+            if (!root.wordsOn && got.synced !== "") got.synced = LM.stripWords(got.synced)
+            if (root.showPinnedCache(ctx, got, pinned)) return
+        }
         // with "Word by word" off, a text kept with its word timing is shown line by line too
         if (got !== null && !root.wordsOn && got.synced !== "")
             got.synced = LM.stripWords(got.synced)
-        if (got !== null && root.apply(ctx, got, "cache"))
+        if (got !== null && root.apply(ctx, got, "cache")) {
+            if (pinned) root.gather(ctx)
             return
-        if (ctx.url.indexOf("file://") === 0) {
+        }
+        if (!pinned && ctx.url.indexOf("file://") === 0) {
             root.runScript(["local", ctx.url], t => root.fromFile(ctx, t))
             return
         }
         root.gather(ctx)
     }
 
+    function showPinnedCache(ctx, got, pinned) {
+        const lines = LM.foldEchoes(LM.parseLrc(got.synced || ""))
+        if (lines.length === 0 || LM.isNoLyricsNotice(lines)) return false
+        ctx.pinned = pinned
+        ctx.quiet = true
+        ctx.cached = got
+        ctx.pinnedCached = {
+            id: pinned,
+            kind: got.words === "yes" ? "word" : "synced",
+            text: got.synced,
+            lines: lines,
+            duration: got.duration || 0
+        }
+        if (!root.apply(ctx, got, "cache")) return false
+        if (ctx.gatherStarted) return true
+        ctx.results = [ctx.pinnedCached]
+        ctx.pending = root.providers.length
+        ctx.done = false
+        ctx.waiting = false
+        ctx.shown = true
+        ctx.shownId = pinned
+        ctx.shownText = got.synced
+        const states = {}
+        for (const p of root.providers) states[p.id] = "loading"
+        root.sourceStates = states
+        ctx.gatherStarted = true
+        for (const p of root.providers) {
+            const id = p.id
+            root.ask(id, ctx, res => {
+                root.arrived(ctx, id, res)
+                if (id !== "boidu") root.boiduRelease(ctx, res)
+            })
+        }
+        return true
+    }
+
     function fromFile(ctx, text) {
         if (ctx.serial !== root.serial)
             return
-        if (String(text).trim() !== "" && root.apply(ctx, { synced: text }, "file"))
+        if (!ctx.pinned && String(text).trim() !== "" && root.apply(ctx, { synced: text }, "file"))
             return
         root.gather(ctx)
     }
 
     function gather(ctx) {
-        ctx.results = []
-        ctx.pending = root.providers.length
+        if (ctx.gatherStarted) return
+        ctx.gatherStarted = true
+        ctx.results = ctx.pinnedCached ? [ctx.pinnedCached] : []
+        const skip = ctx.skip || []
+        ctx.pending = root.providers.filter(p => skip.indexOf(p.id) < 0).length
+        // what the skipped ones said ten minutes ago still counts as an answer
+        if (skip.length > 0) ctx.answered = true
         ctx.done = false
         ctx.waiting = false
-        ctx.shown = ctx.quiet === true
-        ctx.shownText = ""
+        ctx.shown = ctx.quiet === true || !!ctx.pinnedCached
+        ctx.shownId = ctx.pinnedCached ? ctx.pinnedCached.id : (ctx.cached && ctx.cached.provider ? ctx.cached.provider : "")
+        ctx.shownText = ctx.pinnedCached ? ctx.pinnedCached.text : (ctx.cached ? ctx.cached.synced : "")
         const states = {}
         for (const p of root.providers)
-            states[p.id] = "loading"
+            states[p.id] = skip.indexOf(p.id) >= 0 ? "none" : "loading"
         root.sourceStates = states
         for (const p of root.providers) {
             const id = p.id
+            if (skip.indexOf(id) >= 0) continue
             root.ask(id, ctx, res => {
                 root.arrived(ctx, id, res)
                 if (id !== "boidu")
@@ -355,7 +1069,9 @@ Singleton {
     }
 
     function ask(id, ctx, cb) {
-        if (id === "boidu")
+        if (id === "spicy")
+            root.pSpicy(ctx, cb)
+        else if (id === "boidu")
             root.pBoidu(ctx, cb)
         else if (id === "youtubemusic")
             root.pYoutubeMusic(ctx, cb)
@@ -367,6 +1083,8 @@ Singleton {
             root.pNetease(ctx, cb)
         else if (id === "qq")
             root.pQq(ctx, cb)
+        else if (id === "kuwo")
+            root.pKuwo(ctx, cb)
         else if (id === "kugou")
             root.pKugou(ctx, cb)
         else if (id === "lyricsplus")
@@ -389,15 +1107,28 @@ Singleton {
             if (lines.length > 0 && !notice) {
                 usable = true
                 st[id] = res.kind === "word" ? "word" : "synced"
+                // Remember who can translate this track: the button and the auto switch need it.
+                if (res.trans)
+                    root.noteTranslation(ctx.id, id, res.trans)
                 if (!ctx.done)
-                    ctx.results.push({ id: id, kind: res.kind === "word" ? "word" : "synced", text: res.text, lines: lines, duration: res.duration || 0, trusted: res.trusted === true })
+                    // A provider-matched word-timed result is already the same song from that
+                    // provider's own search: use its timing even if another provider wrote the
+                    // same lyric with different kana/kanji or punctuation (Kugou KRC vs Apple).
+                    ctx.results.push({ id: id, kind: res.kind === "word" ? "word" : "synced", text: res.text, trans: res.trans || "", lines: lines, duration: res.duration || 0, trusted: res.trusted === true || res.kind === "word" })
             } else {
                 st[id] = "none"
                 if (res.instrumental === true || notice)
                     ctx.instrumental = true
             }
         } else {
-            st[id] = res.state === "offline" ? "offline" : "none"
+            // "absent" is the source saying it has nothing to give for this song at all - YouTube
+            // Music answers "Lyrics not available" to every anonymous request now, so calling that
+            // "not found" sent the reader looking for a fault in their own setup.
+            st[id] = res.state === "throttled" ? "throttled"
+                : res.state === "offline" ? "offline"
+                : res.state === "absent" ? "absent"
+                : res.state === "key" ? "key"
+                : res.state === "badkey" ? "badkey" : "none"
         }
         if (res.state !== "offline")
             ctx.answered = true
@@ -409,30 +1140,61 @@ Singleton {
     }
 
     function choose(ctx) {
-        return LM.chooseLyrics(ctx.results, root.providerIds, ctx.length, root.preferred, root.wordsOn)
+        const pinned = ctx.pinned || root.trackSources[ctx.id] || ""
+        return LM.chooseTrackLyrics(ctx.results, root.providerIds, ctx.length,
+            pinned, root.preferred, root.wordsOn, root.showTranslation,
+            pinned !== "" && root.handPins[ctx.id] === pinned)
     }
 
     function progress(ctx, usable) {
-        const hasWord = ctx.results.some(r => r.kind === "word")
-        const hasSynced = ctx.results.some(r => r.kind !== "word")
-        if (ctx.pending <= 0 || (hasWord && hasSynced && root.preferred === "auto")) {
+        const pinned = ctx.pinned || root.trackSources[ctx.id]
+        const pinnedReady = pinned
+            && ctx.results.some(r => r.id === pinned)
+        // A source fixed for this track must not be preceded by another provider's quick
+        // preview: that preview gets replaced a second later and makes the new song flash.
+        // Wait for the pinned source to answer; if it has nothing, fall back then.
+        const pinnedState = pinned ? (root.sourceStates[pinned] || "") : ""
+        const pinnedStillAsking = !!pinned && !pinnedReady
+            && (pinnedState === "" || pinnedState === "loading")
+        // A source that only has this song line by line does not settle the question: another
+        // provider may still be bringing the same words timed one by one, and that is worth waiting
+        // out (chooseTrackLyrics picks it). This is true in Auto too - a slow word-timed answer must
+        // not lose to an early line-synced one just because the old fallback timer fired first.
+        const haveWord = ctx.results.some(r => r.kind === "word")
+        const pinnedByHand = pinned && root.handPins[ctx.id] === pinned
+        const waitForWord = root.wordsOn && !haveWord && ctx.pending > 0 && !pinnedByHand
+        if (ctx.pending <= 0 || (pinnedReady && !waitForWord)) {
             root.finalize(ctx)
             return
         }
         if (ctx.results.length === 0)
             return
-        if (!ctx.shown) {
+        if (!ctx.shown && !pinnedStillAsking) {
             const ch = root.choose(ctx)
             if (ch) {
                 ctx.shown = true
                 ctx.shownId = ch.id
                 ctx.shownText = ch.text
-                root.apply(ctx, { synced: ch.text, duration: root.durationOf(ctx, ch.id) }, ch.id, false)
+                root.apply(ctx, { synced: ch.text, trans: ch.trans || "", duration: root.durationOf(ctx, ch.id) }, ch.id, false)
+            }
+        } else if (ctx.shown) {
+            // If a word-timed source lands while a line-synced one is already on screen, show it
+            // at once instead of keeping the worse timing until the 8 s fallback expires.
+            const ch = root.choose(ctx)
+            if (ch && ch.kind === "word"
+                    && (ctx.shownId !== ch.id || ctx.shownText !== ch.text)) {
+                ctx.shownId = ch.id
+                ctx.shownText = ch.text
+                root.apply(ctx, { synced: ch.text, trans: ch.trans || "",
+                                  duration: root.durationOf(ctx, ch.id) }, ch.id, false)
             }
         }
         if (!ctx.waiting) {
             ctx.waiting = true
-            root.run(["sleep", "8"], () => root.finalize(ctx))
+            // Providers that fetch in several steps (search -> lyric -> KRC decode) can take past
+            // 10 s. While a word-timed answer is still pending, give them enough room to finish;
+            // the line already on screen stays interactive meanwhile.
+            root.run(["sleep", (waitForWord || pinnedStillAsking) ? "24" : "8"], () => root.finalize(ctx))
         }
     }
 
@@ -445,41 +1207,171 @@ Singleton {
         if (ctx.serial !== root.serial || ctx.done)
             return
         ctx.done = true
+        root.finalizeNow(ctx)
+        if (!root.showTranslation || root.linesSerial !== root.serial || root.lines.length === 0)
+            return
+        if (root.lines.some(l => l.trans))
+            return
+        // Everything the providers had to say is in, and what is on screen has no translation.
+        root.fillTranslation(ctx)
+    }
+
+    // Get a translation under the words that are on. A source that has one of its own is worth
+    // more than a pin that has none - its translation was written for ITS words, so nothing lands
+    // a line out of step - unless the words on screen are word-by-word: that timing is worth more
+    // than the source's own translation, and a machine one fills in under it instead.
+    function fillTranslation(ctx) {
+        if (!root.showTranslation || root.lines.length === 0 || root.lines.some(l => l.trans))
+            return
+        // The words' own provider's translation beats any kept machine translation.
+        const own = (root.transCache[root.trackId] || {})[root.source]
+        if (own && root.attachTranslationNow(own))
+            return
+        const mkey = root.machineKey
+        // A kept machine translation is already exact for these lines: do not sit through the
+        // 2.2 s provider-translation grace period before showing it. Probe memory, then disk,
+        // and only fall back to that wait when there really is no kept translation.
+        const mem = root.machineCache[mkey]
+        if (mem !== undefined) {
+            if (root.applyMachine(mem))
+                return
+        }
+        if (!root.machineSeen[mkey]) {
+            const seen = Object.assign({}, root.machineSeen)
+            seen[mkey] = true
+            root.machineSeen = seen
+            const at = root.serial
+            root.runScript(["get", Qt.md5(mkey + "#machine")], text => {
+                if (at !== root.serial)
+                    return
+                const o = root.parseJson(String(text).trim())
+                const tr = o && typeof o.trans === "string" ? o.trans : ""
+                if (tr !== "") {
+                    const cache = Object.assign({}, root.machineCache)
+                    cache[mkey] = tr
+                    root.machineCache = cache
+                    if (root.applyMachine(tr))
+                        return
+                }
+                root.awaitProviderTranslation()
+            })
+            return
+        }
+        root.awaitProviderTranslation()
+    }
+
+    function awaitProviderTranslation() {
+        // Translation is a display choice, not source memory. Selecting a translated provider is
+        // handled by chooseLyricsWith(wantTrans) during a refresh; never pin the track here, or
+        // turning translation on silently overrides Auto (and survives after it is turned off).
+        // A provider may still be answering with a translation of its own (the pick is settled
+        // as soon as a pinned source answers, before the others are in): look again in a moment
+        // before making one up.
+        if (root.awaitingTranslation !== root.trackId) {
+            root.awaitingTranslation = root.trackId
+            translationDelay.restart()
+            return
+        }
+        root.awaitingTranslation = ""
+        root.machineTranslate()
+    }
+
+    function finalizeNow(ctx) {
         const ch = root.choose(ctx)
         const kept = ctx.cached || null
         if (ch === null) {
+            if (ctx.pinnedCached) {
+                root.keep(ctx, ctx.pinnedCached.text, ctx.pinnedCached.duration,
+                    ctx.pinnedCached.kind === "word" ? "yes" : "no", ctx.pinnedCached.id,
+                    ctx.pinnedCached.trans || "")
+            }
+            // Before showing nothing: a cached answer beats an empty screen. This is what a throttled
+            // (or otherwise unreachable) pinned source used to cost - the pin asked again, the pin
+            // answered "slow down", and the lyrics that were in the cache were already dropped.
+            if (ctx.fallback && ctx.fallback.synced !== "") {
+                const fb = ctx.fallback
+                if (!root.wordsOn && fb.synced !== "")
+                    fb.synced = LM.stripWords(fb.synced)
+                if (root.apply(ctx, fb, "cache")) {
+                    console.log("[lyrics] nothing new this time; showing the cached "
+                                + (fb.provider || "?") + " instead")
+                    return
+                }
+            }
+            if (ctx.pinned || root.trackSources[ctx.id]) {
+                root.lines = []
+                root.source = ""
+                root.sourceKind = ""
+                root.status = ctx.answered ? "none" : "offline"
+                return
+            }
             if (ctx.quiet === true && kept) {
                 // stamped as asked only when somebody answered, or it would never be asked again
                 if (ctx.answered)
-                    root.keep(ctx, kept.synced, kept.duration, "no", kept.provider)
+                    root.keep(ctx, kept.synced, kept.duration, "no", kept.provider, kept.trans || "")
             } else if (ctx.shown !== true) {
                 if (ctx.instrumental === true)
                     root.apply(ctx, { instrumental: true }, "lrclib", true)
                 else
-                    root.finishMiss(ctx)
+            root.finishMiss(ctx)
             }
             return
         }
         const dur = root.durationOf(ctx, ch.id)
         const words = ch.kind === "word" ? "yes" : "no"
         console.log("[lyrics] using " + ch.id + " (" + (ch.kind === "word" ? "word by word" : "synced") + ")")
-        if (ctx.quiet === true && ch.kind !== "word" && kept) {
-            // nothing better than what is on screen
-            root.keep(ctx, kept.synced, kept.duration, "no", kept.provider)
+        // Only the translation of the source that won: another source's is written against the
+        // timings of ITS cut of the song, and pasting it on these words puts it lines out of
+        // step. When nobody has one, a machine translation fills in (machineTranslate).
+        const trans = ch.trans || ""
+        if (ctx.quiet === true && ch.kind !== "word" && kept && !ctx.pinned) {
+            // nothing better than what is on screen - unless the one that is on screen has no
+            // translation and the cache does not have one either: then show the translated one
+            // (and keep it, so the next play has it without asking again)
+            if (trans && trans !== (kept.trans || "")) {
+                root.apply(ctx, { synced: ch.text, trans: trans, duration: dur, words: words, provider: ch.id }, ch.id, true)
+                return
+            }
+            root.keep(ctx, kept.synced, kept.duration, "no", kept.provider, kept.trans || "")
             return
         }
         if (ctx.shown === true && ctx.shownId === ch.id && ctx.shownText === ch.text) {
-            root.keep(ctx, ch.text, dur, words, ch.id)
+            ctx.shownInterim = false
+            if (trans && !root.lines.some(l => l.trans))
+                root.apply(ctx, { synced: ch.text, trans: trans, duration: dur, words: words, provider: ch.id }, ch.id, true)
+            else
+                root.keep(ctx, ch.text, dur, words, ch.id, trans)
             return
         }
-        root.apply(ctx, { synced: ch.text, duration: dur, words: words, provider: ch.id }, ch.id, true)
+        root.apply(ctx, { synced: ch.text, trans: trans, duration: dur, words: words, provider: ch.id }, ch.id, true)
     }
 
-    function keep(ctx, synced, duration, words, provider) {
-        const json = JSON.stringify({ synced: synced, duration: duration || 0, words: words, provider: provider || "", rev: root.cacheRev })
+    function keep(ctx, synced, duration, words, provider, trans) {
+        // `at` is when it was written: the Spicy Lyrics API wants nothing it returns kept for more
+        // than 30 days, and an entry cannot expire without knowing its own age.
+        const json = JSON.stringify({ synced: synced, trans: trans || "", duration: duration || 0, words: words, provider: provider || "", rev: root.cacheRev, transRev: LM.translationRevOf(provider || ""), at: Math.round(Date.now() / 1000) })
         // one argument to a program is 128 kB at most
-        if (json.length < 120000)
+        if (json.length >= 120000)
+            return
+        // A fresh answer must not cost a better one already kept. A re-probe that comes back with
+        // line timing only used to overwrite a cached word-by-word entry - on 2026-11-08 that left
+        // songs which had netease's syllable timing with plain line timing, and no highlight. Pinned
+        // tracks are exempt: there the user chose the source and gets what they asked for.
+        if (!!root.trackSources[ctx.id]) {
             root.runScript(["put", ctx.hash, json], () => {})
+            return
+        }
+        root.runScript(["get", ctx.hash], cached => {
+            const old = root.parseStored(cached)
+            const oldKept = old && old.synced !== "" && old.words === "yes"
+                && !LM.cacheExpired(old, old.provider || "", Date.now() / 1000)
+            if (oldKept && words !== "yes") {
+                console.log("[lyrics] keep: " + provider + " is line timing, the cached "
+                            + (old.provider || "?") + " has word timing - keeping it")
+                return
+            }
+            root.runScript(["put", ctx.hash, json], () => {})
+        })
     }
 
     function finishMiss(ctx) {
@@ -491,8 +1383,15 @@ Singleton {
             root.trackId = ""
             return
         }
+        // Remember which sources said no (the skipped ones included), keeping the first time: a
+        // source that keeps failing to answer must not stretch the others' ten minutes.
+        const gone = root.providerIds.filter(p => root.sourceStates[p] === "none" || root.sourceStates[p] === "absent")
         const m = Object.assign({}, root.misses)
-        m[ctx.id] = Date.now()
+        const prev = m[ctx.id]
+        if (gone.length > 0)
+            m[ctx.id] = { at: prev && Date.now() - prev.at < 600000 ? prev.at : Date.now(), gone: gone }
+        else
+            delete m[ctx.id]
         root.misses = m
         root.status = "none"
     }
@@ -506,7 +1405,118 @@ Singleton {
         }
     }
 
-    // True when the lyrics were usable (and are now on).
+    property int tokenGeneration: 0
+
+    // One batch process per lyrics revision, guarded against late provider/song responses.
+    function prepareTokens(ctx, lines, quiet) {
+        const generation = ++root.tokenGeneration
+        if (!LQ.dictionaryTokens) { root.publish(ctx, lines, quiet); return }
+        const texts = []
+        for (const l of lines) {
+            // A word-timed line gets the rule-based cut first, so it is never left without tokens while
+            // the dictionary answers; the dictionary's words replace it a moment later if they arrive.
+            // A line stamped once is a WHOLE-LINE source (Apple's `Line` type writes its start as a
+            // single <t>): there is no word timing in it at all, and cutting it by marks gives the
+            // whole line as one sticker - "君の街をさまよう" as a single unbreakable word. Those
+            // lines are the dictionary's job the same way a plain LRC is.
+            l.wordTimed = !!(l.marks && l.marks.length > 1)
+            if (l.wordTimed)
+                l.tokens = LM.rhythmTokens(LM.timedTokens(l.text, l.marks), l.text)
+            // ...and every line that has CJK in it is asked for, word-timed or not. The timings are
+            // what make Apple and KRC usable; the WORDS still have to come from somewhere, and the
+            // rule-based cut is the reason a held syllable lifted "思いが" instead of "思い".
+            if (/[\u3040-\u30ff\u3400-\u9fff\uff66-\uff9f]/.test(l.text) && texts.indexOf(l.text) < 0)
+                texts.push(l.text)
+            if (l.bg && /[\u3040-\u30ff\u3400-\u9fff]/.test(l.bg.text) && texts.indexOf(l.bg.text) < 0)
+                texts.push(l.bg.text)
+        }
+        const payload = JSON.stringify(texts)
+        if (texts.length === 0 || payload.length > 24000) { root.publish(ctx, lines, quiet); return }
+        root.run(["python3", Directories.script("lyrics/segment.py"), payload], output => {
+            if (ctx.serial !== root.serial || generation !== root.tokenGeneration) return
+            try {
+                const result = JSON.parse(output)
+                if (!Array.isArray(result) || result.length !== texts.length) throw new Error("invalid segmentation")
+                // Verify content survives before publishing a new layout.
+                for (const l of lines) {
+                    const n = texts.indexOf(l.text)
+                    if (n < 0 || !root.validTokens(l.text, result[n]))
+                        continue
+                    // A word-timed line keeps the syllables the SOURCE timed - those are the performance,
+                    // and a dictionary has no business cutting inside one (there is no measured time in
+                    // the middle of a syllable, only an interpolation). The dictionary only decides
+                    // which of those syllables belong to the same word.
+                    if (l.wordTimed)
+                        l.tokens = LM.groupByWords(LM.timedTokens(l.text, l.marks), result[n].map(t => t.s))
+                    else
+                        l.tokens = LM.rhythmTokens(result[n], l.text)
+                    if (l.bg) {
+                        const b = texts.indexOf(l.bg.text)
+                        if (b >= 0 && root.validTokens(l.bg.text, result[b])) l.bg.tokens = LM.rhythmTokens(result[b], l.bg.text)
+                    }
+                }
+            } catch (err) { console.warn("[lyrics] dictionary fallback: " + err) }
+            root.publish(ctx, lines, quiet)
+        })
+    }
+
+    // The one place the lines of a track go on screen: keeps the serial they belong to (so a
+    // late answer cannot be taken for the track that is on now) and looks for a translation
+    // when the source gave none.
+    property int linesSerial: 0
+    // True for a replacement that is part of the initial provider race, not a user/source
+    // switch: the widget swaps it in place without the 170 ms fade-out + reveal.
+    property bool linesQuietly: false
+    // The replacement only attached subtitles to the same lines (source/machine translation):
+    // the lyric rows themselves have not changed and must not be revealed again.
+    property bool linesTranslationOnly: false
+    // The widget fades the old lines out before a same-track replacement swaps in.
+    signal linesFadingOut()
+    // A same-track replacement that swaps in at once (a quiet upgrade to a better source found
+    // in the background): emitted just before, so the widget can carry its diamond across.
+    signal linesReplacing()
+    property var pendingLines: null
+    property int pendingSerial: 0
+    Timer {
+        id: pendingLinesTimer
+        interval: 170
+        onTriggered: {
+            if (!root.pendingLines || root.pendingSerial !== root.serial)
+                return
+            const lines = root.pendingLines
+            root.pendingLines = null
+            root.lines = lines
+            root.linesSerial = root.pendingSerial
+        }
+    }
+    function publish(ctx, lines, quiet) {
+        if (ctx.serial !== root.serial)
+            return
+        root.linesQuietly = quiet === true
+        root.linesTranslationOnly = false
+        if (root.lines.length > 0 && quiet !== true) {
+            // Let the current lines fade first, then swap (no abrupt cut mid-song).
+            const wasPending = root.pendingLines !== null
+            root.pendingLines = lines
+            root.pendingSerial = ctx.serial
+            if (!wasPending)
+                root.linesFadingOut()
+            pendingLinesTimer.restart()
+            return
+        }
+        root.pendingLines = null
+        pendingLinesTimer.stop()
+        if (root.lines.length > 0)
+            root.linesReplacing()
+        root.lines = lines
+        root.linesSerial = ctx.serial
+    }
+
+    function validTokens(text, toks) {
+        return Array.isArray(toks) && toks.every(t => typeof t.s === "string")
+            && toks.map(t => t.s).join("") === text.replace(/[\s()（）]/g, "")
+    }
+
     function apply(ctx, got, source, store) {
         if (ctx.serial !== root.serial)
             return true
@@ -518,18 +1528,33 @@ Singleton {
                 root.runScript(["put", ctx.hash, JSON.stringify({ instrumental: true })], () => {})
             return true
         }
-        const lines = LM.foldEchoes(LM.parseLrc(got.synced || ""))
+        const parsedLines = LM.parseLrc(got.synced || "")
+        const from = (source === "cache" && got.provider) ? got.provider : source
+        // only THIS source's translation: the stamps of another one's spelling of the song can
+        // drift, and a translation pasted a line out of step looks worse than none
+        const transText = got.trans || ((root.transCache[ctx.id] || {})[from] || "")
+        if (transText) {
+            LM.attachTranslation(parsedLines, transText)
+            root.machineApplied = ""
+            if (got.trans)
+                root.noteTranslation(ctx.id, from, got.trans)
+        }
+        const lines = LM.foldEchoes(parsedLines)
         // (also catches a notice kept in the cache or a .lrc file from before it was ignored:
         // false sends the song to the providers again, and it ends up as an instrumental)
         if (lines.length === 0 || LM.isNoLyricsNotice(lines))
             return false
-        root.lines = lines
+        root.prepareTokens(ctx, lines, false)
         root.versionDiff = (got.duration > 0 && ctx.length > 0) ? got.duration - ctx.length : 0
         root.status = "ready"
-        root.source = (source === "cache" && got.provider) ? got.provider : source
-        root.sourceKind = lines.some(l => l.marks && l.marks.length > 0) ? "word" : "synced"
+        root.source = from
+        // A line stamped once is not word timing: calling that "word" put 逐字 on a source that
+        // gives one stamp per line, and the picker promised what the sheet did not do.
+        root.sourceKind = lines.some(l => l.marks && l.marks.length > 1) ? "word" : "synced"
         if (store)
-            root.keep(ctx, got.synced, got.duration, got.words || "", got.provider || source)
+            // only the source's own translation is kept: a machine one lives under its own key,
+            // so it is never mistaken for something this source provided
+            root.keep(ctx, got.synced, got.duration, got.words || "", got.provider || source, got.trans || "")
         // Kept from before there were several providers (or before word timing): the lyrics are
         // on, and the others are asked in the background for a better one.
         // (and a song kept as line-synced by an older list of providers is asked once more:
@@ -537,9 +1562,12 @@ Singleton {
         // Here: every play of a song whose kept lyrics are not word by word asks again (the kept
         // ones stay on screen meanwhile), so a source that has it word by word, Boidu above all,
         // is found once it can answer. A kept word-by-word text is final.
-        if (source === "cache" && got.words !== "yes") {
+        // (also, with translations on, a kept word-by-word text that has no translation of its
+        // own is looked at again once, so a provider that can translate it gets its say)
+        if (source === "cache" && (got.words !== "yes" || (root.showTranslation && !transText))) {
             ctx.quiet = true
             ctx.cached = got
+            ctx.pinned = root.trackSources[ctx.id] || ""
             root.gather(ctx)
         }
         return true
@@ -634,17 +1662,47 @@ Singleton {
             root.http(urls[k], (status, body) => {
                 if (ctx.serial !== root.serial)
                     return
+                if (status === 200 && root.throttledBody(body)) {
+                    root.coolDown("netease")
+                    tryUrl(k + 1)
+                    return
+                }
                 if (status === 200)
                     st.answered = true
                 const o = status === 200 ? root.parseJson(body) : null
                 const yrc = o && o.yrc && typeof o.yrc.lyric === "string" ? o.yrc.lyric : ""
+                // The WORD-BY-WORD translation (ytlrc) before the line-by-line one (tlyric).
+                //
+                // Both carry the same translated text, but only ytlrc shares the yrc clock: measured
+                // on 酔いどれ知らず, ytlrc's stamps match yrc's to 0.000 s on every line while tlyric
+                // drifts - mean 0.500 s, worst 1.065 s. Those hundredths are not cosmetic: the
+                // pairing in LyricsMath.attachTranslation is a stamp match, so half a second of drift
+                // is what put a whole chorus on the wrong line and left others bare. When the source
+                // hands us translation rows already aligned to the lyrics we are singing, there is
+                // nothing left to guess.
+                const tY = o && o.ytlrc && typeof o.ytlrc.lyric === "string" ? o.ytlrc.lyric : ""
+                const tL = o && o.tlyric && typeof o.tlyric.lyric === "string" ? o.tlyric.lyric : ""
+                // ytlrc is the only one of the two that knows where each line is: on Believer its
+                // stamps match yrc 65 out of 65, while tlyric matches 0 out of 65 (it is offset by a
+                // few hundredths on every line, and by a full second on 酔いどれ知らず). So it wins -
+                // but not unconditionally: it is also the one that gets LEFT SHORT when a translation
+                // is incomplete (Believer's own ytlrc has 65 rows to tlyric's 71). A translation with
+                // a hole in it is worse than one with sloppy stamps, so a ytlrc that is clearly
+                // thinner hands over to tlyric.
+                const tYn = tY !== "" ? LM.parseLrc(tY).length : 0
+                const tLn = tL !== "" ? LM.parseLrc(tL).length : 0
+                const trans = (tYn > 0 && tYn * 10 >= tLn * 9) ? tY : tL
                 const text = yrc !== "" ? LM.yrcToLrc(yrc, 0) : ""
                 if (LM.parseLrc(text).length >= 3) {
-                    done({ state: "found", kind: "word", text: text, duration: 0 })
+                    done({ state: "found", kind: "word", text: text, trans: trans, duration: 0 })
                     return
                 }
                 if (plain === "" && o && o.lrc && typeof o.lrc.lyric === "string" && LM.parseLrc(o.lrc.lyric).length > 0)
                     plain = o.lrc.lyric
+                if (plain !== "") {
+                    done({ state: "found", kind: "synced", text: plain, trans: trans, duration: 0 })
+                    return
+                }
                 tryUrl(k + 1)
             }, root.wordHeaders)
         }
@@ -652,33 +1710,213 @@ Singleton {
     }
 
     // ----- QQ Music: synced -----
+
+    // ----- Kuwo Music: synced -----
+    function pKuwo(ctx, cb) {
+        // The title alone as a second round: a long "artist title" query buries the answer, and Kuwo
+        // only ever got one query ("rn=3" and take the first hit with an id), so a song it does have
+        // could come back as not found.
+        const cs = ctx.cands.slice(0, 2)
+        const qs = []
+        for (let i = 0; i < cs.length; i++) qs.push((cs[i].artist + " " + cs[i].title).trim())
+        for (let i = 0; i < cs.length; i++)
+            if (cs[i].title && cs[i].title.trim() !== "") qs.push(cs[i].title.trim())
+        const heads = ["-H", "User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X)", "-H", "Referer: https://m.kuwo.cn/"]
+        let answered = false
+        const tryQ = i => {
+            if (ctx.serial !== root.serial)
+                return
+            if (i >= qs.length) {
+                cb({ state: answered ? "none" : "offline" })
+                return
+            }
+            const searchUrl = "https://search.kuwo.cn/r.s?client=kt&all=" + encodeURIComponent(qs[i])
+                            + "&ft=music&cluster=0&itemset=web_2013&rformat=json&encoding=utf8&rn=3"
+            console.log("[lyrics] kuwo search " + searchUrl)
+            root.http(searchUrl, (status, body) => {
+                if (ctx.serial !== root.serial) return
+                if (status === 200) answered = true
+                let rid = ""
+                if (status === 200 && body !== "") {
+                    try {
+                        const jsonSafe = String(body).replace(/'/g, '"')
+                        const data = JSON.parse(jsonSafe)
+                        const list = data && Array.isArray(data.abslist) ? data.abslist : []
+                        for (let k = 0; k < list.length; k++) {
+                            const s = list[k]
+                            const targetId = s.DC_TARGETID || (s.MUSICRID ? String(s.MUSICRID).replace("MUSIC_", "") : "")
+                            if (targetId && targetId !== "0") { rid = targetId; break }
+                        }
+                    } catch (e) {
+                        const m = String(body).match(/DC_TARGETID\s*:\s*['"]?(\d+)['"]?/)
+                        if (m) rid = m[1]
+                    }
+                }
+                if (!rid) { tryQ(i + 1); return }
+                const lrcUrl = "https://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=" + encodeURIComponent(rid) + "&httpsStatus=1"
+                console.log("[lyrics] kuwo lrc " + lrcUrl)
+                root.http(lrcUrl, (status2, body2) => {
+                    if (ctx.serial !== root.serial) return
+                    let text = ""
+                    if (status2 === 200 && body2 !== "") {
+                        try {
+                            const ldata = JSON.parse(body2)
+                            const lrclist = ldata && ldata.data && Array.isArray(ldata.data.lrclist) ? ldata.data.lrclist : []
+                            const lines = []
+                            for (let k = 0; k < lrclist.length; k++) {
+                                const item = lrclist[k]
+                                if (item.lineLyric && item.time) {
+                                    const sec = parseFloat(item.time)
+                                    if (!isNaN(sec)) {
+                                        const m = Math.floor(sec / 60)
+                                        const s = (sec % 60).toFixed(2)
+                                        lines.push("[" + (m < 10 ? "0" + m : m) + ":" + (parseFloat(s) < 10 ? "0" + s : s) + "]" + item.lineLyric)
+                                    }
+                                }
+                            }
+                            text = lines.join("
+")
+                        } catch (e) {}
+                    }
+                    if (LM.parseLrc(text).length > 0) {
+                        cb({ state: "found", kind: "synced", text: text, duration: 0 })
+                        return
+                    }
+                    tryQ(i + 1)
+                }, heads)
+            })
+        }
+        tryQ(0)
+    }
+    // ----- QQ Music: word by word when the song has a QRC, line synced otherwise -----
+    // lyric_download.fcg (lrctype=4) carries the karaoke file encrypted as hex: QQ's own 3DES
+    // variant then zlib. contentts is the translation LRC, contentroma another QRC. qrc-decode.py
+    // turns them into the KRC-shaped text krcToLrc already reads; the old lrc endpoint is the
+    // fallback and the only source for songs with no QRC.
     function pQq(ctx, cb) {
         const heads = ["-H", "Referer: https://y.qq.com/", "-H", "User-Agent: Mozilla/5.0"]
+        const cdata = (body, tag) => {
+            const m = String(body).match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">"))
+            if (!m)
+                return ""
+            let s = m[1].trim()
+            if (s.indexOf("<![CDATA[") === 0)
+                s = s.slice(9)
+            if (s.slice(-3) === "]]>")
+                s = s.slice(0, -3)
+            return s.trim()
+        }
         root.searchSong(ctx, "qq", "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?format=json&new_json=1&p=1&n=8&t=0&aggr=1&cr=1&catZhida=1&lossless=0&flag_qc=0&platform=yqq.json&needNewCode=0&inCharset=utf8&outCharset=utf-8&w=",
                         body => {
                             const o = root.parseJson(body)
                             const list = o && o.data && o.data.song ? o.data.song.list : null
                             if (!Array.isArray(list))
                                 return null
-                            return list.map(s => ({ id: s.mid, name: s.name || s.songname || s.title || "", artists: s.singer || [], duration: (Number(s.interval) || 0) * 1000 }))
-                        }, heads, (mid, st, done) => {
-                            const url = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?g_tk=5381&format=json&inCharset=utf8&outCharset=utf-8&nobase64=1&songmid=" + encodeURIComponent(mid)
-                            console.log("[lyrics] qq lyric " + url)
-                            root.http(url, (status, body) => {
+                            return list.map(s => ({
+                                id: { mid: s.mid, musicId: Number(s.id || s.songid || 0) },
+                                name: s.name || s.songname || s.title || "",
+                                artists: s.singer || [],
+                                duration: (Number(s.interval) || 0) * 1000
+                            }))
+                        }, heads, (song, st, done) => {
+                            const mid = song && song.mid ? song.mid : ""
+                            const musicId = song && song.musicId ? Number(song.musicId) : 0
+                            const fallback = () => {
+                                const url = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?g_tk=5381&format=json&inCharset=utf8&outCharset=utf-8&nobase64=1&songmid=" + encodeURIComponent(mid)
+                                console.log("[lyrics] qq lyric " + url)
+                                root.http(url, (status, body) => {
+                                    if (ctx.serial !== root.serial)
+                                        return
+                                    if (status === 200)
+                                        st.answered = true
+                                    const o = status === 200 ? root.parseJson(body) : null
+                                    const text = o && typeof o.lyric === "string" ? LM.unescapeEntities(o.lyric) : ""
+                                    const trans = o && typeof o.trans === "string" ? LM.unescapeEntities(o.trans) : ""
+                                    done(LM.parseLrc(text).length > 0
+                                        ? { state: "found", kind: "synced", text: text,
+                                            trans: LM.parseLrc(trans).length > 0 ? trans : "", duration: 0 }
+                                        : null)
+                                }, heads)
+                            }
+                            if (!mid) {
+                                done(null)
+                                return
+                            }
+                            if (musicId <= 0) {
+                                fallback()
+                                return
+                            }
+                            const qurl = "https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg?version=15&miniversion=82&lrctype=4&musicid=" + encodeURIComponent(musicId)
+                            console.log("[lyrics] qq qrc " + qurl)
+                            root.http(qurl, (status, body) => {
                                 if (ctx.serial !== root.serial)
                                     return
                                 if (status === 200)
                                     st.answered = true
-                                const o = status === 200 ? root.parseJson(body) : null
-                                const text = o && typeof o.lyric === "string" ? LM.unescapeEntities(o.lyric) : ""
-                                done(LM.parseLrc(text).length > 0 ? { state: "found", kind: "synced", text: text, duration: 0 } : null)
+                                if (status !== 200) {
+                                    fallback()
+                                    return
+                                }
+                                const content = cdata(body, "content")
+                                if (!content) {
+                                    fallback()
+                                    return
+                                }
+                                const payload = JSON.stringify({
+                                    content: content,
+                                    ts: cdata(body, "contentts"),
+                                    roma: cdata(body, "contentroma")
+                                })
+                                root.run(["python3", Directories.script("lyrics/qrc-decode.py"), payload], text => {
+                                    if (ctx.serial !== root.serial)
+                                        return
+                                    const got = LM.krcToLrc(String(text === undefined || text === null ? "" : text))
+                                    if (got.word && LM.parseLrc(got.text).length > 0) {
+                                        done({ state: "found", kind: "word", text: got.text,
+                                            trans: got.trans || "", duration: 0 })
+                                        return
+                                    }
+                                    fallback()
+                                })
                             }, heads)
                         }, cb)
     }
 
-    // ----- Kugou: synced -----
+    // ----- Kugou: word by word (KRC); line synced when the song has no KRC -----
+    // KRC is the file Kugou's own client plays: timed per character (per syllable in kana/latin),
+    // which is the grain the marker already hops at. Only some lyric files have one - a plain lrc
+    // is what this provider used to ask for and is still the fallback.
     function pKugou(ctx, cb) {
         const heads = ["-H", "User-Agent: Mozilla/5.0"]
+        // One download, in one of the two formats, read into the same answer.
+        const pull = (c, fmt, done) => {
+            const dl = "https://lyrics.kugou.com/download?ver=1&client=pc&fmt=" + fmt + "&charset=utf8&id="
+                     + encodeURIComponent(c.id) + "&accesskey=" + encodeURIComponent(c.accesskey)
+            console.log("[lyrics] kugou " + fmt + " " + dl)
+            root.http(dl, (status, body) => {
+                if (ctx.serial !== root.serial)
+                    return
+                const d = status === 200 ? root.parseJson(body) : null
+                if (!d || typeof d.content !== "string" || d.content === "") {
+                    done(null)
+                    return
+                }
+                const take = text => {
+                    const t = String(text).replace(/^\ufeff/, "")
+                    const got = fmt === "krc" ? LM.krcToLrc(t) : { text: t, word: false, trans: "" }
+                    done(LM.parseLrc(got.text).length > 0
+                         ? { state: "found", kind: got.word ? "word" : "synced", text: got.text,
+                             trans: got.trans || "", duration: 0 }
+                         : null)
+                }
+                if (fmt === "krc")
+                    // base64 + XOR + inflate, and the XORed body is not text: see the script
+                    root.run(["python3", Directories.script("lyrics/krc-decode.py"), d.content], take)
+                else
+                    // the plain lrc comes as base64 of UTF-8 text
+                    root.run(["sh", "-c", "printf %s \"$1\" | base64 -d", "sh", d.content], take)
+            }, heads)
+        }
         root.searchSong(ctx, "kugou", "https://mobileservice.kugou.com/api/v3/search/song?format=json&page=1&pagesize=8&showtype=1&keyword=",
                         body => {
                             const o = root.parseJson(body)
@@ -697,26 +1935,37 @@ Singleton {
                                 if (status === 200)
                                     st.answered = true
                                 const o = status === 200 ? root.parseJson(body) : null
-                                const c = o && Array.isArray(o.candidates) && o.candidates.length > 0 ? o.candidates[0] : null
-                                if (!c || c.id === undefined || !c.accesskey) {
-                                    done(null)
-                                    return
-                                }
-                                const dl = "https://lyrics.kugou.com/download?ver=1&client=pc&fmt=lrc&charset=utf8&id=" + encodeURIComponent(c.id) + "&accesskey=" + encodeURIComponent(c.accesskey)
-                                root.http(dl, (status2, body2) => {
+                                const list = o && Array.isArray(o.candidates) ? o.candidates.slice(0, 3) : []
+                                // A song carries several lyric files (a live cut, a fan upload): take
+                                // the first that yields a KRC, and settle for the first one's plain
+                                // text if none of them does.
+                                const plain = []
+                                const nextC = i => {
                                     if (ctx.serial !== root.serial)
                                         return
-                                    const d = status2 === 200 ? root.parseJson(body2) : null
-                                    if (!d || typeof d.content !== "string" || d.content === "") {
-                                        done(null)
+                                    if (i >= list.length) {
+                                        if (plain.length === 0) {
+                                            done(null)
+                                            return
+                                        }
+                                        pull(plain[0], "lrc", res => done(res))
                                         return
                                     }
-                                    // the lyrics come as base64; decoded by the system (the text is UTF-8)
-                                    root.run(["sh", "-c", "printf %s \"$1\" | base64 -d", "sh", d.content], text => {
-                                        const t = String(text).replace(/^\ufeff/, "")
-                                        done(LM.parseLrc(t).length > 0 ? { state: "found", kind: "synced", text: t, duration: 0 } : null)
+                                    const c = list[i]
+                                    if (!c || c.id === undefined || !c.accesskey) {
+                                        nextC(i + 1)
+                                        return
+                                    }
+                                    pull(c, "krc", res => {
+                                        if (res) {
+                                            done(res)
+                                            return
+                                        }
+                                        plain.push(c)
+                                        nextC(i + 1)
                                     })
-                                }, heads)
+                                }
+                                nextC(0)
                             }, heads)
                         }, cb)
     }
@@ -725,14 +1974,22 @@ Singleton {
     function pLyricsplus(ctx, cb) {
         const st = { answered: false }
         const cs = ctx.cands.slice(0, 2)
-        const next = i => {
+        // Both addresses, in the order the project documents them: the custom domain is the one its
+        // README gives now, the workers.dev one is what it used to be. Either can be down on its own
+        // (they are two different Cloudflare fronts), so a miss at one is tried at the other.
+        const bases = ["https://lyricsplus.prjktla.my.id", "https://lyricsplus.prjktla.workers.dev"]
+        const next = (i, b) => {
             if (ctx.serial !== root.serial)
                 return
             if (i >= cs.length) {
                 cb({ state: st.answered ? "none" : "offline" })
                 return
             }
-            const url = "https://lyricsplus.prjktla.workers.dev/v2/lyrics/get?title=" + encodeURIComponent(cs[i].title)
+            if (b >= bases.length) {
+                next(i + 1, 0)
+                return
+            }
+            const url = bases[b] + "/v2/lyrics/get?title=" + encodeURIComponent(cs[i].title)
                       + "&artist=" + encodeURIComponent(cs[i].artist) + (ctx.album !== "" ? "&album=" + encodeURIComponent(ctx.album) : "")
                       + (ctx.length > 0 ? "&duration=" + Math.round(ctx.length) : "")
                       + "&source=apple%2Clyricsplus%2Cmusixmatch%2Cspotify%2Cmusixmatch-word"
@@ -740,16 +1997,103 @@ Singleton {
             root.http(url, (status, body) => {
                 if (ctx.serial !== root.serial)
                     return
-                if (status === 200 || status === 404)
-                    st.answered = true
                 const o = status === 200 ? root.parseJson(body) : null
+                // Only a real answer is an answer. Cloudflare puts its own failures in the BODY of a
+                // plain 404 or 530 - "error code: 1042" (this worker may not fetch that one) and
+                // "error code: 1033" (the tunnel's origin is down) are outages, not "no lyrics for
+                // this song", and calling them "not found" hid a dead service behind a shrug.
+                if (status === 200 || (status === 404 && o !== null))
+                    st.answered = true
                 const got = o ? LM.lyricsplusToLrc(o) : null
                 if (got && LM.parseLrc(got.text).length > 0) {
                     cb({ state: "found", kind: got.word ? "word" : "synced", text: got.text, duration: 0 })
                     return
                 }
-                next(i + 1)
+                next(i, b + 1)
             }, ["-H", "User-Agent: Mozilla/5.0"])
+        }
+        next(0, 0)
+    }
+
+    // ----- Apple Music, through the Spicy Lyrics API -----
+    // GET /v1/tracks/search?title=&artist=&album=&duration= -> Body.results[] (each with a `tier`)
+    // GET /v1/lyrics/{id}                                  -> Body (Type Syllable / Line)
+    // The API decides which catalogue answers - a community sync, then Apple Music, then Spotify -
+    // and names it in Body.source, which is what the credit under the lyrics has to show. It needs
+    // a key: `lyrics.spicyKey` in ~/.config/sekaipop/settings.json, never in this repo.
+    // Their rules: name the provider, credit the uploader/maker of a community sync (read from the
+    // response, never hard-coded), and keep no response for more than 30 days.
+    function pSpicy(ctx, cb) {
+        const key = String(SettingsService.get("lyrics.spicyKey") || "").trim()
+        if (key === "") {
+            console.log("[lyrics] spicy: no key set (lyrics.spicyKey)")
+            cb({ state: "key" })
+            return
+        }
+        const st = { answered: false }
+        const heads = ["-H", "User-Agent: Mozilla/5.0", "-H", "Authorization: Bearer " + key]
+        const cs = ctx.cands.slice(0, 2)
+        const askLyrics = (id, done) => {
+            const url = "https://api.spicylyrics.org/v1/lyrics/" + encodeURIComponent(id)
+            console.log("[lyrics] spicy " + url)
+            root.http(url, (status, body) => {
+                if (ctx.serial !== root.serial)
+                    return
+                if (status === 401 || status === 403) {
+                    console.log("[lyrics] spicy: the key was refused (" + status + ")")
+                    done({ state: "badkey" })
+                    return
+                }
+                if (status === 200 || status === 404)
+                    st.answered = true
+                const d = status === 200 ? root.parseJson(body) : null
+                const o = d ? d.Body : null
+                if (!o) {
+                    done(null)
+                    return
+                }
+                console.log("[lyrics] spicy source " + o.source + " type " + o.Type)
+                const got = LM.spicyToLrc(o)
+                done(LM.parseLrc(got.text).length > 0
+                     ? { state: "found", kind: got.word ? "word" : "synced", text: got.text,
+                         // its own subtitle (a translation, or the romanisation when there is none):
+                         // the source's own always wins over a machine translation
+                         trans: got.trans || "", duration: 0 }
+                     : null)
+            }, heads)
+        }
+        const next = i => {
+            if (ctx.serial !== root.serial)
+                return
+            if (i >= cs.length) {
+                cb({ state: st.answered ? "none" : "offline" })
+                return
+            }
+            const url = "https://api.spicylyrics.org/v1/tracks/search?title=" + encodeURIComponent(cs[i].title)
+                      + "&artist=" + encodeURIComponent(cs[i].artist) + (ctx.album !== "" ? "&album=" + encodeURIComponent(ctx.album) : "")
+                      + (ctx.length > 0 ? "&duration=" + Math.round(ctx.length) : "")
+            console.log("[lyrics] spicy search " + url)
+            root.http(url, (status, body) => {
+                if (ctx.serial !== root.serial)
+                    return
+                if (status === 401 || status === 403) {
+                    console.log("[lyrics] spicy: the key was refused (" + status + ")")
+                    cb({ state: "badkey" })
+                    return
+                }
+                if (status === 200 || status === 401 || status === 404)
+                    st.answered = true
+                if (status === 401)
+                    console.log("[lyrics] spicy: the key was refused (401)")
+                const d = status === 200 ? root.parseJson(body) : null
+                const results = d && d.Body ? d.Body.results : null
+                const id = results ? LM.spicyPick(results, ctx.length) : ""
+                if (id === "") {
+                    next(i + 1)
+                    return
+                }
+                askLyrics(id, res => res ? cb(res) : next(i + 1))
+            }, heads)
         }
         next(0)
     }
@@ -967,7 +2311,18 @@ Singleton {
                 }
                 ask("browse", { context: { client: { clientName: "ANDROID_MUSIC", clientVersion: "7.21.50" } }, browseId: tab }, j2 => {
                     const text = j2 ? LM.ytmTimedLyrics(j2) : ""
-                    done(LM.parseLrc(text).length > 0 ? { state: "found", kind: "synced", text: text, duration: 0 } : null)
+                    if (LM.parseLrc(text).length > 0) {
+                        done({ state: "found", kind: "synced", text: text, duration: 0 })
+                        return
+                    }
+                    // The lyrics tab DID answer - and what it said was "Lyrics not available". That is
+                    // YouTube refusing an anonymous request, not a fault in this machine (tried:
+                    // WEB_REMIX / ANDROID_MUSIC / ANDROID / IOS, with and without visitorData and
+                    // params, on four songs - every one the same answer). Saying "not found" here sent
+                    // the reader hunting for a broken setting of their own.
+                    if (j2 && LM.ytmSaysNoLyrics(j2))
+                        st.absent = true
+                    done(null)
                 })
             })
         }
@@ -976,7 +2331,7 @@ Singleton {
             if (ctx.serial !== root.serial)
                 return
             if (i >= cs.length) {
-                cb({ state: st.answered ? "none" : "offline" })
+                cb({ state: st.absent ? "absent" : (st.answered ? "none" : "offline") })
                 return
             }
             // EgWK...: the "songs" filter of the search
@@ -999,26 +2354,115 @@ Singleton {
     // The shape of the providers that find a song by search and then fetch its lyric by id:
     // search `base + query`, `pull(body)` the songs out of it, take the one that is this track
     // (LM.pickWordSong), `fetchOne(id, st, done)` its lyric; the next candidate when it has none.
+    // NetEase throttles with HTTP 200 and {"code":405,"msg":"操作频繁，请稍候再试"} - a polite refusal,
+    // not an answer. Reading it as "the request went through and there is nothing here" is exactly
+    // what made sources that DO have a song show up as not found. It is also a reason to stop asking
+    // for a while instead of hammering (which makes the throttle last longer).
+    property var coolUntil: ({})
+    property var coolHits: ({})
+    readonly property string coolDir: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/sekaipop/cool"
+    // A block is not over in two minutes: NetEase answers "操作频繁" for a long while once it has
+    // decided this address is scraping, and every further request makes it last longer. So the rest
+    // grows - 2, 5, 15, 30 minutes - and it is kept on disk, because restarting the service (which
+    // happens a lot here) used to forget it and go and get blocked again straight away.
+    readonly property var coolSteps: [120000, 300000, 900000, 1800000]
+    function cooling(name) {
+        return (root.coolUntil[name] || 0) > Date.now()
+    }
+    function loadCool() {
+        root.run(["sh", "-c", "d='" + root.coolDir + "'; for f in $d/*; do [ -f $f ] && echo $(basename $f) $(cat $f); done; true"], text => {
+            const m = {}
+            const h = {}
+            String(text).split("
+").forEach(line => {
+                const p = line.trim().split(/\s+/)
+                if (p.length === 2 && isFinite(Number(p[1])) && Number(p[1]) > Date.now()) {
+                    m[p[0]] = Number(p[1])
+                    h[p[0]] = 1
+                }
+            })
+            root.coolUntil = m
+            root.coolHits = h
+            if (Object.keys(m).length > 0)
+                console.log("[lyrics] still resting from before: " + Object.keys(m).join(", "))
+        })
+    }
+    Component.onCompleted: root.loadCool()
+    function coolDown(name) {
+        const m = Object.assign({}, root.coolUntil)
+        const h = Object.assign({}, root.coolHits)
+        const step = root.coolSteps[Math.min(h[name] || 0, root.coolSteps.length - 1)]
+        h[name] = (h[name] || 0) + 1
+        m[name] = Date.now() + step
+        root.coolUntil = m
+        root.coolHits = h
+        root.run(["sh", "-c", "mkdir -p '" + root.coolDir + "' && echo " + m[name]
+            + " > '" + root.coolDir + "/" + name + "'"], () => {})
+        // Say so in the menu straight away: a source that was already listed as "not found" would
+        // otherwise keep saying that for the whole cooldown, which is the lie the user complained
+        // about - the song may well be there.
+        const st = Object.assign({}, root.sourceStates)
+        st[name] = "throttled"
+        root.sourceStates = st
+        console.log("[lyrics] " + name + " is throttling, resting for " + Math.round(step / 60000) + " minutes")
+    }
+    function throttledBody(body) {
+        const b = String(body)
+        return b.indexOf("操作频繁") >= 0 || /"code"\s*:\s*405/.test(b)
+    }
+
     function searchSong(ctx, name, base, pull, heads, fetchOne, cb) {
+        if (root.cooling(name)) {
+            cb({ state: "throttled" })
+            return
+        }
         const st = { answered: false }
         const cs = ctx.cands.slice(0, 2)
+        // "artist title" first (it is what keeps a cover out), then the title on its own: a long query
+        // pushes the right answer out of the first page - NetEase found nothing for "Venoflame I Got
+        // Smoke" while "I Got Smoke" had the track (246 s, exactly the length asked for) third. The
+        // matcher still demands the title and the length, so the wider net costs no accuracy.
+        const qs = []
+        for (let i = 0; i < cs.length; i++) qs.push({ q: (cs[i].artist + " " + cs[i].title).trim(), c: cs[i] })
+        for (let i = 0; i < cs.length; i++)
+            if (cs[i].title && cs[i].title.trim() !== "") qs.push({ q: cs[i].title.trim(), c: cs[i] })
         const next = i => {
             if (ctx.serial !== root.serial)
                 return
-            if (i >= cs.length) {
-                cb({ state: st.answered ? "none" : "offline" })
+            if (i >= qs.length) {
+                // a source that answered "slow down" along the way is not a source that has no lyrics
+                cb({ state: root.cooling(name) ? "throttled" : (st.answered ? "none" : "offline") })
                 return
             }
-            const url = base + encodeURIComponent((cs[i].artist + " " + cs[i].title).trim())
+            const cs_i = qs[i].c
+            const url = base + encodeURIComponent(qs[i].q)
             console.log("[lyrics] " + name + " search " + url)
             root.http(url, (status, body) => {
                 if (ctx.serial !== root.serial)
                     return
+                if (status === 200 && root.throttledBody(body)) {
+                    root.coolDown(name)
+                    cb({ state: "throttled" })
+                    return
+                }
                 if (status === 200)
                     st.answered = true
                 const songs = status === 200 ? pull(body) : null
-                const id = LM.pickWordSong(songs, cs[i].artist, cs[i].title, ctx.length)
+                const id = LM.pickWordSong(songs, cs_i.artist, cs_i.title, ctx.length)
                 if (id === null || id === undefined || id === "") {
+                    // The search came back with songs, so this is a MATCHING decision, not a rate limit
+                    // or a block. Say what the candidates were, or there is no way to tell "we could not
+                    // reach it" from "nothing here is this song" when a source shows up as not found.
+                    if (songs && songs.length > 0) {
+                        const show = s => {
+                            const ar = (s.artists || s.ar || s.singer || [{}])[0] || {}
+                            return (s.name || s.title || "?") + " · " + (ar.name || "") + " · "
+                                 + Math.round(Number(s.duration || s.dt || s.interval || 0) / 1000) + "s"
+                        }
+                        console.log("[lyrics] " + name + " no match for 「" + cs_i.title + " / "
+                            + cs_i.artist + " / " + Math.round(ctx.length) + "s」 among "
+                            + songs.length + ": " + songs.slice(0, 3).map(show).join("  |  "))
+                    }
                     next(i + 1)
                     return
                 }
@@ -1030,14 +2474,26 @@ Singleton {
 
     // The providers and where each stands, one a line: what `ipc lyrics sources` prints.
     function sourceReport() {
-        const words = { loading: "asking...", word: "word by word", synced: "synced", none: "not found", offline: "unreachable" }
-        let out = "source: " + root.preferred + "\n"
+        const words = { loading: "asking...", word: "word by word", synced: "synced", none: "not found", offline: "unreachable", throttled: "throttled (rate limited)", key: "needs key", badkey: "key refused" }
+        let out = "source: " + root.effectiveUsedSource
+        if (root.trackSources[root.trackId]) out += " (remembered for this track)"
+        else out += " (current result; global preference: " + root.preferred + ")"
+        out += "\n"
         for (const p of root.providers) {
-            const s = root.sourceStates[p.id]
+            const s = root.cooling(p.id) ? "throttled" : root.sourceStates[p.id]
             out += (root.source === p.id ? "* " : "  ") + p.id + "  " + p.name + "  " + (s ? words[s] : "-") + "\n"
         }
         if (root.source !== "" && root.providerIds.indexOf(root.source) < 0)
             out += "showing: " + root.source + "\n"
+        out += "translation: " + (root.translationProviderIds.length > 0 ? root.translationProviderIds.join(", ") : "none")
+            + (root.showTranslation ? (root.translationAvailable ? " (on)" : " (on, nothing to show)") : " (off)") + "\n"
+        const translated = root.lines ? root.lines.filter(l => l.trans).length : 0
+        const transOrigin = root.translationOrigin === "machine" ? "machine (Google)"
+            : root.translationOrigin === "source" ? "source: " + root.source : root.translationOrigin
+        const machineNote = (root.machineBlocked !== "" && root.machineBlocked === root.machineKey)
+            ? " (machine refused by the service)" : ""
+        out += "translated: " + translated + "/" + (root.lines ? root.lines.length : 0) + " lines (" + transOrigin + ")"
+            + (root.machineBusy !== "" ? " (asking...)" : machineNote) + "\n"
         return out
     }
 
@@ -1047,6 +2503,7 @@ Singleton {
             return null
         return {
             synced: typeof o.synced === "string" ? o.synced : "",
+            trans: typeof o.trans === "string" ? o.trans : "",
             instrumental: o.instrumental === true,
             duration: typeof o.duration === "number" ? o.duration : 0,
             words: o.words === "yes" || o.words === "no" ? o.words : "",
@@ -1163,6 +2620,19 @@ Singleton {
         saver.save(root.snapshot())
     }
 
+    // The card was resized in Edit Desktop. Saved like the position - it is the same kind of
+    // decision about the widget's place on the desktop.
+    function setCardSize(w, h) {
+        if (!root.loaded)
+            return
+        if (typeof w === "number" && w > 0)
+            root.cardW = Math.round(w)
+        if (typeof h === "number" && h > 0)
+            root.cardH = Math.round(h)
+        saveTimer.stop()
+        saver.save(root.snapshot())
+    }
+
     function setShown(value) {
         root.shown = value
         root.persist()
@@ -1176,17 +2646,31 @@ Singleton {
             x: root.posX,
             y: root.posY,
             scale: root.posScale,
+            cardW: root.cardW,
+            cardH: root.cardH,
             screen: root.screenName,
             shown: root.shown,
             syncMs: root.syncMs,
             wordsOn: root.wordsOn,
             hideNotes: root.hideNotes,
             source: root.preferred,
+            trackSources: root.trackSources,
+            handPins: root.handPins,
+            queryFix: root.queryFix,
+            alwaysOnTop: root.alwaysOnTop,
+            showTranslation: root.showTranslation,
+            machineLang: root.machineLang,
+            coverColor: root.coverColor,
+            charRise: root.charRise,
+            markerJump: root.markerJump,
+            markerStand: root.markerStand,
+            motionStyle: root.motionStyle,
             offsets: root.offsets
         })
     }
 
     function restore(text) {
+        let cleaned = false
         try {
             const s = JSON.parse(text)
             if (typeof s.x === "number")
@@ -1195,6 +2679,10 @@ Singleton {
                 root.posY = s.y
             if (typeof s.scale === "number" && s.scale > 0)
                 root.posScale = s.scale
+            if (typeof s.cardW === "number" && s.cardW > 0)
+                root.cardW = s.cardW
+            if (typeof s.cardH === "number" && s.cardH > 0)
+                root.cardH = s.cardH
             if (typeof s.screen === "string")
                 root.screenName = s.screen
             // Off until added: a missing `shown` is off, unlike the older cards.
@@ -1206,8 +2694,68 @@ Singleton {
                 root.wordsOn = false
             if (typeof s.hideNotes === "boolean")
                 root.hideNotes = s.hideNotes
+            if (typeof s.alwaysOnTop === "boolean")
+                root.alwaysOnTop = s.alwaysOnTop
+            if (typeof s.showTranslation === "boolean")
+                root.showTranslation = s.showTranslation
+            if (typeof s.machineLang === "string" && s.machineLang !== "")
+                root.machineLang = s.machineLang
+            if (typeof s.coverColor === "boolean")
+                root.coverColor = s.coverColor
+            if (typeof s.charRise === "boolean")
+                root.charRise = s.charRise
+            if (typeof s.markerJump === "boolean")
+                root.markerJump = s.markerJump
+            if (typeof s.markerStand === "boolean")
+                root.markerStand = s.markerStand
+            if (typeof s.motionStyle === "string")
+                root.motionStyle = s.motionStyle === "smooth" ? "smooth" : "spring"
             if (typeof s.source === "string" && (s.source === "auto" || root.providerIds.indexOf(s.source) >= 0))
                 root.preferred = s.source
+            const pins = {}
+            if (s.transPins && typeof s.transPins === "object" && !Array.isArray(s.transPins)) {
+                for (const k in s.transPins)
+                    if (root.providerIds.indexOf(s.transPins[k]) >= 0) pins[k] = s.transPins[k]
+            }
+            const hands = {}
+            if (s.handPins && typeof s.handPins === "object" && !Array.isArray(s.handPins)) {
+                for (const k in s.handPins)
+                    if (root.providerIds.indexOf(s.handPins[k]) >= 0) hands[k] = s.handPins[k]
+                const keys = Object.keys(hands)
+                for (let i = 0; i < keys.length - 400; i++) delete hands[keys[i]]
+            }
+            root.handPins = hands
+            if (s.trackSources && typeof s.trackSources === "object" && !Array.isArray(s.trackSources)) {
+                const saved = {}
+                for (const k in s.trackSources) {
+                    const v = s.trackSources[k]
+                    if (root.providerIds.indexOf(v) < 0)
+                        continue
+                    // Migration: older builds wrote the translation switch's pick into trackSources.
+                    // That made "Auto" a lie and kept a line-synced NetEase lock long after the user
+                    // had switched translation on once. Those entries were never hand-picked, so
+                    // drop them; genuine hand picks remain.
+                    if (pins[k] === v && hands[k] !== v) {
+                        cleaned = true
+                        continue
+                    }
+                    saved[k] = v
+                }
+                const keys = Object.keys(saved)
+                for (let i = 0; i < keys.length - 400; i++) delete saved[keys[i]]
+                root.trackSources = saved
+            }
+            if (s.queryFix && typeof s.queryFix === "object" && !Array.isArray(s.queryFix)) {
+                const q = {}
+                for (const k in s.queryFix) {
+                    const v = s.queryFix[k]
+                    if (v && typeof v.title === "string" && v.title !== "")
+                        q[k] = { artist: typeof v.artist === "string" ? v.artist : "", title: v.title }
+                }
+                const keys = Object.keys(q)
+                for (let i = 0; i < keys.length - 400; i++) delete q[keys[i]]
+                root.queryFix = q
+            }
             if (typeof s.syncMs === "number")
                 root.syncMs = Math.max(-5000, Math.min(5000, Math.round(s.syncMs)))
             if (s.offsets && typeof s.offsets === "object" && !Array.isArray(s.offsets)) {
@@ -1222,6 +2770,8 @@ Singleton {
             // No file yet (first run) or an unreadable one: keep the defaults.
         }
         root.loaded = true
+        if (cleaned)
+            root.persist()
     }
 
     // Runs once, at startup.
@@ -1242,6 +2792,28 @@ Singleton {
         id: saveTimer
         interval: 300
         onTriggered: saver.save(root.snapshot())
+    }
+
+    // One more look for a translation of the track on, once the slow providers have answered.
+    Timer {
+        id: translationDelay
+        interval: 2200
+        onTriggered: {
+            if (root.awaitingTranslation !== root.trackId)
+                return
+            root.fillTranslation(null)
+        }
+    }
+
+    // The service said no (a captcha page or an empty answer): once, a minute later, in case it was
+    // a passing block rather than a wall.
+    Timer {
+        id: machineRetry
+        interval: 60000
+        onTriggered: {
+            if (root.showTranslation)
+                root.machineTranslate()
+        }
     }
 
     // Fire-and-forget save. Queues at most one pending snapshot behind an in-flight save

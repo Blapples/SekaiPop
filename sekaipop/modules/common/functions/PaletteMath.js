@@ -290,6 +290,66 @@ function toShell(colors) {
     var list = []
     for (var i = 0; i < SLOTS; i++) list.push(norm((colors || [])[i]) || "#6e6d94")
 
+    // A black-and-white cover still carries a few units of JPEG chroma noise. Forcing the
+    // saturation floor below would turn that noise into a vivid green/purple theme; keep a
+    // genuinely grey palette grey instead.
+    var maxChroma = 0
+    for (i = 0; i < list.length; i++) {
+        var cr = toRgb(list[i])
+        maxChroma = Math.max(maxChroma, Math.max(cr.r, cr.g, cr.b) - Math.min(cr.r, cr.g, cr.b))
+    }
+    if (maxChroma <= 26) {
+        var mi = 0
+        for (i = 1; i < list.length; i++)
+            if (toHsl(list[i]).l < toHsl(list[mi]).l) mi = i
+        var ml = clamp(toHsl(list[mi]).l, 0.20, 0.36)
+        var mb = fromHsl(0, 0, ml)
+        var mg = 0
+        while (contrast("#ffffff", mb) < 5.2 && ml > 0.08 && mg++ < 40) {
+            ml -= 0.01
+            mb = fromHsl(0, 0, ml)
+        }
+        // A black-and-white cover has no hue of its own, and a pure grey palette left every sung
+        // word the same white as the unsung one - nothing read as painted. The sticker's pigment
+        // shader had been inventing this exact pair all along (rgb2hsv(grey) reports hue 0 = red,
+        // and the enforced 0.05 hue arc walked red -> orange); it is stated here outright, so the
+        // translation row and the old row - which take A and B directly - now wear the same warm
+        // colour as the paint on the sung words instead of staying grey.
+        var A = fromHsl(6, 0.72, 0.78)    // warm salmon (the first accent)
+        var al = 0.78, ag = 0
+        while (contrast(mb, A) < 4.5 && al < 0.97 && ag++ < 40) {
+            al += 0.02
+            A = fromHsl(6, 0.72, al)
+        }
+        var B = fromHsl(20, 0.66, 0.70)   // a shade towards orange (the second accent)
+        var bl2 = 0.70, bg = 0
+        while (contrast(mb, B) < 4.5 && bl2 < 0.97 && bg++ < 40) {
+            bl2 += 0.02
+            B = fromHsl(20, 0.66, bl2)
+        }
+        var deep = fromHsl(0, 0, clamp(ml * 0.45, 0.08, 0.17))
+        var dl = toHsl(deep).l
+        return {
+            mono: true,
+            border: mb,
+            A: A,
+            B: B,
+            deep: deep,
+            hoverTint: mix(A, "#ffffff", 0.88),
+            divider: mix(mb, "#ffffff", 0.9),
+            boardBg: mix(A, "#ffffff", 0.94),
+            boardDot: mix(mix(A, mb, 0.35), "#ffffff", 0.78),
+            rimHi: fromHsl(0, 0, 0.65),
+            bezel: fromHsl(0, 0, ml * 0.76),
+            wallLight: fromHsl(0, 0, 0.77),
+            wallMid: fromHsl(0, 0, 0.49),
+            wallDark: fromHsl(0, 0, ml * 0.88),
+            hardware: fromHsl(0, 0, dl * 0.75),
+            lens: fromHsl(0, 0, 0.38),
+            glint: fromHsl(0, 0, 0.82)
+        }
+    }
+
     // darkest = the outline's hue
     var di = 0
     for (var a = 1; a < list.length; a++)

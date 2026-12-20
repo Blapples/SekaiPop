@@ -351,6 +351,34 @@ SettingsPage {
             onPicked: id => LyricsService.setPreferred(id)
         }
 
+        SettingText {
+            label: "Spicy Lyrics key"
+            sublabel: "Apple Music source. Get a free key from developers.spicylyrics.org/dashboard, then paste it here"
+            value: SettingsService.get("lyrics.spicyKey")
+            placeholder: "optional key"
+            onSubmitted: text => LyricsService.setSpicyKey(text)
+            onCleared: LyricsService.setSpicyKey("")
+        }
+
+        SettingAction {
+            icon: "open_in_new"
+            label: "Get a Spicy Lyrics key"
+            detail: "Opens the Spicy Lyrics developer dashboard in your browser"
+            onActivated: Qt.openUrlExternally(LyricsService.spicyDashboardUrl)
+        }
+
+        SettingChoice {
+            label: "Machine translation"
+            sublabel: "Language for the Google fallback when a source has no translation. Source translations are shown as provided"
+            current: LyricsService.machineLang
+            options: [
+                { id: "en", label: "English" },
+                { id: "zh-CN", label: "Chinese (Simplified)" },
+                { id: "zh-TW", label: "Chinese (Traditional)" }
+            ]
+            onPicked: id => LyricsService.setMachineLang(id)
+        }
+
         SettingToggle {
             icon: "text_fields"
             label: "Word by word"

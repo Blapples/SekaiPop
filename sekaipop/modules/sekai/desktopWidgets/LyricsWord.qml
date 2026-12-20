@@ -1,103 +1,85 @@
 import QtQuick
 import Quickshell
 import qs.modules.common
+import "../../common/functions/LyricsQuality.js" as LQ
 
-// One word of a lyric, drawn as a sticker with no card behind it, so it sits straight
-// on the wallpaper: a navy outline all round (the string drawn eight times on a small
-// circle), a hard shadow down-right of it (four copies), the colour on top, and, while the
-// word is being sung, the "sung" colour sweeping across it from the left.
-//
-//   LyricsWord { text: "hello"; pixelSize: 38; sung: 0.4; withFill: true }
-//
-// It is a lighter cousin of StickerText.qml (that one draws a pale ring and a thicker
-// shadow as well, 25 strings a word; this is 13, and there are a few dozen words on the
-// screen at once). The item's size is the string plus the outline and the shadow, so words
-// lay out in a Row like any other Item.
-Item {
+Loader {
     id: root
-
-    // This monitor's theme: Theme.of() gives the shell's own unless the monitor has one.
-    readonly property var mt: Theme.of(QsWindow.window)
-
+    // Layout at the WORD's size, not at the paint canvas's. A Loader takes its width - and its
+    // implicit width - from the loaded item's WIDTH, and that item is deliberately wider than the
+    // glyph so its shadow has room to spill. Leaving this unset leaked the shadow padding into the
+    // row: every cell came out wider, all the gaps grew, and the line was scaled down by LM.fit.
+    // The paint still spills; nothing in this chain sets clip.
+    width: item && item.wordWidth !== undefined ? item.wordWidth : 0
+    height: item && item.wordHeight !== undefined ? item.wordHeight : 0
+    property var theme: null
+    readonly property var mt: theme || Theme.of(QsWindow.window)
     property string text: ""
     property int pixelSize: 38
     property color fillColor: "#FFFFFF"
     property color litColor: mt.accentCyan
     property color outlineColor: mt.colBorder
-    // 0 .. 1: how much of the word the sung colour has covered. Only drawn when `withFill`.
     property real sung: 0
-    // Build the layer that holds the sung colour. Left off for words that are not being
-    // sung, which saves a string each.
     property bool withFill: false
-
-    readonly property real outline: Math.max(2.5, root.pixelSize * 0.085)
-    readonly property real shadowDx: Math.max(2, root.pixelSize * 0.06)
-    readonly property real shadowDy: Math.max(3, root.pixelSize * 0.09)
-    readonly property real edge: Math.ceil(root.outline) + 1
-
-    // The string is measured by the colour layer below (`ink`): it is the same string in the
-    // same font, so it is the same size, and no extra text item is kept just to measure it.
-    implicitWidth: Math.ceil(ink.implicitWidth + 2 * root.edge + root.shadowDx)
-    implicitHeight: Math.ceil(ink.implicitHeight + 2 * root.edge + root.shadowDy)
-
-    component Glyphs: Text {
-
-        // This monitor's theme: Theme.of() gives the shell's own unless the monitor has one.
-        readonly property var mt: Theme.of(QsWindow.window)
-        text: root.text
-        font.family: mt.fontFamily
-        font.pixelSize: root.pixelSize
-        font.weight: Font.ExtraBold
-        font.styleName: mt.fontStyleBold
+    // Holographic foil, passed straight through (only the smooth sticker shader has it).
+    property real holo: 0
+    property real holoTime: 0
+    property real holoOffset: 0
+    property real holoWidth: 1
+    property real holoProgress: 0
+    property real reveal: 1
+    property int revealCount: 1
+    property color holoA: mt.accentCyan
+    property color holoB: mt.accentMint
+    property real holoSeed: 0
+    property real holoEnergy: 0
+    // A held word (LyricsMath.emphasis): how much of its lift is in force.
+    property real emphK: 0
+    property real emphBase: 0
+    property real emphProg: 0
+    property vector4d riseA: Qt.vector4d(0, 0, 0, 0)
+    property vector4d riseB: Qt.vector4d(0, 0, 0, 0)
+    property real riseN: 0
+    property real risePx: 0
+    property real riseProg: 0
+    property real riseDown: 0
+    // The lifted shadow's own amount (see SmoothLyricsWord); defaults to the foil's.
+    property real shadowLift: root.holo
+    sourceComponent: LQ.smoothOutline ? smoothWord : legacyWord
+    Component {
+        id: smoothWord
+        SmoothLyricsWord {
+            theme: root.theme
+            text: root.text; pixelSize: root.pixelSize
+            fillColor: root.fillColor; litColor: root.litColor; outlineColor: root.outlineColor
+            sung: root.sung; withFill: root.withFill
+            holo: root.holo; holoTime: root.holoTime
+            holoOffset: root.holoOffset; holoWidth: root.holoWidth
+            holoProgress: root.holoProgress
+            reveal: root.reveal
+            revealCount: root.revealCount
+            holoA: root.holoA; holoB: root.holoB
+            holoSeed: root.holoSeed
+            holoEnergy: root.holoEnergy
+            shadowLift: root.shadowLift
+            emphK: root.emphK
+            emphBase: root.emphBase
+            emphProg: root.emphProg
+            riseA: root.riseA
+            riseB: root.riseB
+            riseN: root.riseN
+            risePx: root.risePx
+            riseProg: root.riseProg
+            riseDown: root.riseDown
+        }
     }
-
-    Item {
-        id: box
-        x: root.edge
-        y: root.edge
-        width: ink.implicitWidth
-        height: ink.implicitHeight
-
-        // the hard shadow
-        Repeater {
-            model: 4
-
-            Glyphs {
-                required property int index
-                x: root.shadowDx + (index % 2 === 0 ? -1 : 1) * root.outline * 0.7
-                y: root.shadowDy + (index < 2 ? -1 : 1) * root.outline * 0.7
-                color: root.outlineColor
-            }
-        }
-
-        // the outline
-        Repeater {
-            model: 8
-
-            Glyphs {
-                required property int index
-                x: Math.cos(index * Math.PI / 4) * root.outline
-                y: Math.sin(index * Math.PI / 4) * root.outline
-                color: root.outlineColor
-            }
-        }
-
-        // the colour
-        Glyphs {
-            id: ink
-            color: root.fillColor
-        }
-
-        // the sung colour, swept in from the left
-        Item {
-            visible: root.withFill && root.sung > 0.001
-            width: Math.round(box.width * Math.max(0, Math.min(1, root.sung)))
-            height: box.height
-            clip: true
-
-            Glyphs {
-                color: root.litColor
-            }
+    Component {
+        id: legacyWord
+        LegacyLyricsWord {
+            theme: root.theme
+            text: root.text; pixelSize: root.pixelSize
+            fillColor: root.fillColor; litColor: root.litColor; outlineColor: root.outlineColor
+            sung: root.sung; withFill: root.withFill
         }
     }
 }

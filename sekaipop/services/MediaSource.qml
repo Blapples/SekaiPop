@@ -27,6 +27,14 @@ Scope {
 
     property var lastStarted: null
 
+    // A second reader of the same data wants a different answer. The pill and the dock should hold
+    // on to the player you last pressed play on even after you pause it (see the note at the top);
+    // the LYRICS have to follow whichever player is making sound right now. Otherwise a paused
+    // browser tab - a click on a 19-second clip leaves one behind, titled "Little Man • AKASAKI" -
+    // keeps the lyrics and every provider honestly answers "no such song", which reads as "all my
+    // lyrics sources are broken".
+    property bool followPlayingFirst: false
+
     readonly property var player: pickPlayer()
 
     readonly property bool present: player !== null
@@ -65,6 +73,22 @@ Scope {
 
     function pickPlayer() {
         const list = Mpris.players.values
+
+        // Lyrics: the one actually playing, whatever was played last.
+        if (root.followPlayingFirst) {
+            let live = null
+            for (let i = 0; i < list.length; i++) {
+                const p = list[i]
+                if (p.playbackState !== MprisPlaybackState.Playing || p.trackTitle === "")
+                    continue
+                if (p === root.lastStarted)
+                    return p
+                if (live === null)
+                    live = p
+            }
+            if (live !== null)
+                return live
+        }
 
         // Rule 1: the last player that actually started playing keeps
         // the widget for as long as it's still around, playing or

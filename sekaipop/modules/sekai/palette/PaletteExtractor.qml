@@ -28,6 +28,10 @@ Item {
     property bool active: false
     // The MediaSource the cover comes from
     property var media: null
+    // The Palette tool pours the result onto its strip; the lyrics theme only wants the
+    // colours for itself, so it can read `result` without changing PaletteService.
+    property bool storeInService: true
+    property var result: []
 
     readonly property string wallpaperUrl: {
         const p = WallpaperService.imagePath
@@ -65,8 +69,11 @@ Item {
         const cs = Array.from(quantizer.colors)
         for (let i = 0; i < cs.length; i++)
             list.push(PM.fromRgb(cs[i].r * 255, cs[i].g * 255, cs[i].b * 255))
-        if (list.length > 0)
-            PaletteService.fillFrom(list, root.kind)
+        if (list.length > 0) {
+            root.result = list
+            if (root.storeInService)
+                PaletteService.fillFrom(list, root.kind)
+        }
     }
 
     // The first colours that arrive after the tool opens are NOT poured onto the strip
@@ -75,11 +82,20 @@ Item {
     // Anything after that (another tab, a new wallpaper, the next song) is a change you
     // asked for or can see happening, so it is.
     property bool primed: false
-    onActiveChanged: if (!root.active) root.primed = false
+    onActiveChanged: {
+        if (!root.active) {
+            root.primed = false
+            root.result = []
+        }
+    }
 
     function arrived() {
         if (!root.active || root.imageUrl === "")
             return
+        if (!root.storeInService) {
+            root.push()
+            return
+        }
         if (!root.primed) {
             root.primed = true
             if (!PaletteService.fresh)

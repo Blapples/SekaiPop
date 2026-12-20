@@ -122,6 +122,10 @@ Singleton {
         "lock.sleepDesktop": true,
         // Gacha lockscreen: the line of the song that is playing (and the next one) under the clock. Asks the lyrics providers for the song, like the desktop Lyrics widget.
         "lock.lyrics": false,
+        // The Spicy Lyrics API key, for the "Apple Music" lyrics source (word by word, Apple's own
+        // timing). Their secret key: keep it in this file, not in a repository. Empty = the source
+        // stays quiet and the others answer.
+        "lyrics.spicyKey": "",
         // Fingerprint unlock: a second PAM context using pam_fprintd.so runs alongside
         // the password field. Off by default — machines without fprintd will skip it cleanly.
         "lock.fingerprint": false,

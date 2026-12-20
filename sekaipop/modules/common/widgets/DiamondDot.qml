@@ -9,8 +9,9 @@ import qs.modules.common
 Rectangle {
     id: root
 
-    // This monitor's theme: Theme.of() gives the shell's own unless the monitor has one.
-    readonly property var mt: Theme.of(QsWindow.window)
+    // This monitor's theme; a parent may hand over a local cover-colour theme.
+    property var theme: null
+    readonly property var mt: theme || Theme.of(QsWindow.window)
 
     property bool lit: false
     property color litColor: mt.accentMint

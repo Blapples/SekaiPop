@@ -71,6 +71,16 @@ Item {
 
     signal moved()
     signal removeRequested()
+    // A card that can be resized says so, and the bottom-right note becomes a grip. The widget
+    // decides what the size means (a lyrics card and an image frame measure it differently), so
+    // this only reports the numbers.
+    property bool resizable: false
+    // Smallest and largest the card may become, in design pixels.
+    property real minW: 240
+    property real minH: 120
+    property real maxW: 2400
+    property real maxH: 900
+    signal resized(real w, real h)
 
     readonly property bool editing: EditMode.active && EditMode.editing(root.screenName)
 
@@ -281,12 +291,15 @@ Item {
 
             readonly property bool atRight: index === 1 || index === 3
             readonly property bool atBottom: index === 2 || index === 3
+            // The bottom-right note is the resize grip when the card takes one.
+            readonly property bool grip: root.resizable && index === 3
 
-            width: 13
-            height: 13
+            width: grip ? 17 : 13
+            height: grip ? 17 : 13
             radius: 3
             rotation: 45
-            color: root.selected ? mt.accentCyan : mt.accentMint
+            color: grip && gripArea.containsMouse ? mt.accentMint
+                : (root.selected ? mt.accentCyan : mt.accentMint)
             border.width: 2
             border.color: mt.colBorder
             antialiasing: true
@@ -296,6 +309,38 @@ Item {
             scale: !root.editing ? 0.4 : (root.hot || root.selected ? 1.35 : 1)
             Behavior on scale {
                 NumberAnimation { duration: 320; easing.type: Easing.OutBack; easing.overshoot: 2.4 }
+            }
+
+            // The grip: dragging it changes the card's size, not its place. The card's own drag
+            // area is underneath and would otherwise take the gesture.
+            MouseArea {
+                id: gripArea
+                anchors.fill: parent
+                anchors.margins: -10
+                enabled: parent.grip && root.editing && root.selected
+                visible: enabled
+                hoverEnabled: true
+                cursorShape: pressed ? Qt.SizeFDiagCursor : Qt.SizeFDiagCursor
+                preventStealing: true
+
+                property real startW: 0
+                property real startH: 0
+                property real pressX: 0
+                property real pressY: 0
+
+                onPressed: (mouse) => {
+                    startW = root.target ? root.target.width : 0
+                    startH = root.target ? root.target.height : 0
+                    pressX = mouse.x
+                    pressY = mouse.y
+                }
+                onPositionChanged: (mouse) => {
+                    if (!pressed || !root.target)
+                        return
+                    const w = Math.max(root.minW, Math.min(root.maxW, startW + (mouse.x - pressX)))
+                    const h = Math.max(root.minH, Math.min(root.maxH, startH + (mouse.y - pressY)))
+                    root.resized(Math.round(w), Math.round(h))
+                }
             }
         }
     }

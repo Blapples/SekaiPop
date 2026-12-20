@@ -1329,6 +1329,49 @@ ShellRoot {
         function source(id: string): string { return LyricsService.setPreferred(id) ? "source: " + id : "unknown source: " + id }
         // The providers and what each found for the song on now.
         function sources(): string { return LyricsService.sourceReport() }
+        // Look for the song on now under other words (and remember that for it): search "Title" "Artist".
+        function search(title: string, artist: string): string { return LyricsService.searchAs(artist, title) ? "searching: " + title + (artist !== "" ? " - " + artist : "") : "nothing playing" }
+        function unsearch(): string { return LyricsService.clearSearch() ? "back to the player's title" : "no search to undo" }
+        // Use `id` for THIS song only (remembered for it); "auto" forgets the pin.
+        function use(id: string): string { return LyricsService.setTrackSource(id, true) ? "this track: " + id : "unknown source: " + id }
+        // Keep the lyrics over applications even on a busy workspace (same as the pin by the title).
+        function pin(): string {
+            LyricsService.toggleAlwaysOnTop()
+            return "pin: " + (LyricsService.alwaysOnTop ? "on" : "off")
+        }
+        // The translated line under the sung one (same as the icon by the title): off when no
+        // source has a translation of the song on now, moving the source when one does.
+        function translation(): string {
+            LyricsService.toggleTranslation()
+            return "translation: " + (LyricsService.showTranslation ? "on" : "off")
+                + (LyricsService.translationAvailable ? "" : " (no source has one)")
+        }
+        // Paint the lyric stickers with the playing track's cover colours, or back to the shell
+        // theme. Same switch as the row in the source picker.
+        function coverColor(on: bool): string {
+            LyricsService.setCoverColor(on)
+            return "cover color: " + (LyricsService.coverColor ? "on" : "off")
+        }
+        // Each character floats up by its sung length, the word drops whole on the next strike.
+        function charRise(on: bool): string {
+            LyricsService.setCharRise(on)
+            return "char rise: " + (LyricsService.charRise ? "on" : "off")
+        }
+        // The diamond between lines (the picker row): on = it jumps across, off = fade and grow in.
+        function markerJump(on: bool): string {
+            LyricsService.setMarkerJump(on)
+            return "marker jump: " + (LyricsService.markerJump ? "on" : "off")
+        }
+        // The diamond along a line (the picker row): on = stands on each word, hops late; off = bounces.
+        function markerStand(on: bool): string {
+            LyricsService.setMarkerStand(on)
+            return "marker stand: " + (LyricsService.markerStand ? "on" : "off")
+        }
+        // The line stack's climb curve: "spring" (damped spring, default) | "smooth".
+        function motion(v: string): string {
+            LyricsService.setMotionStyle(v)
+            return "motion: " + LyricsService.motionStyle
+        }
         // Open / close the source picker (a list of the providers, what each found, and which to use).
         function picker(): void { LyricsService.togglePicker("", -1, -1) }
         // Show the clock's numbers (how steady the player's readings are, which line is on,

@@ -9,8 +9,8 @@ import qs.modules.common
 Item {
     id: root
 
-    // This monitor's theme: Theme.of() gives the shell's own unless the monitor has one.
-    readonly property var mt: Theme.of(QsWindow.window)
+    property var theme: null
+    readonly property var mt: theme || Theme.of(QsWindow.window)
 
     property string label: ""
     signal clicked
@@ -29,6 +29,7 @@ Item {
 
     LyricsWord {
         id: word
+        theme: root.theme
         text: root.label
         pixelSize: 15
         fillColor: area.containsMouse ? mt.accentMint : "#FFFFFF"
