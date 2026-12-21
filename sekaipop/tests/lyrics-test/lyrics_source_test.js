@@ -99,7 +99,7 @@ assert.ok(/mt\.accentCyan/.test(Wd), "the sung colour comes from the theme")
 // ---- the service ----
 assert.ok(/lrclib\.net\/api/.test(S) && /Lrclib-Client/.test(S))
 // fetched with curl in a Process, like the rest of the shell (not XMLHttpRequest)
-assert.ok(/"curl", "-sS", "-m", "10"/.test(S) && !/XMLHttpRequest/.test(S), "curl, as the weather does")
+assert.ok(/"curl", "-sS", "-m", String\(secs \|\| 10\)/.test(S) && !/XMLHttpRequest/.test(S), "curl, as the weather does")
 assert.ok(/interval: 12000/.test(S), "a call that hangs is given up")
 assert.ok(/ctx\.answered = true/.test(S) && /status = "offline"/.test(S), "no answer at all is offline, and is not remembered as a miss")
 assert.ok(/lyrics-cache\.sh/.test(S) && /lyrics-state\.sh/.test(S))

@@ -815,7 +815,8 @@ Singleton {
         root.queryFix = fixes
         root.forgetPick()
         root.persist()
-        root.refreshWithFade()
+        if (!root.rechooseFromResults(root.trackSources[root.trackId] || "auto"))
+            root.refreshWithFade()
         return true
     }
 
@@ -827,7 +828,8 @@ Singleton {
         root.queryFix = fixes
         root.forgetPick()
         root.persist()
-        root.refreshWithFade()
+        if (!root.rechooseFromResults(root.trackSources[root.trackId] || "auto"))
+            root.refreshWithFade()
         return true
     }
 
@@ -912,6 +914,22 @@ Singleton {
         root.persist()
     }
 
+    // Picking a source (or Auto) when this track's answers are already in: choose again
+    // from those, no network. Only a source that never answered needs a fresh gather.
+    function rechooseFromResults(wantId) {
+        const ctx = root.currentCtx
+        if (!ctx || ctx.id !== root.trackId || !ctx.results || ctx.results.length === 0)
+            return false
+        if (wantId && wantId !== "auto" && !ctx.results.some(r => r.id === wantId))
+            return false
+        ctx.pinned = root.trackSources[ctx.id] || ""
+        ctx.quiet = false
+        ctx.shown = false
+        ctx.done = false
+        root.finalizeNow(ctx)
+        return true
+    }
+
     // `id`: a provider's, or "auto". Looks for the song again so it shows at once.
     function setPreferred(id) {
         const v = root.providerId(id)
@@ -919,7 +937,8 @@ Singleton {
             return false
         root.preferred = v
         root.persist()
-        root.refreshWithFade()
+        if (!root.rechooseFromResults(v))
+            root.refreshWithFade()
         return true
     }
 
@@ -937,7 +956,8 @@ Singleton {
             root.handPins = hands
         }
         root.persist()
-        root.refreshWithFade()
+        if (!root.rechooseFromResults(root.trackSources[root.trackId] || "auto"))
+            root.refreshWithFade()
         return true
     }
 
@@ -962,7 +982,8 @@ Singleton {
             hands[root.trackId] = v
         root.handPins = hands
         root.persist()
-        root.refreshWithFade()
+        if (!root.rechooseFromResults(root.trackSources[root.trackId] || "auto"))
+            root.refreshWithFade()
         return true
     }
 
@@ -1114,9 +1135,14 @@ Singleton {
     // Where each stands for the track on now: "loading", "word", "synced", "none", "offline".
     property var sourceStates: ({})
 
+    // The current track's gather context, kept so picking a source in the menu can
+    // re-choose from the answers already in hand instead of asking everyone again.
+    property var currentCtx: null
+
     // "word" or "synced": how the lyrics on screen are timed (known also when they came from
     // the cache, where no provider was asked).
     property string sourceKind: ""
+
 
     // ----- the source picker (LyricsSources.qml) -----
     property bool pickerOpen: false
@@ -1213,6 +1239,7 @@ Singleton {
         }
         if (!root.apply(ctx, got, "cache")) return false
         if (ctx.gatherStarted) return true
+        root.currentCtx = ctx
         ctx.results = [ctx.pinnedCached]
         ctx.pending = root.providers.length
         ctx.done = false
@@ -1245,6 +1272,7 @@ Singleton {
     function gather(ctx) {
         if (ctx.gatherStarted) return
         ctx.gatherStarted = true
+        root.currentCtx = ctx
         ctx.results = ctx.pinnedCached ? [ctx.pinnedCached] : []
         const skip = ctx.skip || []
         ctx.pending = root.providers.filter(p => skip.indexOf(p.id) < 0).length
@@ -2189,47 +2217,77 @@ Singleton {
 
     // ----- LyricsPlus: word by word (Apple Music, Musixmatch) where it has it -----
     function pLyricsplus(ctx, cb) {
-        const st = { answered: false }
+        const st = { answered: false, line: null, done: false }
         const cs = ctx.cands.slice(0, 2)
-        // Both addresses, in the order the project documents them: the custom domain is the one its
-        // README gives now, the workers.dev one is what it used to be. Either can be down on its own
-        // (they are two different Cloudflare fronts), so a miss at one is tried at the other.
-        const bases = ["https://lyricsplus.prjktla.my.id", "https://lyricsplus.prjktla.workers.dev"]
-        const next = (i, b) => {
-            if (ctx.serial !== root.serial)
+        // Two public mirrors of the same backend: binimum first (the prjktla server was down
+        // and its workers.dev host gone when this was checked, 2026-12-22). The backend
+        // answers with the first source in the list that has the song, word-timed or not,
+        // and a single source can hang upstream (QQ did, 2026-12-22), so sources are asked
+        // in parallel, one request each with a short timeout: a word-timed answer wins at
+        // once, a line-timed one is kept as a fallback until every source has answered,
+        // and only then is the line one used. The other mirror is tried only when the
+        // first answered nothing at all. No album is sent: a mismatched album name made
+        // the backend miss songs it has (checked 2026-12-22).
+        const bases = ["https://lyricsplus.binimum.org", "https://lyricsplus.prjktla.my.id"]
+        const sources = ["qq", "musixmatch-word", "apple", "lyricsplus", "musixmatch", "spotify"]
+        const ask = (i, b) => {
+            if (ctx.serial !== root.serial || st.done)
                 return
             if (i >= cs.length) {
-                cb({ state: st.answered ? "none" : "offline" })
+                st.done = true
+                if (st.line !== null)
+                    cb({ state: "found", kind: "synced", text: st.line, duration: 0 })
+                else
+                    cb({ state: st.answered ? "none" : "offline" })
                 return
             }
-            if (b >= bases.length) {
-                next(i + 1, 0)
-                return
+            let pending = sources.length
+            let answeredHere = false
+            const settle = () => {
+                if (ctx.serial !== root.serial || st.done)
+                    return
+                if (--pending > 0)
+                    return
+                if (!answeredHere && b + 1 < bases.length)
+                    ask(i, b + 1)
+                else if (st.line !== null) {
+                    st.done = true
+                    cb({ state: "found", kind: "synced", text: st.line, duration: 0 })
+                } else
+                    ask(i + 1, 0)
             }
-            const url = bases[b] + "/v2/lyrics/get?title=" + encodeURIComponent(cs[i].title)
-                      + "&artist=" + encodeURIComponent(cs[i].artist) + (ctx.album !== "" ? "&album=" + encodeURIComponent(ctx.album) : "")
-                      + (ctx.length > 0 ? "&duration=" + Math.round(ctx.length) : "")
-                      + "&source=apple%2Clyricsplus%2Cmusixmatch%2Cspotify%2Cmusixmatch-word"
-            console.log("[lyrics] lyricsplus " + url)
-            root.http(url, (status, body) => {
-                if (ctx.serial !== root.serial)
-                    return
-                const o = status === 200 ? root.parseJson(body) : null
-                // Only a real answer is an answer. Cloudflare puts its own failures in the BODY of a
-                // plain 404 or 530 - "error code: 1042" (this worker may not fetch that one) and
-                // "error code: 1033" (the tunnel's origin is down) are outages, not "no lyrics for
-                // this song", and calling them "not found" hid a dead service behind a shrug.
-                if (status === 200 || (status === 404 && o !== null))
-                    st.answered = true
-                const got = o ? LM.lyricsplusToLrc(o) : null
-                if (got && LM.parseLrc(got.text).length > 0) {
-                    cb({ state: "found", kind: got.word ? "word" : "synced", text: got.text, duration: 0 })
-                    return
-                }
-                next(i, b + 1)
-            }, ["-H", "User-Agent: Mozilla/5.0"])
+            for (const src of sources) {
+                const url = bases[b] + "/v2/lyrics/get?title=" + encodeURIComponent(cs[i].title)
+                          + "&artist=" + encodeURIComponent(cs[i].artist)
+                          + (ctx.length > 0 ? "&duration=" + Math.round(ctx.length) : "")
+                          + "&source=" + encodeURIComponent(src)
+                console.log("[lyrics] lyricsplus " + url)
+                root.http(url, (status, body) => {
+                    console.log("[lyrics] lyricsplus " + src + " -> " + status)
+                    if (ctx.serial !== root.serial || st.done)
+                        return
+                    const o = root.parseJson(body)
+                    // Only a real answer is an answer. Cloudflare puts its own failures in the
+                    // BODY of a plain 404 or 530 - outages, not "no lyrics for this song".
+                    if (status === 200 || (status === 404 && o !== null)) {
+                        st.answered = true
+                        answeredHere = true
+                    }
+                    const got = o ? LM.lyricsplusToLrc(o) : null
+                    if (got && LM.parseLrc(got.text).length > 0) {
+                        if (got.word) {
+                            st.done = true
+                            cb({ state: "found", kind: "word", text: got.text, duration: 0 })
+                            return
+                        }
+                        if (st.line === null)
+                            st.line = got.text
+                    }
+                    settle()
+                }, ["-H", "User-Agent: Mozilla/5.0"], 8)
+            }
         }
-        next(0, 0)
+        ask(0, 0)
     }
 
     // ----- Apple Music, through the Spicy Lyrics API -----
@@ -2801,8 +2859,8 @@ Singleton {
 
     // GET `url` with curl: cb(status, body). Status 0 means it never got an answer (no curl,
     // no network, a timeout). `-w` puts the HTTP status on a last line.
-    function http(url, cb, extra) {
-        root.curl(extra ? extra : ["-H", "Lrclib-Client: sekaipop-quickshell"], url, cb)
+    function http(url, cb, extra, secs) {
+        root.curl(extra ? extra : ["-H", "Lrclib-Client: sekaipop-quickshell"], url, cb, secs)
     }
 
     // POST a JSON `body`: cb(status, answer), the same as http().
@@ -2810,8 +2868,8 @@ Singleton {
         root.curl((extra ? extra : []).concat(["-X", "POST", "-H", "Content-Type: application/json", "--data-binary", body]), url, cb)
     }
 
-    function curl(head, url, cb) {
-        root.run(["curl", "-sS", "-m", "10"].concat(head).concat(["-w", "\n%{http_code}", url]), text => {
+    function curl(head, url, cb, secs) {
+        root.run(["curl", "-sS", "-m", String(secs || 10)].concat(head).concat(["-w", "\n%{http_code}", url]), text => {
             const t = String(text)
             const cut = t.lastIndexOf("\n")
             if (cut < 0) {
