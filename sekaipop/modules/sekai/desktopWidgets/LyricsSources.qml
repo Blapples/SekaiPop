@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick.Effects
 import qs.services
@@ -57,11 +58,163 @@ PanelWindow {
     property bool restOpen: false
     // Searching by hand, under the title: opens by itself when nothing was found.
     property bool searchOpen: false
+    // The picker's own language (Settings > Menu language): English or Chinese.
+    readonly property bool menuZh: LyricsService.menuLang === "zh"
+    function tr(en, zh) { return win.menuZh ? zh : en }
+    readonly property var providerNamesEn: ({
+        spicy: "Apple Music", netease: "NetEase Cloud Music", qq: "QQ Music", kuwo: "Kuwo Music",
+        boidu: "Boidu", lyricsplus: "LyricsPlus", lrclib: "LRCLIB",
+        youtubemusic: "YouTube Music", simpmusic: "SimpMusic", kugou: "Kugou Music"
+    })
+    readonly property var providerNamesZh: ({
+        spicy: "苹果音乐 Apple Music", netease: "网易云音乐", qq: "QQ 音乐", kuwo: "酷我音乐",
+        boidu: "Boidu 歌词库", lyricsplus: "LyricsPlus 歌词库", lrclib: "LRCLIB 歌词库",
+        youtubemusic: "YouTube Music", simpmusic: "SimpMusic 歌词库", kugou: "酷狗音乐"
+    })
+    function providerLabel(id, fallback) {
+        const names = win.menuZh ? win.providerNamesZh : win.providerNamesEn
+        return names[id] || fallback
+    }
     // Apple Music (Spicy Lyrics) key guidance, kept inside the picker itself: no key -> a
     // link to the developer dashboard and a field to paste it; a refused key -> the same field
     // opens again so it can be replaced. The key itself lives in settings.json, never here.
     property bool keyOpen: false
     property string keyDraft: ""
+    // Settings is its own page, so the source list does not grow a row every time a switch is added.
+    property bool settingsOpen: false
+    property bool langOpen: false
+    // Settings > Lyrics font: a subpage like the language picker.
+    property bool fontOpen: false
+    property var fontList: []
+    property string fontFilter: ""
+    property bool fontInstalling: false
+    property bool fontFailed: false
+    property string fontInstallOut: ""
+    property string fontStatus: ""
+    property bool mapleInstalled: false
+    readonly property var filteredFonts: {
+        const q = win.fontFilter.trim().toLowerCase()
+        const list = win.fontList || []
+        return q === "" ? list : list.filter(f => f.toLowerCase().indexOf(q) >= 0)
+    }
+    readonly property string lyricFontStack: (LyricsService.lyricFont !== "" ? LyricsService.lyricFont + ", " : "Maple Mono NF CN, ") + mt.fontFamily
+    readonly property string lyricFontLabel: LyricsService.lyricFont === "" ? win.tr("Default", "默认") : LyricsService.lyricFont
+    function refreshFonts() {
+        const seen = {}
+        const out = []
+        for (const f of Qt.fontFamilies()) {
+            if (typeof f !== "string" || f === "" || f.charAt(0) === "." || seen[f])
+                continue
+            seen[f] = true
+            out.push(f)
+        }
+        out.sort((a, b) => a.localeCompare(b))
+        win.fontList = out
+        win.mapleInstalled = out.indexOf("Maple Mono NF CN") >= 0
+    }
+    function openFontPage() {
+        win.fontOpen = true
+        win.fontStatus = ""
+        win.fontFailed = false
+        win.fontFilter = ""
+        if (fontSearch)
+            fontSearch.text = ""
+        win.refreshFonts()
+    }
+    function chooseFont(name) {
+        LyricsService.setLyricFont(name)
+        win.fontOpen = false
+    }
+    function startFontInstall() {
+        if (win.fontInstalling)
+            return
+        if (win.mapleInstalled) {
+            win.chooseFont("Maple Mono NF CN")
+            return
+        }
+        win.fontInstalling = true
+        win.fontStatus = ""
+        win.fontFailed = false
+        win.fontInstallOut = ""
+        fontInstall.running = true
+    }
+    function finishFontInstall(code) {
+        win.fontInstalling = false
+        const out = win.fontInstallOut
+        const last = out.split("\n").map(s => s.trim()).filter(s => s !== "").pop() || ""
+        if (code === 0 && last.indexOf("installed") === 0) {
+            if (last === "installed-now" || last === "installed-unregistered")
+                LyricsService.loadUserFonts()
+            win.fontStatus = win.tr("Installed", "已安装")
+            win.fontFailed = false
+            LyricsService.setLyricFont("Maple Mono NF CN")
+            fontListRefresh.restart()
+        } else {
+            win.fontFailed = true
+            win.fontStatus = last.indexOf("download-failed") === 0
+                ? win.tr("Download failed", "下载失败")
+                : win.tr("Install failed", "安装失败")
+        }
+    }
+    function openMapleRelease() {
+        Qt.openUrlExternally("https://github.com/subframe7536/maple-font/releases/latest")
+    }
+    Process {
+        id: fontInstall
+        running: false
+        command: ["sh", Directories.script("lyrics/install-maple-font.sh")]
+        stdout: StdioCollector {
+            onStreamFinished: win.fontInstallOut = String(text).trim()
+        }
+        onExited: (code, status) => {
+            Qt.callLater(() => win.finishFontInstall(code))
+        }
+    }
+    Timer {
+        id: fontListRefresh
+        interval: 250
+        onTriggered: win.refreshFonts()
+    }
+    readonly property var translationLangs: [
+        { id: "zh-CN", label: "简体中文", sourceFirst: true }, { id: "zh-TW", label: "繁體中文", sourceFirst: true }, { id: "en", label: "English" },
+        { id: "ja", label: "日本語" }, { id: "ko", label: "한국어" }, { id: "fr", label: "Français" },
+        { id: "de", label: "Deutsch" }, { id: "es", label: "Español" }, { id: "pt", label: "Português" },
+        { id: "it", label: "Italiano" }, { id: "ru", label: "Русский" }, { id: "uk", label: "Українська" },
+        { id: "pl", label: "Polski" }, { id: "nl", label: "Nederlands" }, { id: "tr", label: "Türkçe" },
+        { id: "ar", label: "العربية" }, { id: "fa", label: "فارسی" }, { id: "hi", label: "हिन्दी" },
+        { id: "th", label: "ไทย" }, { id: "vi", label: "Tiếng Việt" }, { id: "id", label: "Bahasa Indonesia" },
+        { id: "ms", label: "Bahasa Melayu" }, { id: "sv", label: "Svenska" }, { id: "da", label: "Dansk" },
+        { id: "no", label: "Norsk" }, { id: "fi", label: "Suomi" }, { id: "cs", label: "Čeština" },
+        { id: "hu", label: "Magyar" }, { id: "ro", label: "Română" }, { id: "el", label: "Ελληνικά" },
+        { id: "he", label: "עברית" }
+    ]
+    function langNote(id) {
+        if (id === "zh-CN")
+            return win.tr("source first", "源优先")
+        if (id === "zh-TW")
+            return win.tr("source first · Simplified → Traditional", "源优先 · 简转繁")
+        return ""
+    }
+    function langLabel(id) {
+        const l = win.translationLangs.find(x => x.id === id)
+        if (!l) return id
+        // The note (source first / Simplified -> Traditional) lives on the language chips, not in
+        // this row: spelling it out here ran into the row's title on the 360 px card.
+        return l.label
+    }
+    function translationStatusText() {
+        if (!LyricsService.showTranslation)
+            return win.tr("Translation is off", "翻译已关闭")
+        const provider = win.providerLabel(LyricsService.source, LyricsService.providerName(LyricsService.source))
+        switch (LyricsService.translationOrigin) {
+        case "machine": return win.tr("Machine translation", "机器翻译")
+        case "source": return win.tr("Source translation (" + provider + ")",
+            "歌词源翻译（" + provider + "）")
+        case "asking": return win.tr("Machine translating…", "正在机器翻译…")
+        case "off": return win.tr("Off", "已关闭")
+        default: return win.tr("None", "暂无")
+        }
+    }
     readonly property string spicyKey: String(SettingsService.get("lyrics.spicyKey") || "").trim()
     readonly property string spicyKind: win.kinds["spicy"] ?? ""
     readonly property bool keyNeeded: win.spicyKind === "key" || win.spicyKind === "badkey"
@@ -75,7 +228,11 @@ PanelWindow {
         })
     }
     function saveKey() {
-        LyricsService.setSpicyKey(win.keyDraft)
+        // The field is the source of truth: `keyDraft` is only seeded when the panel opens and
+        // is not updated by typing, so reading it here saved the old (usually empty) key.
+        const key = keyField.text.trim()
+        win.keyDraft = key
+        LyricsService.setSpicyKey(key)
         win.keyOpen = false
     }
     function openKeyDashboard() {
@@ -142,20 +299,22 @@ PanelWindow {
         const down = win.restIds.filter(id => win.kinds[id] === "offline" || win.kinds[id] === "throttled").length
         const empty = win.restIds.filter(id => win.kinds[id] === "none" || win.kinds[id] === "absent").length
         if (down > 0)
-            return "other " + n + " · " + down + " unreachable"
-        return empty === n ? "other " + n + " do not have this song" : "other " + n
+            return win.tr("other " + n + " · " + down + " unreachable", "其余 " + n + " 个 · " + down + " 个连不上")
+        return empty === n
+            ? win.tr("other " + n + " do not have this song", "其余 " + n + " 个没有这首歌")
+            : win.tr("other " + n, "其余 " + n + " 个")
     }
     // The small line under a source's name: only what is true for this song.
     function noteFor(id) {
         if (LyricsService.trackSources[LyricsService.trackId] === id)
-            return "remembered for this song"
+            return win.tr("remembered for this song", "已记住：这首歌用它")
         if (LyricsService.source !== id || LyricsService.status !== "ready")
             return ""
         switch (LyricsService.translationOrigin) {
-        case "source": return "showing · with translation"
-        case "machine": return "showing · translated by Google"
-        case "asking": return "showing · machine translating…"
-        default: return "showing"
+        case "source": return win.tr("showing · with translation", "正在显示 · 带翻译")
+        case "machine": return win.tr("showing · machine translated", "正在显示 · 机器翻译")
+        case "asking": return win.tr("showing · machine translating…", "正在显示 · 正在机器翻译…")
+        default: return win.tr("showing", "正在显示")
         }
     }
     onOptionsOpenChanged: if (win.optionsOpen) settleScroll.restart()
@@ -189,11 +348,14 @@ PanelWindow {
         Keys.onEscapePressed: LyricsService.closePicker()
     }
 
-    Component.onCompleted: card.pop()
+    Component.onCompleted: { win.refreshFonts(); card.pop() }
 
     onVisibleChanged: {
         if (win.visible) {
             win.optionsOpen = false
+            win.settingsOpen = false
+            win.langOpen = false
+            win.fontOpen = false
             win.restOpen = false
             win.searchOpen = LyricsService.status === "none"
             card.pop()
@@ -282,12 +444,63 @@ PanelWindow {
             anchors.leftMargin: 10
             anchors.verticalCenter: parent.verticalCenter
             visible: input.text === ""
-            text: "Paste your Spicy Lyrics key"
+            text: win.tr("Paste your Spicy Lyrics key", "粘贴 Spicy Lyrics 密钥")
             color: mt.inkSub
             opacity: 0.7
             font.family: mt.fontFamily
             font.pixelSize: 13
             font.weight: Font.DemiBold
+        }
+    }
+
+    component SettingRow: Item {
+        id: row
+        property string title: ""
+        property string value: ""
+        property bool accent: false
+        signal clicked()
+        width: parent ? parent.width : 360
+        height: 42
+        Rectangle {
+            anchors.fill: parent
+            anchors.leftMargin: 2
+            anchors.rightMargin: 2
+            radius: 9
+            color: mt.surfaceHover
+            opacity: area.containsMouse ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 110 } }
+        }
+        Text {
+            id: titleText
+            anchors.left: parent.left
+            anchors.leftMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            text: row.title
+            color: mt.ink
+            font.family: mt.fontFamily
+            font.pixelSize: 14
+            font.weight: Font.DemiBold
+        }
+        Text {
+            anchors.right: parent.right
+            anchors.rightMargin: 14
+            anchors.left: titleText.right
+            anchors.leftMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignRight
+            elide: Text.ElideRight
+            text: row.value
+            color: row.accent ? mt.accentCyan : mt.inkSub
+            font.family: mt.fontFamily
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+        }
+        MouseArea {
+            id: area
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: row.clicked()
         }
     }
 
@@ -428,7 +641,7 @@ PanelWindow {
             Text {
                 visible: row.kind === "offline"
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Unreachable"
+                text: win.tr("Unreachable", "连不上")
                 color: mt.inkSub
                 font.family: mt.fontFamily
                 font.pixelSize: 12
@@ -437,7 +650,7 @@ PanelWindow {
             Text {
                 visible: row.kind === "offline"
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Try again"
+                text: win.tr("Try again", "重试")
                 color: mt.accentCyan
                 font.family: mt.fontFamily
                 font.pixelSize: 12
@@ -456,7 +669,7 @@ PanelWindow {
             Text {
                 visible: row.kind === "throttled"
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Rate limited · try again later"
+                text: win.tr("Rate limited · try again later", "限流 · 稍后再试")
                 color: mt.inkSub
                 opacity: 0.8
                 font.family: mt.fontFamily
@@ -466,7 +679,7 @@ PanelWindow {
             Text {
                 visible: row.kind === "throttled"
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Try again"
+                text: win.tr("Try again", "重试")
                 color: mt.accentCyan
                 font.family: mt.fontFamily
                 font.pixelSize: 12
@@ -485,7 +698,7 @@ PanelWindow {
             Text {
                 visible: row.kind === "absent"
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Not provided"
+                text: win.tr("Not provided", "官方不提供")
                 color: mt.inkSub
                 opacity: 0.7
                 font.family: mt.fontFamily
@@ -495,7 +708,7 @@ PanelWindow {
             Text {
                 visible: row.kind === "none"
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Not found"
+                text: win.tr("Not found", "没找到")
                 color: mt.inkSub
                 opacity: 0.7
                 font.family: mt.fontFamily
@@ -505,7 +718,7 @@ PanelWindow {
             Text {
                 visible: row.kind === "key"
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Needs key"
+                text: win.tr("Needs key", "需要密钥")
                 color: mt.accentCyan
                 font.family: mt.fontFamily
                 font.pixelSize: 12
@@ -515,7 +728,7 @@ PanelWindow {
             Text {
                 visible: row.kind === "badkey"
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Key not accepted"
+                text: win.tr("Key not accepted", "密钥无效")
                 color: mt.accentCyan
                 font.family: mt.fontFamily
                 font.pixelSize: 12
@@ -525,7 +738,7 @@ PanelWindow {
             Text {
                 visible: row.kind === "loading"
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Looking…"
+                text: win.tr("Looking…", "正在查找…")
                 color: mt.inkSub
                 font.family: mt.fontFamily
                 font.pixelSize: 12
@@ -544,7 +757,7 @@ PanelWindow {
                 Text {
                     id: badge
                     anchors.centerIn: parent
-                    text: row.kind === "word" ? "WORD BY WORD" : "SYNCED"
+                    text: row.kind === "word" ? win.tr("WORD BY WORD", "逐字") : win.tr("SYNCED", "整行")
                     color: row.kind === "word" ? mt.accentCyan : mt.ink
                     font.family: mt.fontFamily
                     font.pixelSize: 10
@@ -576,7 +789,7 @@ PanelWindow {
             readonly property real innerWidth: 360
             readonly property real wantX: LyricsService.pickerX < 0 ? win.roomW / 2 : LyricsService.pickerX
             readonly property real chromeH: 10 + card.ringWidth * 2 + mt.shadowOffset
-            readonly property real naturalH: col.implicitHeight + card.chromeH
+            readonly property real naturalH: (win.settingsOpen ? settingsHost.height : col.implicitHeight) + card.chromeH
             readonly property real fitH: Math.min(card.naturalH, Math.max(160, win.roomH - 16))
             readonly property bool placeAbove: win.anchored && (win.aboveRoom >= card.fitH
                 || (win.belowRoom < card.fitH && win.aboveRoom >= win.belowRoom))
@@ -659,7 +872,8 @@ PanelWindow {
                 interactive: contentHeight > height
                 boundsBehavior: Flickable.StopAtBounds
                 flickableDirection: Flickable.VerticalFlick
-                visible: card.contentH > 0
+                visible: card.contentH > 0 && !win.settingsOpen
+                enabled: !win.settingsOpen
 
             // Blank parts of the list still belong to the card: a click there must not fall
             // through to the backdrop and close the picker.
@@ -679,7 +893,7 @@ PanelWindow {
                     Text {
                         x: 12
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Lyrics source"
+                        text: win.tr("Lyrics source", "歌词源")
                         color: mt.inkSub
                         font.family: mt.fontFamily
                         font.pixelSize: 12
@@ -715,7 +929,7 @@ PanelWindow {
                             id: searchLabel
                             x: 27
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Manual search"
+                            text: win.tr("Manual search", "手动搜索")
                             color: win.searchOpen || LyricsService.activeFix ? mt.accentCyan : mt.inkSub
                             font.family: mt.fontFamily
                             font.pixelSize: 12
@@ -769,14 +983,14 @@ PanelWindow {
                             SearchField {
                                 id: titleField
                                 width: col.width - 16 - 112 - 34 - 12
-                                hint: "Song title"
+                                hint: win.tr("Song title", "歌名")
                                 onSubmitted: win.submitSearch()
                                 onNextInChain: artistField.forceActiveFocus()
                             }
                             SearchField {
                                 id: artistField
                                 width: 112
-                                hint: "Artist (optional)"
+                                hint: win.tr("Artist (optional)", "歌手（可不填）")
                                 onSubmitted: win.submitSearch()
                                 onNextInChain: titleField.forceActiveFocus()
                             }
@@ -900,11 +1114,14 @@ PanelWindow {
 
                 SourceRow {
                     width: col.width
-                    name: "Auto"
+                    name: win.tr("Auto", "自动")
                     autoChoice: true
                     note: LyricsService.trackSources[LyricsService.trackId] !== undefined
-                        ? "Pinned to " + LyricsService.providerName(LyricsService.trackSources[LyricsService.trackId]) + " (click to go back to Auto)"
-                        : "Best source picked for each song"
+                        ? win.tr("Pinned to ", "已固定用 ")
+                            + win.providerLabel(LyricsService.trackSources[LyricsService.trackId],
+                                LyricsService.providerName(LyricsService.trackSources[LyricsService.trackId]))
+                            + win.tr(" (click to go back to Auto)", "（点这里恢复自动）")
+                        : win.tr("Best source picked for each song", "每首歌自动挑最好的")
                     selected: LyricsService.effectivePreferred === "auto"
                     onPicked: LyricsService.useAuto()
                 }
@@ -918,7 +1135,7 @@ PanelWindow {
                         required property var modelData
 
                         width: col.width
-                        name: line.modelData.name
+                        name: win.providerLabel(line.modelData.id, line.modelData.name)
                         logo: line.modelData.id
                         selected: LyricsService.effectivePreferred === line.modelData.id
                         note: win.noteFor(line.modelData.id)
@@ -1019,7 +1236,7 @@ PanelWindow {
                                 required property var modelData
 
                                 width: col.width
-                                name: rline.modelData.name
+                                name: win.providerLabel(rline.modelData.id, rline.modelData.name)
                                 logo: rline.modelData.id
                                 selected: LyricsService.effectivePreferred === rline.modelData.id
                                 note: win.noteFor(rline.modelData.id)
@@ -1072,8 +1289,9 @@ PanelWindow {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: win.spicyKind === "badkey"
-                                    ? "Apple Music key not accepted"
-                                    : win.spicyKey === "" ? "Apple Music needs a Spicy Lyrics key" : "Apple Music key"
+                                    ? win.tr("Apple Music key not accepted", "Apple Music 密钥无效")
+                                    : win.spicyKey === "" ? win.tr("Apple Music needs a Spicy Lyrics key", "Apple Music 需要 Spicy Lyrics 密钥")
+                                    : win.tr("Apple Music key", "Apple Music 密钥")
                                 color: mt.ink
                                 font.family: mt.fontFamily
                                 font.pixelSize: 13
@@ -1083,8 +1301,10 @@ PanelWindow {
 
                         Text {
                             text: win.spicyKind === "badkey"
-                                ? "That key was refused. Paste a new one, or get one from the Spicy Lyrics dashboard."
-                                : "Get a free key from the Spicy Lyrics developer dashboard, then paste it here."
+                                ? win.tr("That key was refused. Paste a new one, or get one from the Spicy Lyrics dashboard.",
+                                    "这个密钥被拒绝了。粘贴新的密钥，或去 Spicy Lyrics 申请页面重新获取。")
+                                : win.tr("Get a free key from the Spicy Lyrics developer dashboard, then paste it here.",
+                                    "去 Spicy Lyrics 开发者申请页面获取免费密钥，然后粘贴到这里。")
                             color: mt.inkSub
                             font.family: mt.fontFamily
                             font.pixelSize: 11
@@ -1095,12 +1315,12 @@ PanelWindow {
                         Row {
                             spacing: 14
                             Text {
-                                text: "Open dashboard"
+                                text: win.tr("Open dashboard", "打开申请页面")
                                 color: mt.accentCyan
                                 font.family: mt.fontFamily
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
-                                underline: dashArea.containsMouse
+                                font.underline: dashArea.containsMouse
                                 MouseArea {
                                     id: dashArea
                                     anchors.fill: parent
@@ -1111,12 +1331,12 @@ PanelWindow {
                                 }
                             }
                             Text {
-                                text: win.keyOpen ? "Cancel" : (win.spicyKey === "" ? "Set key" : "Change key")
+                                text: win.keyOpen ? win.tr("Cancel", "取消") : (win.spicyKey === "" ? win.tr("Set key", "填写密钥") : win.tr("Change key", "更换密钥"))
                                 color: mt.accentCyan
                                 font.family: mt.fontFamily
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
-                                underline: toggleArea.containsMouse
+                                font.underline: toggleArea.containsMouse
                                 MouseArea {
                                     id: toggleArea
                                     anchors.fill: parent
@@ -1137,6 +1357,7 @@ PanelWindow {
                             KeyField {
                                 id: keyField
                                 width: keyCol.width - saveKeyBtn.width - clearKeyBtn.width - 12
+                                onTextChanged: win.keyDraft = text
                                 onSubmitted: win.saveKey()
                             }
                             Rectangle {
@@ -1148,7 +1369,7 @@ PanelWindow {
                                 opacity: keyField.text.trim() === "" ? 0.4 : (saveArea.pressed ? 0.8 : 1)
                                 Text {
                                     anchors.centerIn: parent
-                                    text: "Save"
+                                    text: win.tr("Save", "保存")
                                     color: mt.surface
                                     font.family: mt.fontFamily
                                     font.pixelSize: 12
@@ -1169,7 +1390,7 @@ PanelWindow {
                                 color: mt.surfaceDivider
                                 Text {
                                     anchors.centerIn: parent
-                                    text: "Clear"
+                                    text: win.tr("Clear", "清除")
                                     color: mt.inkSub
                                     font.family: mt.fontFamily
                                     font.pixelSize: 12
@@ -1222,7 +1443,7 @@ PanelWindow {
                             id: optLabel
                             x: 10
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Settings"
+                            text: win.tr("Settings", "设置")
                             color: win.optionsOpen ? mt.accentCyan : mt.inkSub
                             font.family: mt.fontFamily
                             font.pixelSize: 12
@@ -1234,14 +1455,9 @@ PanelWindow {
                             anchors.right: parent.right
                             anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
-                            name: "expand_more"
+                            name: "chevron_right"
                             size: 15
-                            color: win.optionsOpen ? mt.accentCyan : mt.inkSub
-                            rotation: win.optionsOpen ? 180 : 0
-
-                            Behavior on rotation {
-                                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
-                            }
+                            color: mt.inkSub
                         }
 
                         MouseArea {
@@ -1250,45 +1466,181 @@ PanelWindow {
                             anchors.margins: -4
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: win.optionsOpen = !win.optionsOpen
+                            onClicked: { win.settingsOpen = true; win.langOpen = false; win.fontOpen = false }
                         }
                     }
                 }
 
+
+            }
+
+                SekaiScrollBar {}
+            }
+
+            Flickable {
+                id: settingsFlick
+                x: 5
+                y: 5
+                width: card.innerWidth
+                height: card.contentH
+                contentWidth: width
+                contentHeight: settingsHost.height
+                clip: true
+                interactive: contentHeight > height
+                boundsBehavior: Flickable.StopAtBounds
+                flickableDirection: Flickable.VerticalFlick
+                visible: win.settingsOpen
+                z: 2
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: mt.surface
+                }
+
                 Item {
-                    id: optionsBox
-                    width: col.width
-                    height: win.optionsOpen ? optCol.implicitHeight : 0
-                    clip: true
-                    enabled: win.optionsOpen
-
-                    Behavior on height {
-                        NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
-                    }
-
-                    // Opening condenses the rows out of a soft blur, closing dissolves them - the same
-                    // move as the card itself coming and going - while the box makes room.
-                    property real openK: win.optionsOpen ? 1 : 0
-                    Behavior on openK {
-                        NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
-                    }
+                    id: settingsHost
+                    width: settingsFlick.width
+                    height: (win.langOpen ? langCol.implicitHeight : win.fontOpen ? fontCol.implicitHeight : settingsCol.implicitHeight) + 12
 
                     Column {
-                        id: optCol
+                        id: settingsCol
                         width: parent.width
-                        opacity: Math.min(1, optionsBox.openK * 1.3)
-                        scale: 1 + 0.04 * (1 - optionsBox.openK)
-                        transformOrigin: Item.Top
-                        layer.enabled: optionsBox.openK > 0.002 && optionsBox.openK < 0.998
-                        layer.effect: MultiEffect {
-                            blurEnabled: true
-                            blur: Math.pow(1 - optionsBox.openK, 1.4)
-                            blurMax: 32
+                        visible: !win.langOpen && !win.fontOpen
+                        spacing: 0
+
+                        Item {
+                            width: settingsCol.width
+                            height: 36
+                            Item {
+                                id: settingsBack
+                                x: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 28
+                                height: 28
+                                MaterialIcon { anchors.centerIn: parent; name: "chevron_left"; size: 18; color: mt.inkSub }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -4
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: { win.settingsOpen = false; win.langOpen = false; win.fontOpen = false }
+                                }
+                            }
+                            Text {
+                                anchors.left: settingsBack.right
+                                anchors.leftMargin: 4
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: win.tr("Settings", "设置")
+                                color: mt.ink
+                                font.family: mt.fontFamily
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
+                            }
+                        }
+
+                        Item {
+                            width: settingsCol.width
+                            height: 22
+                            Text {
+                                x: 14
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 4
+                                text: win.tr("Translation", "翻译")
+                                color: mt.inkSub
+                                opacity: 0.8
+                                font.family: mt.fontFamily
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                font.letterSpacing: 0.8
+                            }
+                        }
+
+                        // Translation on/off, so the state is visible inside the picker too.
+                        Item {
+                            id: translationRow
+                            width: settingsCol.width
+                            height: 42
+
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.leftMargin: 2
+                                anchors.rightMargin: 2
+                                radius: 9
+                                color: mt.surfaceHover
+                                opacity: translationArea.containsMouse ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 110 } }
+                            }
+
+                            Text {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: win.tr("Translation", "翻译字幕")
+                                color: mt.ink
+                                font.family: mt.fontFamily
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                            }
+
+                            Rectangle {
+                                id: translationSwitch
+                                anchors.right: parent.right
+                                anchors.rightMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 38
+                                height: 20
+                                radius: 10
+                                opacity: (LyricsService.translationAvailable || LyricsService.showTranslation) ? 1 : 0.4
+                                color: LyricsService.showTranslation ? mt.accentMint : mt.surfaceDivider
+                                border.width: 1
+                                border.color: LyricsService.showTranslation ? mt.accentMint : mt.line
+                                Behavior on color { ColorAnimation { duration: 150 } }
+
+                                Rectangle {
+                                    width: 14
+                                    height: 14
+                                    radius: 7
+                                    y: 3
+                                    x: LyricsService.showTranslation ? parent.width - width - 3 : 3
+                                    color: "#ffffff"
+                                    Behavior on x {
+                                        NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                id: translationArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                enabled: LyricsService.translationAvailable || LyricsService.showTranslation
+                                onClicked: LyricsService.toggleTranslation()
+                            }
+                        }
+
+                        SettingRow {
+                            title: win.tr("Translation language", "翻译语言")
+                            value: win.langLabel(LyricsService.machineLang)
+                            accent: true
+                            onClicked: { win.langOpen = true; settingsFlick.contentY = 0 }
+                        }
+
+                        Text {
+                            x: 14
+                            width: settingsCol.width - 28
+                            topPadding: 2
+                            bottomPadding: 6
+                            text: win.translationStatusText()
+                            color: mt.inkSub
+                            opacity: 0.75
+                            font.family: mt.fontFamily
+                            font.pixelSize: 11
+                            wrapMode: Text.WordWrap
                         }
 
                         // Apple Music's key can be changed even when the current one works.
                         Item {
-                            width: optCol.width
+                            width: settingsCol.width
                             height: 42
                             Rectangle {
                                 anchors.fill: parent
@@ -1310,7 +1662,7 @@ PanelWindow {
                                     color: win.keyNeeded ? mt.accentCyan : mt.inkSub
                                 }
                                 Text {
-                                    text: "Apple Music key"
+                                    text: win.tr("Apple Music key", "Apple Music 密钥")
                                     color: mt.ink
                                     font.family: mt.fontFamily
                                     font.pixelSize: 14
@@ -1321,7 +1673,7 @@ PanelWindow {
                                 anchors.right: parent.right
                                 anchors.rightMargin: 14
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: win.spicyKind === "badkey" ? "Not accepted" : win.spicyKey === "" ? "Not set" : "Set"
+                                text: win.spicyKind === "badkey" ? win.tr("Not accepted", "无效") : win.spicyKey === "" ? win.tr("Not set", "未设置") : win.tr("Set", "已设置")
                                 color: win.keyNeeded ? mt.accentCyan : mt.inkSub
                                 font.family: mt.fontFamily
                                 font.pixelSize: 12
@@ -1332,18 +1684,80 @@ PanelWindow {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: win.openKeyPanel()
+                                onClicked: { win.settingsOpen = false; win.langOpen = false; win.fontOpen = false; win.openKeyPanel() }
+                            }
+                        }
+
+                        // Menu language: the picker itself can be English or Chinese, saved with the lyrics state.
+                        Item {
+                            width: settingsCol.width
+                            height: 42
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.leftMargin: 2
+                                anchors.rightMargin: 2
+                                radius: 9
+                                color: mt.surfaceHover
+                                opacity: langRowArea.containsMouse ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 110 } }
+                            }
+                            MouseArea {
+                                id: langRowArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                            }
+                            Text {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: win.tr("Menu language", "菜单语言")
+                                color: mt.ink
+                                font.family: mt.fontFamily
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                            }
+                            Row {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 14
+                                Text {
+                                    text: "English"
+                                    color: LyricsService.menuLang === "en" ? mt.accentCyan : mt.inkSub
+                                    font.family: mt.fontFamily
+                                    font.pixelSize: 12
+                                    font.weight: LyricsService.menuLang === "en" ? Font.DemiBold : Font.Normal
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -5
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: LyricsService.setMenuLang("en")
+                                    }
+                                }
+                                Text {
+                                    text: "中文"
+                                    color: LyricsService.menuLang === "zh" ? mt.accentCyan : mt.inkSub
+                                    font.family: mt.fontFamily
+                                    font.pixelSize: 12
+                                    font.weight: LyricsService.menuLang === "zh" ? Font.DemiBold : Font.Normal
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -5
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: LyricsService.setMenuLang("zh")
+                                    }
+                                }
                             }
                         }
 
                         Item {
-                            width: optCol.width
+                            width: settingsCol.width
                             height: 22
                             Text {
                                 x: 14
                                 anchors.bottom: parent.bottom
                                 anchors.bottomMargin: 4
-                                text: "Appearance"
+                                text: win.tr("Appearance", "外观")
                                 color: mt.inkSub
                                 opacity: 0.8
                                 font.family: mt.fontFamily
@@ -1357,7 +1771,7 @@ PanelWindow {
                 // deliberately local to the lyrics widget; the rest of the shell keeps its theme.
                 Item {
                     id: coverColorRow
-                    width: optCol.width
+                    width: settingsCol.width
                     height: 42
 
                     Rectangle {
@@ -1381,7 +1795,7 @@ PanelWindow {
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Cover colours"
+                            text: win.tr("Cover colours", "封面取色")
                             color: mt.ink
                             font.family: mt.fontFamily
                             font.pixelSize: 15
@@ -1444,14 +1858,21 @@ PanelWindow {
                     }
                 }
 
+                SettingRow {
+                    title: win.tr("Lyrics font", "歌词字体")
+                    value: win.lyricFontLabel
+                    accent: true
+                    onClicked: { win.openFontPage(); settingsFlick.contentY = 0 }
+                }
+
                 Item {
-                    width: optCol.width
+                    width: settingsCol.width
                     height: 28
                     Text {
                         x: 14
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: 4
-                        text: "Motion"
+                        text: win.tr("Motion", "动效")
                         color: mt.inkSub
                         opacity: 0.8
                         font.family: mt.fontFamily
@@ -1464,7 +1885,7 @@ PanelWindow {
                 // Characters float up by their sung length; the word drops whole on the next strike.
                 Item {
                     id: charRiseRow
-                    width: optCol.width
+                    width: settingsCol.width
                     height: 42
 
                     Rectangle {
@@ -1485,13 +1906,13 @@ PanelWindow {
                         anchors.right: charRiseSwitch.left
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Character float"
+                        text: win.tr("Character float", "逐字上浮")
                         kind: "rise"
                         on: LyricsService.charRise
                         hovered: charRiseArea.containsMouse
                         ink: mt.ink
                         accent: mt.accentMint
-                        fontFamily: mt.fontFamily
+                        fontFamily: win.lyricFontStack
                         pixelSize: 15
                     }
 
@@ -1533,7 +1954,7 @@ PanelWindow {
                 // How the diamond gets from one line to the next: jumps across, or fades and grows in.
                 Item {
                     id: markerJumpRow
-                    width: optCol.width
+                    width: settingsCol.width
                     height: 42
 
                     Rectangle {
@@ -1554,13 +1975,13 @@ PanelWindow {
                         anchors.right: markerJumpSwitch.left
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Diamond line jump"
+                        text: win.tr("Diamond line jump", "菱形跨行跳跃")
                         kind: "jump"
                         on: LyricsService.markerJump
                         hovered: markerJumpArea.containsMouse
                         ink: mt.ink
                         accent: mt.accentMint
-                        fontFamily: mt.fontFamily
+                        fontFamily: win.lyricFontStack
                         pixelSize: 15
                     }
 
@@ -1602,7 +2023,7 @@ PanelWindow {
                 // How the diamond moves along a line: stands on each word and hops late, or bounces the whole way.
                 Item {
                     id: markerStandRow
-                    width: optCol.width
+                    width: settingsCol.width
                     height: 42
 
                     Rectangle {
@@ -1623,13 +2044,13 @@ PanelWindow {
                         anchors.right: markerStandSwitch.left
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Diamond stands on words"
+                        text: win.tr("Diamond stands on words", "菱形踩字")
                         kind: "stand"
                         on: LyricsService.markerStand
                         hovered: markerStandArea.containsMouse
                         ink: mt.ink
                         accent: mt.accentMint
-                        fontFamily: mt.fontFamily
+                        fontFamily: win.lyricFontStack
                         pixelSize: 15
                     }
 
@@ -1673,7 +2094,7 @@ PanelWindow {
                 //   smooth - the original cubic ease, no overshoot and no stagger
                 Item {
                     id: motionRow
-                    width: optCol.width
+                    width: settingsCol.width
                     height: 42
 
                     Rectangle {
@@ -1694,14 +2115,14 @@ PanelWindow {
                         anchors.right: motionTag.left
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Line motion"
+                        text: win.tr("Line motion", "换行运动")
                         kind: "climb"
                         on: true
                         style: LyricsService.motionStyle
                         hovered: motionArea.containsMouse
                         ink: mt.ink
                         accent: mt.accentMint
-                        fontFamily: mt.fontFamily
+                        fontFamily: win.lyricFontStack
                         pixelSize: 15
                     }
 
@@ -1710,7 +2131,7 @@ PanelWindow {
                         anchors.right: parent.right
                         anchors.rightMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
-                        text: LyricsService.motionStyle === "smooth" ? "Cubic ease" : "Damped spring"
+                        text: LyricsService.motionStyle === "smooth" ? win.tr("Cubic ease", "三次缓动") : win.tr("Damped spring", "阻尼弹簧")
                         color: LyricsService.motionStyle === "spring" ? mt.accentMint : mt.inkSub
                         font.family: mt.fontFamily
                         font.pixelSize: 12
@@ -1725,14 +2146,277 @@ PanelWindow {
                         onClicked: LyricsService.toggleMotionStyle()
                     }
                 }
+                    
+                        Item { width: settingsCol.width; height: 8 }
+                    }
+
+                    Column {
+                        id: langCol
+                        width: parent.width
+                        visible: win.langOpen
+                        spacing: 0
+
+                        Item {
+                            width: langCol.width
+                            height: 36
+                            Item {
+                                id: langBack
+                                x: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 28
+                                height: 28
+                                MaterialIcon { anchors.centerIn: parent; name: "chevron_left"; size: 18; color: mt.inkSub }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -4
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.langOpen = false
+                                }
+                            }
+                            Text {
+                                anchors.left: langBack.right
+                                anchors.leftMargin: 4
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: win.tr("Translation language", "翻译语言")
+                                color: mt.ink
+                                font.family: mt.fontFamily
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
+                            }
+                        }
+
+                        Text {
+                            x: 12
+                            width: langCol.width - 24
+                            text: win.tr("Chinese: domestic source translation first (Traditional converts Simplified to Traditional), machine only if none. Other languages: always machine translation.",
+                                "中文：优先使用国内歌词源自带翻译（繁體中文会自动简转繁），没有才机翻；其他语言：始终机翻。")
+                            color: mt.inkSub
+                            font.family: mt.fontFamily
+                            font.pixelSize: 11
+                            wrapMode: Text.WordWrap
+                        }
+
+                        Flow {
+                            x: 12
+                            width: langCol.width - 24
+                            spacing: 8
+                            Repeater {
+                                model: win.translationLangs
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    readonly property bool sourceFirst: modelData.sourceFirst === true
+                                    width: Math.max(langText.implicitWidth, langNote.implicitWidth) + 20
+                                    height: sourceFirst ? 46 : 30
+                                    radius: 9
+                                    color: LyricsService.machineLang === modelData.id ? mt.surfaceTint : mt.surfaceHover
+                                    border.width: LyricsService.machineLang === modelData.id ? 1 : 0
+                                    border.color: mt.accentCyan
+                                    Column {
+                                        anchors.centerIn: parent
+                                        spacing: 1
+                                        Text {
+                                            id: langText
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            text: modelData.label
+                                            color: LyricsService.machineLang === modelData.id ? mt.accentCyan : mt.ink
+                                            font.family: mt.fontFamily
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                        }
+                                        Text {
+                                            id: langNote
+                                            visible: sourceFirst
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            text: win.langNote(modelData.id)
+                                            color: LyricsService.machineLang === modelData.id ? mt.accentCyan : mt.inkSub
+                                            opacity: 0.8
+                                            font.family: mt.fontFamily
+                                            font.pixelSize: 9
+                                        }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: { LyricsService.setMachineLang(modelData.id); win.langOpen = false }
+                                    }
+                                }
+                            }
+                        }
+                        Item { width: langCol.width; height: 10 }
+                    }
+
+                    Column {
+                        id: fontCol
+                        width: parent.width
+                        visible: win.fontOpen
+                        spacing: 0
+
+                        Item {
+                            width: fontCol.width
+                            height: 36
+                            Item {
+                                id: fontBack
+                                x: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 28
+                                height: 28
+                                MaterialIcon { anchors.centerIn: parent; name: "chevron_left"; size: 18; color: mt.inkSub }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -4
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.fontOpen = false
+                                }
+                            }
+                            Text {
+                                anchors.left: fontBack.right
+                                anchors.leftMargin: 4
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: win.tr("Lyrics font", "歌词字体")
+                                color: mt.ink
+                                font.family: mt.fontFamily
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
+                            }
+                        }
+
+                        SettingRow {
+                            title: win.tr("Default", "默认")
+                            value: "Maple Mono NF CN"
+                            accent: LyricsService.lyricFont === ""
+                            onClicked: win.chooseFont("")
+                        }
+
+                        // Maple Mono NF CN: select it when present, install it when not.
+                        Item {
+                            width: fontCol.width
+                            height: 48
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.leftMargin: 2
+                                anchors.rightMargin: 2
+                                radius: 9
+                                color: mt.surfaceHover
+                                opacity: mapleArea.containsMouse ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 110 } }
+                            }
+                            Column {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                anchors.right: parent.right
+                                anchors.rightMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 1
+                                Text {
+                                    text: "Maple Mono NF CN"
+                                    color: mt.ink
+                                    font.family: mt.fontFamily
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                }
+                                Text {
+                                    width: parent.width
+                                    text: win.fontInstalling
+                                        ? win.tr("Downloading and installing (~150 MB)…", "正在下载安装（约 150 MB）…")
+                                        : win.mapleInstalled
+                                            ? win.tr("Installed · click to use", "已安装 · 点击使用")
+                                            : win.tr("One-click install (~150 MB)", "一键安装（约 150 MB）")
+                                    color: win.mapleInstalled ? mt.accentMint : mt.inkSub
+                                    font.family: mt.fontFamily
+                                    font.pixelSize: 11
+                                    elide: Text.ElideRight
+                                }
+                            }
+                            MouseArea {
+                                id: mapleArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                enabled: !win.fontInstalling
+                                onClicked: win.startFontInstall()
+                            }
+                        }
+
+                        Text {
+                            visible: win.fontStatus !== ""
+                            x: 12
+                            width: fontCol.width - 24
+                            text: win.fontStatus
+                            color: win.fontStatus === win.tr("Installed", "已安装") ? mt.accentMint : mt.accentCyan
+                            font.family: mt.fontFamily
+                            font.pixelSize: 11
+                            wrapMode: Text.WordWrap
+                        }
+                        Text {
+                            visible: win.fontFailed
+                            x: 12
+                            topPadding: 2
+                            text: win.tr("Open release page", "打开下载页")
+                            color: mt.accentCyan
+                            font.family: mt.fontFamily
+                            font.pixelSize: 11
+                            font.underline: releaseArea.containsMouse
+                            MouseArea {
+                                id: releaseArea
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: win.openMapleRelease()
+                            }
+                        }
+
+                        SearchField {
+                            id: fontSearch
+                            x: 8
+                            width: fontCol.width - 16
+                            hint: win.tr("Search fonts", "搜索字体")
+                            onTextChanged: win.fontFilter = text
+                        }
+
+                        Item { width: fontCol.width; height: 8 }
+
+                        Flow {
+                            x: 12
+                            width: fontCol.width - 24
+                            spacing: 8
+                            Repeater {
+                                model: win.filteredFonts
+                                delegate: Rectangle {
+                                    required property string modelData
+                                    width: Math.min(fontCol.width - 24, fontChipText.implicitWidth + 20)
+                                    height: 30
+                                    radius: 9
+                                    color: LyricsService.lyricFont === modelData ? mt.surfaceTint : mt.surfaceHover
+                                    border.width: LyricsService.lyricFont === modelData ? 1 : 0
+                                    border.color: mt.accentCyan
+                                    Text {
+                                        id: fontChipText
+                                        anchors.centerIn: parent
+                                        width: Math.min(implicitWidth, fontCol.width - 44)
+                                        text: modelData
+                                        color: LyricsService.lyricFont === modelData ? mt.accentCyan : mt.ink
+                                        font.family: mt.fontFamily
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: win.chooseFont(modelData)
+                                    }
+                                }
+                            }
+                        }
+                        Item { width: fontCol.width; height: 10 }
                     }
                 }
-            }
 
                 SekaiScrollBar {}
             }
 
-            WheelScroll { scroller: flick }
+            WheelScroll { scroller: (win.settingsOpen ? settingsFlick : flick) }
 
             // Opening the settings at the bottom of a long list: bring them into view once the
             // box has made room.

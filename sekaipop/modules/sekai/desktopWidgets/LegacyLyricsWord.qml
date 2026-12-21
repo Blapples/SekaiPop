@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import qs.services
 import qs.modules.common
 
 // One word of a lyric, drawn as a sticker with no card behind it, so it sits straight
@@ -45,7 +46,7 @@ Item {
 
         readonly property var mt: root.mt
         text: root.text
-        font.family: mt.fontFamily
+        font.family: (LyricsService.lyricFont !== "" ? LyricsService.lyricFont + ", " : "Maple Mono NF CN, ") + mt.fontFamily
         font.pixelSize: root.pixelSize
         font.weight: Font.DemiBold
         font.styleName: mt.fontStyleBold

@@ -5,6 +5,7 @@ import Quickshell.Io
 import qs.modules.common
 import "../modules/common/functions/LyricsMath.js" as LM
 import "../modules/common/functions/LyricsQuality.js" as LQ
+import "../modules/common/functions/ZhConvert.js" as ZC
 
 // The desktop lyrics widget's state (where it sits, whether it is shown, the sync nudge)
 // and the lyrics of the track that is playing. LyricsWidget.qml is the only thing that
@@ -67,10 +68,9 @@ Singleton {
     property bool alwaysOnTop: false
     // A second line under the sung one, whenever the source that is on has a translation of it.
     property bool showTranslation: true
-    // Language for the Google fallback when no source has a translation. Source-provided
-    // translations (NetEase, QQ, Kugou, ...) are shown as the source gives them.
-    property string machineLang: "en"
-    readonly property string spicyDashboardUrl: "https://developers.spicylyrics.org/dashboard"
+    // Target language for the machine-translation fallback. A source's own translation is used
+    // when it is in this language (in "language" priority), otherwise Google translates to it.
+    property string machineLang: "zh-CN"
     // Paint the lyrics with the playing track's cover colours instead of the shell theme.
     property bool coverColor: false
     // The playing track's cover palette as the lyrics widget worked it out (null: none read). Not
@@ -87,15 +87,39 @@ Singleton {
     // being sung and hops only as the next one comes (at most 0.32 s in the air), so each word is
     // squashed under it; false - the old bouncing ball, in the air for the whole word and touching
     // down only on each stamp. The hop's shape (quick fall) and the crouch are the same for both.
-    property bool markerStand: true
+    property bool markerStand: false
     // Which curve the line stack climbs with (the picker row): "spring" (the damped spring that
     // matches Apple's scroll, default) or "smooth" (the original cubic ease, no overshoot and no
     // stagger). A saved "bump" (the third curve, dropped) reads back as "spring".
     property string motionStyle: "spring"
+    // The picker menu language: "zh" (default for this build) or "en".
+    property string menuLang: "zh"
+    // Font for the lyric stickers: "" = the default stack (Maple Mono NF CN, then the theme
+    // font); a family name picked in the menu replaces the first entry.
+    property string lyricFont: ""
+    // Where the one-click installer puts Maple Mono NF CN (user fonts, no root).
+    readonly property string userFontDir: ((Quickshell.env("XDG_DATA_HOME") || ((Quickshell.env("HOME") || "") + "/.local/share")) + "/fonts/MapleMono-NF-CN")
+    // Fonts extracted by the installer are not in Qt's font database until loaded; these
+    // FontLoaders register them in this process as soon as fontLoadTick bumps.
+    property int fontLoadTick: 0
+    function loadUserFonts() { root.fontLoadTick += 1 }
+    function fontFileUrl(name) {
+        const dir = root.userFontDir.split("/").map(s => encodeURIComponent(s)).join("/")
+        return "file://" + dir + "/" + encodeURIComponent(name)
+    }
+    readonly property string spicyDashboardUrl: "https://developers.spicylyrics.org/dashboard"
     // GNOME's actual colour scheme, independent of the shell's saved light/dark mode.
     // UtilButtons.qml watches it the same way; the cover outline must follow the desktop,
     // not a stale ThemeService.dark value.
     property bool systemDark: true
+
+    FontLoader { source: LyricsService.fontLoadTick > 0 ? LyricsService.fontFileUrl("MapleMono-NF-CN-Regular.ttf") : "" }
+    FontLoader { source: LyricsService.fontLoadTick > 0 ? LyricsService.fontFileUrl("MapleMono-NF-CN-Medium.ttf") : "" }
+    FontLoader { source: LyricsService.fontLoadTick > 0 ? LyricsService.fontFileUrl("MapleMono-NF-CN-SemiBold.ttf") : "" }
+    FontLoader { source: LyricsService.fontLoadTick > 0 ? LyricsService.fontFileUrl("MapleMono-NF-CN-Bold.ttf") : "" }
+    FontLoader { source: LyricsService.fontLoadTick > 0 ? LyricsService.fontFileUrl("MapleMono-NF-CN-ExtraBold.ttf") : "" }
+    FontLoader { source: LyricsService.fontLoadTick > 0 ? LyricsService.fontFileUrl("MapleMono-NF-CN-Italic.ttf") : "" }
+    FontLoader { source: LyricsService.fontLoadTick > 0 ? LyricsService.fontFileUrl("MapleMono-NF-CN-BoldItalic.ttf") : "" }
 
     Process {
         running: true
@@ -170,46 +194,92 @@ Singleton {
     // A translation belongs to the words it was made for. Keyed per track AND per source, or the
     // next source's lines get the previous source's timings - which lands every line out of step,
     // or (when nothing lines up) leaves the subtitle empty.
-    readonly property string machineKey: root.trackId + "|" + root.source
+    readonly property string machineKey: root.trackId + "|" + root.source + "|" + root.machineLang
     // The last source the translation service refused to answer for (a captcha or an empty body),
     // so the reason can be shown instead of a silent nothing.
     property string machineBlocked: ""
     property string machineRetried: ""
+    // Google's public endpoint refused this network during this session (429 / captcha redirect).
+    // Skip straight to the Edge translator until the minute retry, so each batch does not spend a
+    // failed round trip before falling back.
+    property bool googleDown: false
     // A track whose providers may still be about to answer with a translation of their own.
     property string awaitingTranslation: ""
     // The track whose subtitle on screen came from the machine (so a later batch may add to it,
     // while a source's own translation, once there, must never be overwritten by one).
     property string machineApplied: ""
 
-    // Does this line want putting into Chinese? A Japanese or Korean line does (its own script),
-    // and so does one that is mostly Latin letters. A line that is mostly Han characters is
-    // Chinese already: asking would only hand it back. (Not a whole-song ratio: a Chinese track
-    // with one English line in it still gets that line translated, and a Japanese track whose
-    // choruses are English gets both.)
-    function lineNeedsMachine(text) {
+    // Script counts used by the target-language checks below. This is a heuristic, not a full
+    // language detector: it is enough to keep a Chinese source translation from being shown when
+    // the listener asked for English, and to leave lines already in the target script alone.
+    function scriptCounts(text) {
         const s = String(text || "")
-        let han = 0, kana = 0, hangul = 0, latin = 0
+        let han = 0, kana = 0, hangul = 0, latin = 0, cyr = 0, arab = 0, thai = 0, hebrew = 0, greek = 0, deva = 0
         for (let j = 0; j < s.length; j++) {
             const c = s.charCodeAt(j)
-            if (c >= 0x4e00 && c <= 0x9fff)
-                han++
-            else if (c >= 0x3040 && c <= 0x30ff)
-                kana++
-            else if (c >= 0xac00 && c <= 0xd7af)
-                hangul++
-            else if ((c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a))
-                latin++
+            if (c >= 0x4e00 && c <= 0x9fff) han++
+            else if (c >= 0x3040 && c <= 0x30ff) kana++
+            else if (c >= 0xac00 && c <= 0xd7af) hangul++
+            else if ((c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || (c >= 0xc0 && c <= 0x24f)) latin++
+            else if (c >= 0x400 && c <= 0x4ff) cyr++
+            else if (c >= 0x600 && c <= 0x6ff) arab++
+            else if (c >= 0xe00 && c <= 0xe7f) thai++
+            else if (c >= 0x590 && c <= 0x5ff) hebrew++
+            else if (c >= 0x370 && c <= 0x3ff) greek++
+            else if (c >= 0x900 && c <= 0x97f) deva++
         }
-        if (kana >= 2 || hangul >= 2)
-            return true
-        return latin > 0 && latin >= han
+        return { han: han, kana: kana, hangul: hangul, latin: latin, cyr: cyr, arab: arab, thai: thai, hebrew: hebrew, greek: greek, deva: deva }
+    }
+    function isChineseTarget(lang) {
+        return String(lang || "zh-CN").toLowerCase().indexOf("zh") === 0
+    }
+    function convertForLang(text, lang) {
+        const l = String(lang || "").toLowerCase()
+        if (l === "zh-tw" || l === "zh-hk" || l === "zh-hant")
+            return ZC.toTraditional(text)
+        if (l === "zh-cn" || l === "zh-sg" || l === "zh-hans")
+            return ZC.toSimplified(text)
+        return text
+    }
+    function targetScript(lang) {
+        const l = String(lang || "zh-CN").toLowerCase()
+        if (l.indexOf("zh") === 0) return "han"
+        if (l === "ja") return "kana"
+        if (l === "ko") return "hangul"
+        if (["ru","uk","bg","sr","be","kk","mk"].indexOf(l) >= 0) return "cyr"
+        if (["ar","fa","ur","ps","sd"].indexOf(l) >= 0) return "arab"
+        if (l === "th") return "thai"
+        if (l === "he" || l === "yi") return "hebrew"
+        if (l === "el") return "greek"
+        if (["hi","mr","ne","sa"].indexOf(l) >= 0) return "deva"
+        return "latin"
+    }
+    function lineNeedsMachine(text, lang) {
+        const s = String(text || "")
+        if (s.trim() === "") return false
+        const c = root.scriptCounts(s)
+        const t = root.targetScript(lang || root.machineLang)
+        if (t === "han") {
+            if (c.kana >= 2 || c.hangul >= 2) return true
+            return c.latin > 0 && c.latin >= c.han
+        }
+        if (t === "kana") return !(c.kana >= 2)
+        if (t === "hangul") return !(c.hangul >= 2)
+        if (t === "latin") {
+            const l = String(lang || root.machineLang).toLowerCase()
+            if (l.indexOf("en") === 0)
+                return c.han > 0 || c.kana > 0 || c.hangul > 0 || c.cyr > 0 || c.arab > 0 || c.thai > 0 || c.hebrew > 0 || c.greek > 0 || c.deva > 0
+            return true                      // non-English Latin target: machine translate every line
+        }
+        const have = t === "cyr" ? c.cyr : t === "arab" ? c.arab : t === "thai" ? c.thai : t === "hebrew" ? c.hebrew : t === "greek" ? c.greek : c.deva
+        return have < 2
     }
 
     function needsMachine(lines) {
         if (!lines || lines.length === 0)
             return false
         for (let i = 0; i < lines.length; i++)
-            if (root.lineNeedsMachine(lines[i].text))
+            if (root.lineNeedsMachine(lines[i].text, root.machineLang))
                 return true
         return false
     }
@@ -223,15 +293,15 @@ Singleton {
         const n = root.lines ? root.lines.filter(l => l.trans).length : 0
         if (n === 0)
             return root.machineBusy !== "" ? "asking" : "none"
-        return root.machineApplied === root.trackId ? "machine" : "source"
+        return root.machineApplied === root.machineKey ? "machine" : "source"
     }
     readonly property string translationOriginLabel: {
         switch (root.translationOrigin) {
-        case "machine": return "Machine translation (Google)"
-        case "source": return "Source translation (" + root.providerName(root.source) + ")"
-        case "asking": return "Machine translating…"
-        case "off": return "Off"
-        default: return "None"
+        case "machine": return "机器翻译"
+        case "source": return "歌词源翻译（" + root.providerName(root.source) + "）"
+        case "asking": return "正在机器翻译…"
+        case "off": return "已关闭"
+        default: return "暂无"
         }
     }
 
@@ -242,20 +312,53 @@ Singleton {
         return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s.toFixed(2)
     }
 
+    function bingTarget(lang) {
+        const l = String(lang || "zh-CN").toLowerCase()
+        if (l === "zh-cn" || l === "zh-sg" || l === "zh-hans") return "zh-Hans"
+        if (l === "zh-tw" || l === "zh-hk" || l === "zh-hant") return "zh-Hant"
+        return l
+    }
+    // Fallback when Google's public endpoint refuses this network (429 / captcha redirect):
+    // Edge's translator takes a JSON array and answers in the same order.
+    function bingTranslate(texts, cb) {
+        const body = JSON.stringify(texts)
+        const url = "https://edge.microsoft.com/translate/translatetext?to="
+            + encodeURIComponent(root.bingTarget(root.machineLang)) + "&isEnterpriseClient=false"
+        root.post(url, body, (status, answer) => {
+            if (status !== 200) { cb(null); return }
+            const arr = root.parseJson(answer)
+            if (!Array.isArray(arr) || arr.length !== texts.length) { cb(null); return }
+            const out = []
+            for (let i = 0; i < texts.length; i++) {
+                const item = arr[i]
+                const t = item && item.translations && item.translations[0]
+                    ? String(item.translations[0].text || "") : ""
+                out.push(t)
+            }
+            cb(out)
+        }, ["-H", "User-Agent: Mozilla/5.0"])
+    }
+
     function machineTranslate() {
         if (root.status !== "ready" || !root.showTranslation || root.linesSerial !== root.serial)
             return
         const track = root.trackId
-        if (track === "" || track === root.machineBusy)
+        const mkey = root.machineKey
+        if (track === "" || root.machineBusy === mkey)
             return
-        if (!root.lines || root.lines.length === 0 || root.lines.some(l => l.trans))
+        if (!root.lines || root.lines.length === 0)
+            return
+        // Chinese uses a domestic source's own translation when it has one; any other target
+        // language always goes through Google, even when a source supplied a Chinese translation.
+        if (root.isChineseTarget(root.machineLang) && root.lines.some(l => l.trans))
+            return
+        if (root.machineApplied === root.machineKey && root.lines.some(l => l.trans))
             return
         // A song that is already Chinese is left alone. (Before, the kept-translation lookup
         // below called this with `force` and slipped past this check: it asked Google to put
         // Chinese into Chinese for a whole track, all of which came back as the same text.)
         if (!root.needsMachine(root.lines))
             return
-        const mkey = root.machineKey
         const cached = root.machineCache[mkey]
         if (cached) {
             if (root.applyMachine(cached))
@@ -273,7 +376,7 @@ Singleton {
             root.machineSeen = seen
             const at = root.serial
             root.runScript(["get", Qt.md5(mkey + "#machine")], text => {
-                if (at !== root.serial)
+                if (at !== root.serial || root.machineKey !== mkey)
                     return
                 const o = root.parseJson(String(text).trim())
                 const tr = o && typeof o.trans === "string" ? o.trans : ""
@@ -289,13 +392,17 @@ Singleton {
             return
         }
         const serial = root.serial
-        root.machineBusy = track
+        root.machineBusy = mkey
+        // A source switch keeps the same serial (same track) but changes machineKey: an old
+        // source's request must not finish and paste its translation over the new source's lines.
+        const stale = () => serial !== root.serial || root.machineKey !== mkey
+        const stop = () => { if (root.machineBusy === mkey) root.machineBusy = "" }
         const asked = []
         for (let i = 0; i < root.lines.length; i++)
-            if (root.lines[i].text && root.lineNeedsMachine(root.lines[i].text))
+            if (root.lines[i].text && root.lineNeedsMachine(root.lines[i].text, root.machineLang))
                 asked.push(i)
         if (asked.length === 0) {
-            root.machineBusy = ""
+            stop()
             return
         }
         const out = {}
@@ -312,12 +419,12 @@ Singleton {
             return parts.length > 0 ? parts.join("\n") : ""
         }
         const step = k => {
-            if (serial !== root.serial) {
-                root.machineBusy = ""
+            if (stale()) {
+                stop()
                 return
             }
             if (k >= asked.length) {
-                root.machineBusy = ""
+                stop()
                 const text = flush()
                 if (text === "")
                     return
@@ -345,42 +452,80 @@ Singleton {
                     return
                 }
                 const n = batch[i]
+                const askBing = () => root.bingTranslate([root.lines[n].text], arr => {
+                    if (stale()) { stop(); return }
+                    if (Array.isArray(arr) && arr[0])
+                        out[n] = arr[0]
+                    oneByOne(i + 1, then)
+                })
+                if (root.googleDown) {
+                    askBing()
+                    return
+                }
                 const u = "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=" + encodeURIComponent(root.machineLang) + "&q="
                     + encodeURIComponent(root.lines[n].text)
                 root.http(u, (s2, b2) => {
-                    if (serial !== root.serial) {
-                        root.machineBusy = ""
+                    if (stale()) {
+                        stop()
                         return
                     }
                     const a2 = s2 === 200 ? root.parseJson(b2) : null
                     const item = Array.isArray(a2) && a2.length > 0 ? a2[0] : null
                     const t = Array.isArray(item) ? item[0] : (typeof item === "string" ? item : "")
-                    if (typeof t === "string" && t !== "")
+                    if (typeof t === "string" && t !== "") {
                         out[n] = t
-                    oneByOne(i + 1, then)
+                        oneByOne(i + 1, then)
+                    } else {
+                        root.googleDown = true
+                        askBing()
+                    }
                 }, ["-H", "User-Agent: Mozilla/5.0"])
             }
+            const googleFailed = (status) => {
+                stop()
+                if (root.machineBlocked !== mkey) {
+                    root.machineBlocked = mkey
+                    console.log("[lyrics] machine translation refused (HTTP " + status + "); the "
+                        + "translate service is blocking this network, not a fault in the lyrics")
+                }
+                if (root.machineRetried !== mkey) {
+                    root.machineRetried = mkey
+                    machineRetry.restart()
+                }
+            }
+            const askBingBatch = status => {
+                root.bingTranslate(batch.map(n => root.lines[n].text), arr => {
+                    if (stale()) {
+                        stop()
+                        return
+                    }
+                    if (Array.isArray(arr) && arr.length === batch.length) {
+                        for (let i = 0; i < batch.length; i++)
+                            if (arr[i]) out[batch[i]] = arr[i]
+                        const partial = flush()
+                        if (partial !== "")
+                            root.applyMachine(partial)
+                        step(k + 10)
+                    } else {
+                        googleFailed(status)
+                    }
+                })
+            }
+            if (root.googleDown) {
+                askBingBatch(0)
+                return
+            }
             root.http(url, (status, body) => {
-                if (serial !== root.serial) {
-                    root.machineBusy = ""
+                if (stale()) {
+                    stop()
                     return
                 }
-                // A refused answer (a captcha page, a redirect to "sorry", or nothing at all) used to
-                // just be an empty batch: the subtitle stayed blank and nothing said why. Name it,
-                // stop here - asking again once per line would be the same wall 36 times over, ten
-                // seconds each - and try once more a minute later in case it was a passing block.
+                // A refused answer (a captcha page, a redirect to "sorry", or nothing at all): try
+                // the Edge translator before giving up on this network.
                 const html = typeof body === "string" && body.replace(/^\s+/, "").charAt(0) === "<"
                 if (status !== 200 || html) {
-                    root.machineBusy = ""
-                    if (root.machineBlocked !== mkey) {
-                        root.machineBlocked = mkey
-                        console.log("[lyrics] machine translation refused (HTTP " + status + "); the "
-                            + "translate service is blocking this network, not a fault in the lyrics")
-                    }
-                    if (root.machineRetried !== mkey) {
-                        root.machineRetried = mkey
-                        machineRetry.restart()
-                    }
+                    root.googleDown = true
+                    askBingBatch(status)
                     return
                 }
                 const arr = root.parseJson(body)
@@ -408,13 +553,23 @@ Singleton {
         step(0)
     }
 
+    function clearTransLines() {
+        if (!root.lines) return
+        for (let i = 0; i < root.lines.length; i++) {
+            root.lines[i].trans = ""
+            root.lines[i].transT = undefined
+            root.lines[i].transEnd = undefined
+        }
+    }
     function applyMachine(lrc) {
         if (!lrc || !root.lines || root.lines.length === 0)
             return false
-        if (root.lines.some(l => l.trans) && root.machineApplied !== root.trackId)
-            return false                      // a source's own came in first: it wins
-        LM.attachTranslation(root.lines, lrc)
-        root.machineApplied = root.trackId
+        if (root.isChineseTarget(root.machineLang) && root.lines.some(l => l.trans) && root.machineApplied === "")
+            return false                      // Chinese: a source's own came in first: it wins
+        if (root.lines.some(l => l.trans) && root.machineApplied !== root.machineKey)
+            root.clearTransLines()            // non-Chinese target or another language: replace it
+        LM.attachTranslation(root.lines, root.convertForLang(lrc, root.machineLang))
+        root.machineApplied = root.machineKey
         root.linesQuietly = true
         root.linesTranslationOnly = true
         root.lines = root.lines.slice()
@@ -437,12 +592,25 @@ Singleton {
             return
         root.showTranslation = true
         root.persist()
-        if (root.lines.some(l => l.trans))
-            return                          // the lines on screen already carry it
+        if (root.lines.some(l => l.trans)) {
+            if (root.machineApplied === root.machineKey)
+                return
+            if (root.isChineseTarget(root.machineLang) && root.machineApplied === "")
+                return                      // Chinese: a source's own translation is already here
+            root.refreshTranslation()       // other target language, or an older machine result
+            return
+        }
+        // Non-Chinese target: always machine-translate the words on screen. A source's Chinese
+        // translation is irrelevant here, so do not move to another source for it.
+        if (!root.isChineseTarget(root.machineLang)) {
+            root.machineTranslate()
+            return
+        }
         // The source on screen has none: this session's text for it, or move to a source that
         // has one (never another source's translation on these words: the lines would not line up).
-        const own = (root.transCache[root.trackId] || {})[root.source]
-        if (own && root.attachTranslationNow(own))
+        // Only a Chinese target accepts a source-provided translation.
+        const own = root.isChineseTarget(root.machineLang) ? (root.transCache[root.trackId] || {})[root.source] : ""
+        if (own && root.attachTranslationNow(root.convertForLang(own, root.machineLang)))
             return
         const ids = root.translationProviderIds
         const pinned = root.trackSources[root.trackId] || ""
@@ -841,16 +1009,50 @@ Singleton {
         root.motionStyle = v === "smooth" ? "smooth" : "spring"
         root.persist()
     }
-    function setMachineLang(v) {
-        root.machineLang = String(v || "en")
-        root.persist()
-        root.machineTranslate()
-    }
     function toggleMotionStyle() {
         root.setMotionStyle(root.motionStyle === "smooth" ? "spring" : "smooth")
     }
-    // The Apple Music source (Spicy Lyrics) needs a developer key. Store it in settings.json
-    // only; an empty key puts the picker back into its "needs key" state.
+    function setMachineLang(v) {
+        const lang = String(v || "zh-CN")
+        const changed = root.machineLang !== lang
+        if (changed)
+            root.machineLang = lang
+        // Picking a language is an explicit request for the subtitle: turn translation on too, so
+        // choosing English never leaves the user staring at a hidden "off" switch with nothing
+        // on screen.
+        const enabling = !root.showTranslation
+        if (enabling)
+            root.showTranslation = true
+        root.persist()
+        if (changed || enabling)
+            root.refreshTranslation()
+    }
+    function refreshTranslation() {
+        if (!root.showTranslation || !root.lines || root.lines.length === 0)
+            return
+        // Clear whatever subtitle is on screen first. For a Chinese target the source's own
+        // translation is re-attached with the target script conversion: switching Simplified <->
+        // Traditional has to convert the text even when the source translation is already showing.
+        const own = root.isChineseTarget(root.machineLang)
+            ? ((root.transCache[root.trackId] || {})[root.source] || "") : ""
+        root.machineBusy = ""
+        root.machineApplied = ""
+        root.clearTransLines()
+        root.linesQuietly = true
+        root.linesTranslationOnly = true
+        root.lines = root.lines.slice()
+        if (own && root.attachTranslationNow(root.convertForLang(own, root.machineLang)))
+            return
+        root.machineTranslate()
+    }
+    function setMenuLang(v) {
+        root.menuLang = String(v || "zh") === "en" ? "en" : "zh"
+        root.persist()
+    }
+    function setLyricFont(v) {
+        root.lyricFont = String(v || "").trim()
+        root.persist()
+    }
     function setSpicyKey(v) {
         const key = String(v || "").trim()
         SettingsService.set("lyrics.spicyKey", key)
@@ -873,16 +1075,16 @@ Singleton {
     // In the order they are liked: the first is the one whose lyrics win when two are as good
     // (same kind of timing, same length). `hint` says what kind of timing the provider usually has (the picker itself only says what each found for the song on now).
     readonly property var providers: [
-        { id: "spicy", name: "Apple Music", hint: "word by word, through the Spicy Lyrics Apple API" },
-        { id: "netease", name: "NetEase Cloud Music", hint: "word by word where it has it, else line synced" },
-        { id: "qq", name: "QQ Music", hint: "word by word with QRC, else line synced" },
-        { id: "kuwo", name: "Kuwo Music", hint: "line synced" },
-        { id: "boidu", name: "Boidu", hint: "Better Lyrics: word by word, Apple Music timing" },
-        { id: "lyricsplus", name: "LyricsPlus", hint: "word by word where it has it" },
-        { id: "lrclib", name: "LRCLIB", hint: "line synced, open database" },
-        { id: "youtubemusic", name: "YouTube Music", hint: "line synced, as YouTube Music shows it" },
-        { id: "simpmusic", name: "SimpMusic", hint: "community lyrics, found by YouTube video" },
-        { id: "kugou", name: "Kugou Music", hint: "word by word with KRC" }
+        { id: "spicy", name: "苹果音乐 Apple Music", hint: "逐字，走 Spicy Lyrics 的苹果接口" },
+        { id: "netease", name: "网易云音乐", hint: "有逐字就用逐字，否则整行" },
+        { id: "qq", name: "QQ 音乐", hint: "有 QRC 时逐字，否则整行" },
+        { id: "kuwo", name: "酷我音乐", hint: "整行同步" },
+        { id: "boidu", name: "Boidu 歌词库", hint: "Better Lyrics：逐字，苹果的时间轴" },
+        { id: "lyricsplus", name: "LyricsPlus 歌词库", hint: "有逐字时用逐字" },
+        { id: "lrclib", name: "LRCLIB 歌词库", hint: "整行同步，开放数据库" },
+        { id: "youtubemusic", name: "YouTube Music", hint: "整行同步，跟 YouTube Music 一致" },
+        { id: "simpmusic", name: "SimpMusic 歌词库", hint: "社区歌词，按 YouTube 视频找" },
+        { id: "kugou", name: "酷狗音乐", hint: "有 KRC 时逐字" }
     ]
     readonly property var providerIds: root.providers.map(p => p.id)
 
@@ -1208,12 +1410,6 @@ Singleton {
             return
         ctx.done = true
         root.finalizeNow(ctx)
-        if (!root.showTranslation || root.linesSerial !== root.serial || root.lines.length === 0)
-            return
-        if (root.lines.some(l => l.trans))
-            return
-        // Everything the providers had to say is in, and what is on screen has no translation.
-        root.fillTranslation(ctx)
     }
 
     // Get a translation under the words that are on. A source that has one of its own is worth
@@ -1221,11 +1417,12 @@ Singleton {
     // a line out of step - unless the words on screen are word-by-word: that timing is worth more
     // than the source's own translation, and a machine one fills in under it instead.
     function fillTranslation(ctx) {
-        if (!root.showTranslation || root.lines.length === 0 || root.lines.some(l => l.trans))
+        if (!root.showTranslation || root.lines.length === 0
+                || (root.isChineseTarget(root.machineLang) && root.lines.some(l => l.trans)))
             return
-        // The words' own provider's translation beats any kept machine translation.
-        const own = (root.transCache[root.trackId] || {})[root.source]
-        if (own && root.attachTranslationNow(own))
+        // Chinese uses the words' own provider translation; other targets use Google.
+        const own = root.isChineseTarget(root.machineLang) ? (root.transCache[root.trackId] || {})[root.source] : ""
+        if (own && root.attachTranslationNow(root.convertForLang(own, root.machineLang)))
             return
         const mkey = root.machineKey
         // A kept machine translation is already exact for these lines: do not sit through the
@@ -1477,6 +1674,7 @@ Singleton {
     signal linesReplacing()
     property var pendingLines: null
     property int pendingSerial: 0
+    property var pendingCtx: null
     Timer {
         id: pendingLinesTimer
         interval: 170
@@ -1484,10 +1682,24 @@ Singleton {
             if (!root.pendingLines || root.pendingSerial !== root.serial)
                 return
             const lines = root.pendingLines
+            const ctx = root.pendingCtx
             root.pendingLines = null
+            root.pendingCtx = null
             root.lines = lines
             root.linesSerial = root.pendingSerial
+            root.afterPublish(ctx, lines)
         }
+    }
+    // The dictionary tokeniser runs asynchronously, so a line only exists after `publish()`.
+    // Translation used to be asked for in `finalize()`, before those lines were on screen: the
+    // request saw the old lines (or none) and the new lines arrived without a subtitle until the
+    // translation button was flicked off and on. Ask again once the lines are actually live.
+    function afterPublish(ctx, lines) {
+        if (!root.showTranslation || !lines || lines.length === 0)
+            return
+        if (root.isChineseTarget(root.machineLang) && lines.some(l => l.trans))
+            return
+        root.fillTranslation(ctx)
     }
     function publish(ctx, lines, quiet) {
         if (ctx.serial !== root.serial)
@@ -1499,17 +1711,20 @@ Singleton {
             const wasPending = root.pendingLines !== null
             root.pendingLines = lines
             root.pendingSerial = ctx.serial
+            root.pendingCtx = ctx
             if (!wasPending)
                 root.linesFadingOut()
             pendingLinesTimer.restart()
             return
         }
         root.pendingLines = null
+        root.pendingCtx = null
         pendingLinesTimer.stop()
         if (root.lines.length > 0)
             root.linesReplacing()
         root.lines = lines
         root.linesSerial = ctx.serial
+        root.afterPublish(ctx, lines)
     }
 
     function validTokens(text, toks) {
@@ -1534,8 +1749,10 @@ Singleton {
         // drift, and a translation pasted a line out of step looks worse than none
         const transText = got.trans || ((root.transCache[ctx.id] || {})[from] || "")
         if (transText) {
-            LM.attachTranslation(parsedLines, transText)
-            root.machineApplied = ""
+            if (root.isChineseTarget(root.machineLang)) {
+                LM.attachTranslation(parsedLines, root.convertForLang(transText, root.machineLang))
+                root.machineApplied = ""
+            }
             if (got.trans)
                 root.noteTranslation(ctx.id, from, got.trans)
         }
@@ -2488,7 +2705,7 @@ Singleton {
         out += "translation: " + (root.translationProviderIds.length > 0 ? root.translationProviderIds.join(", ") : "none")
             + (root.showTranslation ? (root.translationAvailable ? " (on)" : " (on, nothing to show)") : " (off)") + "\n"
         const translated = root.lines ? root.lines.filter(l => l.trans).length : 0
-        const transOrigin = root.translationOrigin === "machine" ? "machine (Google)"
+        const transOrigin = root.translationOrigin === "machine" ? "machine"
             : root.translationOrigin === "source" ? "source: " + root.source : root.translationOrigin
         const machineNote = (root.machineBlocked !== "" && root.machineBlocked === root.machineKey)
             ? " (machine refused by the service)" : ""
@@ -2665,6 +2882,8 @@ Singleton {
             markerJump: root.markerJump,
             markerStand: root.markerStand,
             motionStyle: root.motionStyle,
+            menuLang: root.menuLang,
+            lyricFont: root.lyricFont,
             offsets: root.offsets
         })
     }
@@ -2710,6 +2929,10 @@ Singleton {
                 root.markerStand = s.markerStand
             if (typeof s.motionStyle === "string")
                 root.motionStyle = s.motionStyle === "smooth" ? "smooth" : "spring"
+            if (s.menuLang === "en" || s.menuLang === "zh")
+                root.menuLang = s.menuLang
+            if (typeof s.lyricFont === "string")
+                root.lyricFont = s.lyricFont
             if (typeof s.source === "string" && (s.source === "auto" || root.providerIds.indexOf(s.source) >= 0))
                 root.preferred = s.source
             const pins = {}
@@ -2811,6 +3034,7 @@ Singleton {
         id: machineRetry
         interval: 60000
         onTriggered: {
+            root.googleDown = false
             if (root.showTranslation)
                 root.machineTranslate()
         }

@@ -171,7 +171,7 @@ Item {
     // LyricsService.markerJump: off, the old handover (fade out, grow in on the first word).
     property bool markerJump: true
     // LyricsService.markerStand: off, the old bouncing ball (in the air the whole word; see hopTime).
-    property bool markerStand: true
+    property bool markerStand: false
     // How long the crossing takes: 300 ms, or half the time between the two lines when they come
     // quicker than that.
     // Exponential brake (ease-out expo): leaves at full speed and halves it every tenth of the
@@ -235,6 +235,10 @@ Item {
     property real rate: 4.2
     property real cx: 0
     property real cy: 0
+    // Bumped when the word row or its cells change size, so the marker re-reads its targets
+    // (see `ax`/`bx` in the marker).
+    property int layoutTick: 0
+    onToksChanged: layoutTick++
 
     // ===== being taken over / taking over =====
     // `held`: how much of `rush` is in force at this moment: full while this line is sung and
@@ -564,7 +568,11 @@ Item {
         // centred in the holder rather than sitting at x = 0, so the row's own offset belongs in the
         // answer: the marker, the landing puffs and the sign-off are all children of the holder and
         // would otherwise be drawn at the row's left edge instead of over its words.
-        return it ? row.x + it.x + it.gapW + it.fullW / 2 : 0
+        // While the Repeater is still building (a row rebuilt by a far seek or a new track), itemAt
+        // is null: fall back to the middle of the row, never to 0 - 0 is the holder's LEFT EDGE,
+        // which put the diamond in the air left of the first word until something else forced a
+        // re-read of this binding.
+        return it ? row.x + it.x + it.gapW + it.fullW / 2 : row.x + row.implicitWidth / 2
     }
 
     // Where a word ends on screen: the paint stops there.
@@ -730,7 +738,8 @@ Item {
             // holder is what the moving stack measures, and what the velocity-blur layer draws into,
             // so it has to hold whichever of the two rows is wider or the ends get cut away.
             : Math.max(1, Math.max(row.implicitWidth,
-                                   line.hasBg ? bgRow.width : 0) + 2 * line.sidePad)
+                                   line.hasBg ? bgRow.width : 0,
+                                   line.shownHasText ? transRow.implicitWidth : 0) + 2 * line.sidePad)
         height: line.blank
             ? Math.max(line.px * 1.4, line.hasBg ? bgRow.height + line.px * 0.8 : 0)
             : row.implicitHeight + 2 * (line.pad + line.motionPad)
@@ -851,6 +860,7 @@ Item {
 
         Row {
             id: row
+            onImplicitWidthChanged: line.layoutTick++
             // The holder may be wider than this row, because a backing voice can hang out past it on
             // both sides. The row is what the line actually is, so it stays centred: the extra width
             // is split evenly. Written as a difference rather than by reading holder.width back into
@@ -874,6 +884,7 @@ Item {
             Repeater {
                 id: reps
                 model: line.toks
+                onCountChanged: line.layoutTick++
 
                 delegate: Item {
                     id: cell
@@ -1163,7 +1174,11 @@ Item {
 
             // (the words' places are only known once the row has been laid out, hence the
             // look at its width)
-            readonly property bool laidOut: row.implicitWidth > 0
+            readonly property bool laidOut: row.implicitWidth > 0 && reps.count > 0
+            // Re-read `ax`/`bx` when the Repeater builds or the row re-lays out. Reading only
+            // `itemAt(i)`'s properties gives QML no dependency while that item is still null, so
+            // the old 0 (holder's left edge) stuck after a far-seek rebuild.
+            readonly property int layoutTick: line.layoutTick
             // ===== it stands on the words =====
             // The dot belongs to the word being sung: it sits on that word's CENTRE for as long as
             // the word lasts and is only briefly in the air between two of them (LyricsLine.hopP,
@@ -1174,8 +1189,8 @@ Item {
             readonly property int thereM: Math.min(marker.hereM + 1, Math.max(0, line.mainIdx.length - 1))
             readonly property int here: line.mainIdx.length > 0 ? line.mainIdx[marker.hereM] : 0
             readonly property int there: line.mainIdx.length > 0 ? line.mainIdx[marker.thereM] : 0
-            readonly property real ax: laidOut ? line.center(here) : 0
-            readonly property real bx: laidOut ? line.center(there) : 0
+            readonly property real ax: { layoutTick; return laidOut ? line.center(here) : holder.width / 2 }
+            readonly property real bx: { layoutTick; return laidOut ? line.center(there) : holder.width / 2 }
             readonly property real arch: line.crossing ? LM.arch(line.crossC) : LM.hopArch(marker.hopP)
             readonly property real hopDistance: Math.abs(marker.bx - marker.ax)
             readonly property real distanceK: LQ.distanceHop ? LM.hopHeight(marker.hopDistance, line.px) : 1
@@ -1748,6 +1763,9 @@ Item {
             }
             spacing: Math.round(line.transPx * 0.3)
             x: Math.round(row.x + (row.implicitWidth - transRow.width) / 2)
+            // A long subtitle must not run past the card (or past the holder's blur layer):
+            // shrink it as a whole rather than letting the two ends get cut away.
+            readonly property real fitK: LM.fit(transRow.width, line.maxW - 16)
             // Tucked close under the sung line, and it comes in from ABOVE (the voice above
             // comes in from below), so the two never move the same way.
             // Rounded only where it settles: rounding every frame of the slide makes it step.
@@ -1766,8 +1784,8 @@ Item {
             transform: Scale {
                 origin.x: transRow.width / 2
                 origin.y: 0
-                xScale: (0.965 + 0.035 * line.transIn) * (1 - 0.025 * line.transExit)
-                yScale: (0.965 + 0.035 * line.transIn) * (1 - 0.025 * line.transExit)
+                xScale: (0.965 + 0.035 * line.transIn) * (1 - 0.025 * line.transExit) * transRow.fitK
+                yScale: (0.965 + 0.035 * line.transIn) * (1 - 0.025 * line.transExit) * transRow.fitK
             }
 
             Repeater {

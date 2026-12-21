@@ -6,13 +6,13 @@ import "../../common/functions/LyricsMath.js" as LM
 // flipped, so the two states can be compared by flicking it. Each kind uses the lyrics' own curves
 // (LyricsMath), so what the title does is what the lyrics will do.
 //
-//   rise   character float  on: each character floats up by how long it is "sung", the word drops whole
+//   rise   逐字上浮    on: each character floats up by how long it is "sung", the word drops whole
 //                     on the last beat; off: the colour sweep alone
-//   jump   diamond line jump  a diamond crosses the title, then on: arcs back onto the first character as
+//   jump   菱形跨行跳跃 a diamond crosses the title, then on: arcs back onto the first character as
 //                     onto a new line; off: fades out on the last and grows in on the first
-//   stand  diamond stands on words  on: the diamond stands on each character and hops late; off: it bounces the
+//   stand  菱形踩字    on: the diamond stands on each character and hops late; off: it bounces the
 //                     whole way, touching down only on each beat
-//   climb  line motion  the title climbs in from below with the stack's curve: the damped spring, or
+//   climb  换行运动    the title climbs in from below with the stack's curve: the damped spring, or
 //                     the cubic ease (`style`)
 Item {
     id: root
@@ -56,12 +56,17 @@ Item {
     }
     readonly property bool live: (running || manual) && t > 0
 
-    // ---- the beats: one character each, the last one held ----
-    readonly property int n: Math.max(1, text.length)
+    // ---- the beats: one word each (same tokeniser as the lyrics), the last one held ----
+    readonly property var parts: {
+        const toks = LM.tokens(root.text)
+        return toks.length > 0 ? toks : [{ s: root.text, gap: false }]
+    }
+    readonly property int n: Math.max(1, root.parts.length)
+    readonly property real gapWidth: Math.max(3, Math.round(root.pixelSize * 0.30))
     readonly property real beat0: 0.12
     readonly property var lens: {
         const out = []
-        // Diamond stands on words needs beats long enough for standing to show: on a 0.22 s beat a 0.14 s hop is
+        // 菱形踩字 needs beats long enough for standing to show: on a 0.22 s beat a 0.14 s hop is
         // nearly the whole beat, and the two states looked the same.
         const b = root.kind === "stand" ? 0.40 : (root.n > 4 ? 0.17 : 0.22)
         for (let i = 0; i < root.n; i++) out.push(i === root.n - 1 ? 0.36 : b)
@@ -83,7 +88,7 @@ Item {
     // ---- the diamond's hop between characters (jump / stand) ----
     function centre(i) {
         const it = rep.itemAt(Math.max(0, Math.min(root.n - 1, i)))
-        return it ? it.x + it.width / 2 : 0
+        return it ? it.x + it.glyphCenter : 0
     }
     readonly property bool hasDiamond: kind === "jump" || kind === "stand"
     // x, lift (0..1) and opacity of the diamond at time t
@@ -117,7 +122,7 @@ Item {
                  lift: LM.hopArch(p), op: 1, sc: 1 }
     }
 
-    // ---- the climb (line motion) ----
+    // ---- the climb (换行运动) ----
     readonly property real climbY: {
         if (root.kind !== "climb" || !root.live) return 0
         const p = Math.min(1, root.t / 0.85)
@@ -133,19 +138,27 @@ Item {
         opacity: root.climbOp
         Repeater {
             id: rep
-            model: root.text.length
-            delegate: Text {
+            model: root.parts
+            delegate: Item {
                 id: ch
+                required property var modelData
                 required property int index
-                text: root.text.charAt(index)
-                font.family: root.fontFamily
-                font.pixelSize: root.pixelSize
-                font.weight: Font.DemiBold
+                readonly property real glyphCenter: txt.x + txt.implicitWidth / 2
+                width: txt.implicitWidth + (modelData.gap ? root.gapWidth : 0)
+                height: txt.implicitHeight
+                Text {
+                    id: txt
+                    x: ch.modelData.gap ? root.gapWidth : 0
+                    text: ch.modelData.s
+                    font.family: root.fontFamily
+                    font.pixelSize: root.pixelSize
+                    font.weight: Font.DemiBold
+                    color: ch.sung ? root.accent : root.ink
+                    Behavior on color { ColorAnimation { duration: 90 } }
+                }
                 // the sweep: a character turns to the accent as it is sung (rise / stand)
                 readonly property bool sung: root.live && (root.kind === "rise" || root.kind === "stand")
                     && root.t >= root.startOf(index) && root.t < root.cycle - 0.05
-                color: ch.sung ? root.accent : root.ink
-                Behavior on color { ColorAnimation { duration: 90 } }
                 // rise: up by how long it has been sung, all down together on the last beat
                 readonly property real riseY: {
                     if (root.kind !== "rise" || !root.on || !root.live) return 0
@@ -173,7 +186,7 @@ Item {
                 transform: [
                     Translate { y: -ch.riseY },
                     Scale {
-                        origin.x: ch.width / 2
+                        origin.x: ch.glyphCenter
                         origin.y: ch.height
                         yScale: 1 - 0.10 * ch.hit
                         xScale: 1 + 0.05 * ch.hit

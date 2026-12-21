@@ -7,8 +7,7 @@ import qs.modules.common
 // off is the outline icon in the ink colour, on is the solid icon in the accent. Switching
 // presses the icon in - a short squash toward its foot and back, the same landing the
 // diamond makes - and switching off pulls it out (a stretch). With `tilt` (the pin) the
-// icon leans while out and stands straight up as it is pushed in, and a small contact
-// shadow appears at its tip while it is in.
+// icon leans while out and stands straight up as it is pushed in.
 Item {
     id: key
     width: 22
@@ -53,18 +52,6 @@ Item {
 
     opacity: !key.usable ? 0.22 : (key.on ? 1.0 : (key.hot ? 0.95 : 0.5))
     Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-
-    // contact shadow at the pin's foot, only while it is in
-    Rectangle {
-        visible: key.tilt
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: parent.height - 3
-        width: 9 * (1 + 0.25 * Math.max(0, key.squash))
-        height: 3
-        radius: 1.5
-        color: "black"
-        opacity: 0.35 * key.inK
-    }
 
     Item {
         id: glyph
