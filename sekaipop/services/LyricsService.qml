@@ -70,7 +70,7 @@ Singleton {
     property bool showTranslation: true
     // Target language for the machine-translation fallback. A source's own translation is used
     // when it is in this language (in "language" priority), otherwise Google translates to it.
-    property string machineLang: "zh-CN"
+    property string machineLang: "en"
     // Paint the lyrics with the playing track's cover colours instead of the shell theme.
     property bool coverColor: false
     // The playing track's cover palette as the lyrics widget worked it out (null: none read). Not
@@ -98,13 +98,13 @@ Singleton {
     // font); a family name picked in the menu replaces the first entry.
     property string lyricFont: ""
     // Where the one-click installer puts Maple Mono NF CN (user fonts, no root).
-    readonly property string userFontDir: ((Quickshell.env("XDG_DATA_HOME") || ((Quickshell.env("HOME") || "") + "/.local/share")) + "/fonts/MapleMono-NF-CN")
+    readonly property string mapleDir: ((Quickshell.env("XDG_DATA_HOME") || ((Quickshell.env("HOME") || "") + "/.local/share")) + "/fonts/MapleMono-NF-CN")
     // Fonts extracted by the installer are not in Qt's font database until loaded; these
     // FontLoaders register them in this process as soon as fontLoadTick bumps.
     property int fontLoadTick: 0
     function loadUserFonts() { root.fontLoadTick += 1 }
     function fontFileUrl(name) {
-        const dir = root.userFontDir.split("/").map(s => encodeURIComponent(s)).join("/")
+        const dir = root.mapleDir.split("/").map(s => encodeURIComponent(s)).join("/")
         return "file://" + dir + "/" + encodeURIComponent(name)
     }
     readonly property string spicyDashboardUrl: "https://developers.spicylyrics.org/dashboard"

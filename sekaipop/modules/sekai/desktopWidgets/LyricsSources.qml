@@ -97,8 +97,8 @@ PanelWindow {
         const list = win.fontList || []
         return q === "" ? list : list.filter(f => f.toLowerCase().indexOf(q) >= 0)
     }
-    readonly property string lyricFontStack: (LyricsService.lyricFont !== "" ? LyricsService.lyricFont + ", " : "Maple Mono NF CN, ") + mt.fontFamily
-    readonly property string lyricFontLabel: LyricsService.lyricFont === "" ? win.tr("Default", "默认") : LyricsService.lyricFont
+    readonly property string lyricFontStack: mt.lyricsFontStack(LyricsService.lyricFont)
+    readonly property string lyricLabel: LyricsService.lyricFont === "" ? win.tr("Default", "默认") : LyricsService.lyricFont
     function refreshFonts() {
         const seen = {}
         const out = []
@@ -1860,7 +1860,7 @@ PanelWindow {
 
                 SettingRow {
                     title: win.tr("Lyrics font", "歌词字体")
-                    value: win.lyricFontLabel
+                    value: win.lyricLabel
                     accent: true
                     onClicked: { win.openFontPage(); settingsFlick.contentY = 0 }
                 }
@@ -2416,7 +2416,8 @@ PanelWindow {
                 SekaiScrollBar {}
             }
 
-            WheelScroll { scroller: (win.settingsOpen ? settingsFlick : flick) }
+            WheelScroll { scroller: flick }
+            WheelScroll { scroller: settingsFlick }
 
             // Opening the settings at the bottom of a long list: bring them into view once the
             // box has made room.

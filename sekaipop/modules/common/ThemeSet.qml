@@ -382,6 +382,9 @@ QtObject {
     // restart rather than leaving the texts in Qt's fallback font.
     readonly property string defaultFontFamily: SF.DEFAULT_FAMILY
     readonly property string fontFamily: SF.resolve(SettingsService.get("appearance.shellFont"), Qt.fontFamilies(), defaultFontFamily)
+    // Lyric text: the family picked in the lyrics picker ("" = ShellFont.js LYRICS_FAMILY),
+    // then the shell font as fallback.
+    function lyricsFontStack(chosen) { return SF.lyricsStack(chosen, fontFamily) }
     readonly property int fontSize: 16
 
     // Icons: the Solar Icon Set (assets/icons, SVG), drawn by MaterialIcon.qml

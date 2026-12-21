@@ -46,7 +46,7 @@ Item {
 
         readonly property var mt: root.mt
         text: root.text
-        font.family: (LyricsService.lyricFont !== "" ? LyricsService.lyricFont + ", " : "Maple Mono NF CN, ") + mt.fontFamily
+        font.family: mt.lyricsFontStack(LyricsService.lyricFont)
         font.pixelSize: root.pixelSize
         font.weight: Font.DemiBold
         font.styleName: mt.fontStyleBold

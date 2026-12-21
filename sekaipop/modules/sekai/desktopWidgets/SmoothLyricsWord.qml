@@ -109,7 +109,7 @@ Item {
             x: root.edge; y: root.edge
             text: root.text
             color: "white"
-            font.family: (LyricsService.lyricFont !== "" ? LyricsService.lyricFont + ", " : "Maple Mono NF CN, ") + root.mt.fontFamily
+            font.family: root.mt.lyricsFontStack(LyricsService.lyricFont)
             font.pixelSize: root.pixelSize
             font.weight: Font.DemiBold
             font.styleName: root.mt.fontStyleBold
