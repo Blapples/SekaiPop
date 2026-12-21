@@ -189,7 +189,7 @@ Item {
             const spring = Math.sin(Math.PI * Math.min(1, u / 0.45)) * 0.16
             root.hSize = (s0 + (size - s0) * e) * (1 + spring)
             root.hRot = rot * e
-            root.hEdge = 1 - root.smooth(u / 0.6)
+            root.hEdge = 1
             if (u >= 1)
                 root.stop()
         }
@@ -217,8 +217,9 @@ Item {
         y: Math.round(root.hy - height / 2)
         scale: root.hSize / Math.max(1, standIn.size)
         rotation: root.hRot
-        // The bead has an outline and the diamond none: it draws out as it flies.
-        strokeColor: Qt.rgba(root.outline.r, root.outline.g, root.outline.b, root.outline.a * root.hEdge)
+        // Both the bead and the line's diamond carry the same outline; keep it for the whole
+        // flight instead of fading it out and exposing the white rim light underneath.
+        strokeColor: root.outline
         strokeWidth: 1.5
         fillColor: standIn.mt.accentMint
     }

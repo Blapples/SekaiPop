@@ -1605,7 +1605,7 @@ Item {
                 paintPulse: Math.max(marker.pulseSmooth, marker.glowEnv)
                 size: Math.round(line.px * 0.32)
                 fillColor: marker.normalFill
-                strokeColor: mt.colBorder
+                strokeColor: line.outlineColor
                 strokeWidth: 1.5
             }
         }

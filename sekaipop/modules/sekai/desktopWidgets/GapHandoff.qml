@@ -229,8 +229,9 @@ Item {
         scale: root.hSize / Math.max(1, standIn.size)
         rotation: root.hRot
         opacity: root.hAlpha
-        // The diamond has no outline; the bead has one - it draws in as the flight lands.
-        strokeColor: Qt.rgba(root.outline.r, root.outline.g, root.outline.b, root.outline.a * root.hEdge)
+        // The diamond and the bead both carry the outline; keep it through the flight so the
+        // take-off does not expose the white rim light for a frame.
+        strokeColor: root.outline
         strokeWidth: 1.5
         fillColor: Qt.rgba(
             standIn.mt.accentMint.r + (1.0 - standIn.mt.accentMint.r) * (1.0 - root.hLit) * 0.9,
