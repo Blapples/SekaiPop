@@ -24,8 +24,9 @@ var LYRICS_FAMILY = "Maple Mono NF CN";
 
 // The font stack for lyric text: the picked family (or LYRICS_FAMILY), then the shell font.
 function lyricsStack(chosen, shellFamily) {
-    var first = clean(chosen) !== "" ? clean(chosen) : LYRICS_FAMILY;
-    return first + ", " + shellFamily;
+    // One family only: QML font.family takes a single name, and a comma-joined
+    // stack matches no installed font, so the choice silently did nothing.
+    return clean(chosen) !== "" ? clean(chosen) : LYRICS_FAMILY;
 }
 
 // A typed or saved name, tidied: a string, spaces trimmed. Anything else is "".
