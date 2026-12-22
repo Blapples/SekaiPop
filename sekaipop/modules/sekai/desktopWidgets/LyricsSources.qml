@@ -1880,7 +1880,7 @@ PanelWindow {
                             }
                         }
 
-                        // Global lyric delay: + is later, - is earlier, tap the value to reset.
+                        // Global lyric offset: + is later, - is earlier, tap the value to reset.
                         Item {
                             width: settingsCol.width
                             height: 42
@@ -1902,7 +1902,7 @@ PanelWindow {
                                 anchors.left: parent.left
                                 anchors.leftMargin: 12
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: win.tr("Lyric delay", "歌词延迟")
+                                text: win.tr("Lyric offset", "歌词偏移")
                                 color: mt.ink
                                 font.family: mt.fontFamily
                                 font.pixelSize: 14
@@ -1956,6 +1956,90 @@ PanelWindow {
                                         onPressAndHold: delayPlusTimer.start()
                                         onReleased: delayPlusTimer.stop()
                                         Timer { id: delayPlusTimer; interval: 90; repeat: true; onTriggered: LyricsService.nudgeAll(-50) }
+                                    }
+                                }
+                            }
+                        }
+
+
+                        // This song's offset only (remembered per track): + is later, - is
+                        // earlier, tap the value to clear it for this song.
+                        Item {
+                            width: settingsCol.width
+                            height: 42
+                            opacity: LyricsService.trackId !== "" ? 1 : 0.45
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.leftMargin: 2
+                                anchors.rightMargin: 2
+                                radius: 9
+                                color: mt.surfaceHover
+                                opacity: trackDelayArea.containsMouse ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 110 } }
+                            }
+                            MouseArea {
+                                id: trackDelayArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                            }
+                            Text {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: win.tr("This song offset", "当前歌曲偏移")
+                                color: mt.ink
+                                font.family: mt.fontFamily
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                            }
+                            Row {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 14
+                                Text {
+                                    text: "\u2212"
+                                    color: mt.inkSub
+                                    font.family: mt.fontFamily
+                                    font.pixelSize: 16
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -6
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: LyricsService.setTrackOffset(LyricsService.trackOffsetMs + 50)
+                                        onPressAndHold: trackDelayMinusTimer.start()
+                                        onReleased: trackDelayMinusTimer.stop()
+                                        Timer { id: trackDelayMinusTimer; interval: 90; repeat: true; onTriggered: LyricsService.setTrackOffset(LyricsService.trackOffsetMs + 50) }
+                                    }
+                                }
+                                Text {
+                                    width: 64
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: (-LyricsService.trackOffsetMs) + " ms"
+                                    color: LyricsService.trackOffsetMs !== 0 ? mt.accentCyan : mt.inkSub
+                                    font.family: mt.fontFamily
+                                    font.pixelSize: 12
+                                    font.weight: LyricsService.trackOffsetMs !== 0 ? Font.DemiBold : Font.Normal
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -5
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: LyricsService.setTrackOffset(0)
+                                    }
+                                }
+                                Text {
+                                    text: "+"
+                                    color: mt.inkSub
+                                    font.family: mt.fontFamily
+                                    font.pixelSize: 16
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -6
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: LyricsService.setTrackOffset(LyricsService.trackOffsetMs - 50)
+                                        onPressAndHold: trackDelayPlusTimer.start()
+                                        onReleased: trackDelayPlusTimer.stop()
+                                        Timer { id: trackDelayPlusTimer; interval: 90; repeat: true; onTriggered: LyricsService.setTrackOffset(LyricsService.trackOffsetMs - 50) }
                                     }
                                 }
                             }
