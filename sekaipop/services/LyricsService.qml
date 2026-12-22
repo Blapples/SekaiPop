@@ -92,8 +92,8 @@ Singleton {
     // matches Apple's scroll, default) or "smooth" (the original cubic ease, no overshoot and no
     // stagger). A saved "bump" (the third curve, dropped) reads back as "spring".
     property string motionStyle: "spring"
-    // The picker menu language: "zh" (default for this build) or "en".
-    property string menuLang: "zh"
+    // The picker menu language: "en" (default) or "zh".
+    property string menuLang: "en"
     // Font for the lyric stickers: "" = the default stack (Maple Mono NF CN, then the theme
     // font); a family name picked in the menu replaces the first entry.
     property string lyricFont: ""
@@ -1079,7 +1079,7 @@ Singleton {
         root.machineTranslate()
     }
     function setMenuLang(v) {
-        root.menuLang = String(v || "zh") === "en" ? "en" : "zh"
+        root.menuLang = String(v || "en") === "zh" ? "zh" : "en"
         root.persist()
     }
     function setLyricFont(v) {
