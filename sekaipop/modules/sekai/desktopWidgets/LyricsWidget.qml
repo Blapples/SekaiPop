@@ -259,16 +259,11 @@ PanelWindow {
                 win.shownOnce = true
         } else if (win.want) {
             fadeOut.stop()
-            // Start from fully dissolved and give the layer a beat to map:
-            // starting the clock in the same frame as the remap lets the
-            // map + first frame eat the whole entrance.
-            win.reveal = 0
             popIn.duration = win.shownOnce ? 420 : 560
             win.shownOnce = true
-            popDelay.restart()
+            popIn.restart()
         } else {
             popIn.stop()
-            popDelay.stop()
             fadeOut.restart()
         }
     }
@@ -280,12 +275,6 @@ PanelWindow {
         to: 1
         duration: 560
         easing.type: Easing.OutCubic
-    }
-
-    Timer {
-        id: popDelay
-        interval: 80
-        onTriggered: if (win.want) popIn.restart()
     }
 
     NumberAnimation {
@@ -1140,18 +1129,8 @@ PanelWindow {
     Component.onCompleted: {
         PcCavaService.demand(1)
         win.clockPlaying = win.playing
-        // Rebuilt after an unload (state already loaded): play the entrance
-        // instead of snapping in. First launch loads state after this, and
-        // the unarmed want change snaps as before.
-        if (win.want && LyricsService.loaded) {
-            win.reveal = 0
-            win.shownOnce = true
-            popIn.duration = 420
-            popDelay.restart()
-        } else {
-            win.reveal = win.want ? 1 : 0
-            win.shownOnce = win.want
-        }
+        win.reveal = win.want ? 1 : 0
+        win.shownOnce = win.want
         win.place()
         latencyProc.running = true
     }
