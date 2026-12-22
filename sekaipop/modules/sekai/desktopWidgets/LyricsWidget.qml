@@ -79,14 +79,20 @@ import "../../common/functions/PaletteMath.js" as PM
 PanelWindow {
     id: win
 
-    readonly property var baseTheme: Theme.of(screen)
+    // A local copy of this monitor's theme, so the lyrics appearance
+    // choice (light / dark / auto) only repaints the lyrics surfaces.
+    readonly property var baseTheme: ThemeSet {
+        pal: Theme.of(win.screen).pal
+        darkOverride: LyricsService.lyricsDark
+    }
     // A local copy of the theme on the playing track's cover colours. Nothing outside this
     // widget reads it, so turning cover colour on never repaints the bar, the dock or apps.
     readonly property var coverTheme: ThemeSet {
         pal: win.coverPal || ThemeService.palette
+        darkOverride: LyricsService.lyricsDark
     }
     readonly property var mt: (LyricsService.coverColor && win.coverPal) ? win.coverTheme : win.baseTheme
-    readonly property bool darkMode: LyricsService.systemDark || ThemeService.dark
+    readonly property bool darkMode: LyricsService.lyricsDark
 
     property var coverColors: []
     // Worked out whenever the cover is being read - with cover colour on, and also while the source

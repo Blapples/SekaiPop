@@ -27,11 +27,17 @@ PanelWindow {
     id: win
 
     // This monitor's theme: Theme.of() gives the shell's own unless the monitor has one.
-    readonly property var baseTheme: Theme.of(screen)
+    // A local copy of this monitor's theme, so the lyrics appearance
+    // choice (light / dark / auto) only repaints the lyrics surfaces.
+    readonly property var baseTheme: ThemeSet {
+        pal: Theme.of(win.screen).pal
+        darkOverride: LyricsService.lyricsDark
+    }
     // With cover colour on, the picker wears the lyrics' cover palette (LyricsWidget publishes it),
     // so the two read as one thing; a local copy, nothing else is repainted.
     readonly property var coverTheme: ThemeSet {
         pal: LyricsService.coverPal || ThemeService.palette
+        darkOverride: LyricsService.lyricsDark
     }
     readonly property var mt: (LyricsService.coverColor && LyricsService.coverPal) ? win.coverTheme : win.baseTheme
 
@@ -865,7 +871,7 @@ PanelWindow {
                 x: 5
                 y: 5
                 width: card.innerWidth
-                height: card.contentH
+                height: Math.max(0, card.contentH)
                 contentWidth: width
                 contentHeight: col.implicitHeight
                 clip: true
@@ -1420,61 +1426,139 @@ PanelWindow {
                     opacity: 0.18
                 }
 
-                Item {
-                    width: col.width
-                    height: 34
-
-                    Item {
-                        id: optionsToggle
-                        x: 4
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: optLabel.implicitWidth + optArrow.width + 20
-                        height: 24
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 12
-                            color: mt.surfaceHover
-                            opacity: optionsArea.containsMouse || win.optionsOpen ? 1 : 0.55
-                            Behavior on opacity { NumberAnimation { duration: 110 } }
-                        }
-
-                        Text {
-                            id: optLabel
-                            x: 10
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: win.tr("Settings", "设置")
-                            color: win.optionsOpen ? mt.accentCyan : mt.inkSub
-                            font.family: mt.fontFamily
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-
-                        MaterialIcon {
-                            id: optArrow
-                            anchors.right: parent.right
-                            anchors.rightMargin: 8
-                            anchors.verticalCenter: parent.verticalCenter
-                            name: "chevron_right"
-                            size: 15
-                            color: mt.inkSub
-                        }
-
-                        MouseArea {
-                            id: optionsArea
-                            anchors.fill: parent
-                            anchors.margins: -4
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: { win.settingsOpen = true; win.langOpen = false; win.fontOpen = false }
-                        }
-                    }
-                }
-
-
+                // Room to scroll the last rows clear of the pinned footer.
+                Item { width: col.width; height: 40 }
             }
 
                 SekaiScrollBar {}
+            }
+
+
+            // Settings entry, pinned under the source list so a short card
+            // never hides it below the fold.
+            Item {
+                id: settingsFooter
+                x: 5
+                y: 5 + Math.max(0, card.contentH - 34)
+                width: card.innerWidth
+                height: 34
+                visible: !win.settingsOpen
+                z: 2
+
+                // The list scrolls under the footer and fades into the card
+                // colour instead of being cut off by a solid strip.
+                Rectangle {
+                    x: 0
+                    y: -30
+                    width: parent.width
+                    height: 64
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: Qt.rgba(mt.surface.r, mt.surface.g, mt.surface.b, 0) }
+                        GradientStop { position: 0.47; color: Qt.rgba(mt.surface.r, mt.surface.g, mt.surface.b, 0.92) }
+                        GradientStop { position: 1; color: mt.surface }
+                    }
+                }
+
+                        Item {
+                            id: optionsToggle
+                            x: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: optLabel.implicitWidth + optArrow.width + 20
+                            height: 24
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 12
+                                color: mt.surfaceHover
+                                opacity: optionsArea.containsMouse || win.optionsOpen ? 1 : 0.55
+                                Behavior on opacity { NumberAnimation { duration: 110 } }
+                            }
+
+                            Text {
+                                id: optLabel
+                                x: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: win.tr("Settings", "设置")
+                                color: win.optionsOpen ? mt.accentCyan : mt.inkSub
+                                font.family: mt.fontFamily
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                            }
+
+                            MaterialIcon {
+                                id: optArrow
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: "chevron_right"
+                                size: 15
+                                color: mt.inkSub
+                            }
+
+                            MouseArea {
+                                id: optionsArea
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: { win.settingsOpen = true; win.langOpen = false; win.fontOpen = false }
+                            }
+                        }
+            }
+
+            // Settings header, pinned above the scrolling settings so the
+            // way back is always in sight, however short the card is.
+            Item {
+                id: settingsHeader
+                x: 5
+                y: 5
+                width: card.innerWidth
+                height: 36
+                visible: win.settingsOpen
+                z: 3
+                // Settings scroll under the header and fade into the card
+                // colour instead of being cut off by a solid strip.
+                Rectangle {
+                    x: 0
+                    y: 0
+                    width: parent.width
+                    height: 66
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: mt.surface }
+                        GradientStop { position: 0.55; color: Qt.rgba(mt.surface.r, mt.surface.g, mt.surface.b, 0.92) }
+                        GradientStop { position: 1; color: Qt.rgba(mt.surface.r, mt.surface.g, mt.surface.b, 0) }
+                    }
+                }
+                Item {
+                    id: settingsBack
+                    x: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 28
+                    height: 28
+                    MaterialIcon { anchors.centerIn: parent; name: "chevron_left"; size: 18; color: mt.inkSub }
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (win.langOpen) win.langOpen = false
+                            else if (win.fontOpen) win.fontOpen = false
+                            else win.settingsOpen = false
+                        }
+                    }
+                }
+                Text {
+                    anchors.left: settingsBack.right
+                    anchors.leftMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: win.langOpen ? win.tr("Translation language", "翻译语言")
+                        : win.fontOpen ? win.tr("Lyrics font", "歌词字体")
+                        : win.tr("Settings", "设置")
+                    color: mt.ink
+                    font.family: mt.fontFamily
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
+                }
             }
 
             Flickable {
@@ -1482,7 +1566,7 @@ PanelWindow {
                 x: 5
                 y: 5
                 width: card.innerWidth
-                height: card.contentH
+                height: Math.max(0, card.contentH)
                 contentWidth: width
                 contentHeight: settingsHost.height
                 clip: true
@@ -1500,42 +1584,14 @@ PanelWindow {
                 Item {
                     id: settingsHost
                     width: settingsFlick.width
-                    height: (win.langOpen ? langCol.implicitHeight : win.fontOpen ? fontCol.implicitHeight : settingsCol.implicitHeight) + 12
+                    height: (win.langOpen ? langCol.implicitHeight : win.fontOpen ? fontCol.implicitHeight : settingsCol.implicitHeight) + 48
 
                     Column {
                         id: settingsCol
+                        y: 36
                         width: parent.width
                         visible: !win.langOpen && !win.fontOpen
                         spacing: 0
-
-                        Item {
-                            width: settingsCol.width
-                            height: 36
-                            Item {
-                                id: settingsBack
-                                x: 6
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 28
-                                height: 28
-                                MaterialIcon { anchors.centerIn: parent; name: "chevron_left"; size: 18; color: mt.inkSub }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    anchors.margins: -4
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: { win.settingsOpen = false; win.langOpen = false; win.fontOpen = false }
-                                }
-                            }
-                            Text {
-                                anchors.left: settingsBack.right
-                                anchors.leftMargin: 4
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: win.tr("Settings", "设置")
-                                color: mt.ink
-                                font.family: mt.fontFamily
-                                font.pixelSize: 15
-                                font.weight: Font.DemiBold
-                            }
-                        }
 
                         Item {
                             width: settingsCol.width
@@ -1764,6 +1820,63 @@ PanelWindow {
                                 font.pixelSize: 11
                                 font.weight: Font.Bold
                                 font.letterSpacing: 0.8
+                            }
+                        }
+
+                        // Light / dark / auto, like the menu language row.
+                        Item {
+                            width: settingsCol.width
+                            height: 42
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.leftMargin: 2
+                                anchors.rightMargin: 2
+                                radius: 9
+                                color: mt.surfaceHover
+                                opacity: appearanceArea.containsMouse ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 110 } }
+                            }
+                            MouseArea {
+                                id: appearanceArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                            }
+                            Text {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: win.tr("Appearance", "外观")
+                                color: mt.ink
+                                font.family: mt.fontFamily
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                            }
+                            Row {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 14
+                                Repeater {
+                                    model: [
+                                        { id: "light", en: "Light", zh: "浅色" },
+                                        { id: "dark", en: "Dark", zh: "深色" },
+                                        { id: "auto", en: "Auto", zh: "自动" }
+                                    ]
+                                    delegate: Text {
+                                        required property var modelData
+                                        text: win.tr(modelData.en, modelData.zh)
+                                        color: LyricsService.appearance === modelData.id ? mt.accentCyan : mt.inkSub
+                                        font.family: mt.fontFamily
+                                        font.pixelSize: 12
+                                        font.weight: LyricsService.appearance === modelData.id ? Font.DemiBold : Font.Normal
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            anchors.margins: -5
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: LyricsService.setAppearance(modelData.id)
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -2152,38 +2265,10 @@ PanelWindow {
 
                     Column {
                         id: langCol
+                        y: 36
                         width: parent.width
                         visible: win.langOpen
                         spacing: 0
-
-                        Item {
-                            width: langCol.width
-                            height: 36
-                            Item {
-                                id: langBack
-                                x: 6
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 28
-                                height: 28
-                                MaterialIcon { anchors.centerIn: parent; name: "chevron_left"; size: 18; color: mt.inkSub }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    anchors.margins: -4
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: win.langOpen = false
-                                }
-                            }
-                            Text {
-                                anchors.left: langBack.right
-                                anchors.leftMargin: 4
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: win.tr("Translation language", "翻译语言")
-                                color: mt.ink
-                                font.family: mt.fontFamily
-                                font.pixelSize: 15
-                                font.weight: Font.DemiBold
-                            }
-                        }
 
                         Text {
                             x: 12
@@ -2247,38 +2332,10 @@ PanelWindow {
 
                     Column {
                         id: fontCol
+                        y: 36
                         width: parent.width
                         visible: win.fontOpen
                         spacing: 0
-
-                        Item {
-                            width: fontCol.width
-                            height: 36
-                            Item {
-                                id: fontBack
-                                x: 6
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 28
-                                height: 28
-                                MaterialIcon { anchors.centerIn: parent; name: "chevron_left"; size: 18; color: mt.inkSub }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    anchors.margins: -4
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: win.fontOpen = false
-                                }
-                            }
-                            Text {
-                                anchors.left: fontBack.right
-                                anchors.leftMargin: 4
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: win.tr("Lyrics font", "歌词字体")
-                                color: mt.ink
-                                font.family: mt.fontFamily
-                                font.pixelSize: 15
-                                font.weight: Font.DemiBold
-                            }
-                        }
 
                         SettingRow {
                             title: win.tr("Default", "默认")

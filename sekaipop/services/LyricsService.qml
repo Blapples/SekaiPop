@@ -112,6 +112,18 @@ Singleton {
     // UtilButtons.qml watches it the same way; the cover outline must follow the desktop,
     // not a stale ThemeService.dark value.
     property bool systemDark: true
+    // Lyrics appearance: "light" / "dark" pin the lyrics surfaces, "auto"
+    // follows the system colour scheme. Only the lyrics widget and its
+    // picker read lyricsDark; the rest of the shell keeps ThemeService.
+    property string appearance: "auto"
+    readonly property bool lyricsDark: root.appearance === "dark" ? true
+        : root.appearance === "light" ? false : root.systemDark
+    function setAppearance(next) {
+        if (next !== "light" && next !== "dark" && next !== "auto")
+            return
+        root.appearance = next
+        root.persist()
+    }
 
     FontLoader { source: LyricsService.fontLoadTick > 0 ? LyricsService.fontFileUrl("MapleMono-NF-CN-Regular.ttf") : "" }
     FontLoader { source: LyricsService.fontLoadTick > 0 ? LyricsService.fontFileUrl("MapleMono-NF-CN-Medium.ttf") : "" }
@@ -2942,6 +2954,7 @@ Singleton {
             motionStyle: root.motionStyle,
             menuLang: root.menuLang,
             lyricFont: root.lyricFont,
+            appearance: root.appearance,
             offsets: root.offsets
         })
     }
@@ -2991,6 +3004,8 @@ Singleton {
                 root.menuLang = s.menuLang
             if (typeof s.lyricFont === "string")
                 root.lyricFont = s.lyricFont
+            if (s.appearance === "light" || s.appearance === "dark" || s.appearance === "auto")
+                root.appearance = s.appearance
             if (typeof s.source === "string" && (s.source === "auto" || root.providerIds.indexOf(s.source) >= 0))
                 root.preferred = s.source
             const pins = {}
