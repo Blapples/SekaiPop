@@ -1880,6 +1880,87 @@ PanelWindow {
                             }
                         }
 
+                        // Global lyric delay: + is later, - is earlier, tap the value to reset.
+                        Item {
+                            width: settingsCol.width
+                            height: 42
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.leftMargin: 2
+                                anchors.rightMargin: 2
+                                radius: 9
+                                color: mt.surfaceHover
+                                opacity: delayArea.containsMouse ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 110 } }
+                            }
+                            MouseArea {
+                                id: delayArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                            }
+                            Text {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: win.tr("Lyric delay", "歌词延迟")
+                                color: mt.ink
+                                font.family: mt.fontFamily
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                            }
+                            Row {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 14
+                                Text {
+                                    text: "\u2212"
+                                    color: mt.inkSub
+                                    font.family: mt.fontFamily
+                                    font.pixelSize: 16
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -6
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: LyricsService.nudgeAll(50)
+                                        onPressAndHold: delayMinusTimer.start()
+                                        onReleased: delayMinusTimer.stop()
+                                        Timer { id: delayMinusTimer; interval: 90; repeat: true; onTriggered: LyricsService.nudgeAll(50) }
+                                    }
+                                }
+                                Text {
+                                    width: 64
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: (-LyricsService.syncMs) + " ms"
+                                    color: LyricsService.syncMs !== 0 ? mt.accentCyan : mt.inkSub
+                                    font.family: mt.fontFamily
+                                    font.pixelSize: 12
+                                    font.weight: LyricsService.syncMs !== 0 ? Font.DemiBold : Font.Normal
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -5
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: LyricsService.setSync(0)
+                                    }
+                                }
+                                Text {
+                                    text: "+"
+                                    color: mt.inkSub
+                                    font.family: mt.fontFamily
+                                    font.pixelSize: 16
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -6
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: LyricsService.nudgeAll(-50)
+                                        onPressAndHold: delayPlusTimer.start()
+                                        onReleased: delayPlusTimer.stop()
+                                        Timer { id: delayPlusTimer; interval: 90; repeat: true; onTriggered: LyricsService.nudgeAll(-50) }
+                                    }
+                                }
+                            }
+                        }
+
                 // Paint the lyric stickers with the playing track's cover colours. This is
                 // deliberately local to the lyrics widget; the rest of the shell keeps its theme.
                 Item {
