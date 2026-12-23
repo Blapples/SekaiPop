@@ -2063,10 +2063,21 @@ Singleton {
                 s = s.slice(0, -3)
             return s.trim()
         }
-        root.searchSong(ctx, "qq", "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?format=json&new_json=1&p=1&n=8&t=0&aggr=1&cr=1&catZhida=1&lossless=0&flag_qc=0&platform=yqq.json&needNewCode=0&inCharset=utf8&outCharset=utf-8&w=",
+        // Search goes through the web player's musicu gateway now: the old client_search_cp
+        // endpoint answers 500. No comm block - with comm.ct=24 the gateway answers code 0
+        // with an empty song list (verified 2026-12-23).
+        root.searchSong(ctx, "qq", q => ({
+                            url: "https://u.y.qq.com/cgi-bin/musicu.fcg",
+                            body: JSON.stringify({ req: {
+                                method: "DoSearchForQQMusicDesktop",
+                                module: "music.search.SearchCgiService",
+                                param: { num_per_page: 8, page_num: 1, query: q, search_type: 0 }
+                            } })
+                        }),
                         body => {
                             const o = root.parseJson(body)
-                            const list = o && o.data && o.data.song ? o.data.song.list : null
+                            const list = o && o.req && o.req.data && o.req.data.body && o.req.data.body.song
+                                ? o.req.data.body.song.list : null
                             if (!Array.isArray(list))
                                 return null
                             return list.map(s => ({
@@ -2722,9 +2733,12 @@ Singleton {
                 return
             }
             const cs_i = qs[i].c
-            const url = base + encodeURIComponent(qs[i].q)
+            // base is a URL prefix for a GET search, or a function building {url, body} for a
+            // POST search (QQ's musicu gateway).
+            const spec = typeof base === "function" ? base(qs[i].q) : null
+            const url = spec ? spec.url : base + encodeURIComponent(qs[i].q)
             console.log("[lyrics] " + name + " search " + url)
-            root.http(url, (status, body) => {
+            const answer = (status, body) => {
                 if (ctx.serial !== root.serial)
                     return
                 if (status === 200 && root.throttledBody(body)) {
@@ -2754,7 +2768,11 @@ Singleton {
                     return
                 }
                 fetchOne(id, st, res => res ? cb(res) : next(i + 1))
-            }, heads)
+            }
+            if (spec)
+                root.post(url, spec.body, answer, heads)
+            else
+                root.http(url, answer, heads)
         }
         next(0)
     }
