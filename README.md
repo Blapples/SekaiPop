@@ -107,6 +107,8 @@ Most shells pick one look and theme it. SekaiPop starts from a single design lan
 | **A normal user with `sudo`** | Don't run the installer as root |
 | **An AUR helper** (`yay` or `paru`) | The installer can build `yay-bin` for you if you have none |
 
+On **NixOS**, use the flake instead of the installer: [NixOS](docs/NIXOS.md).
+
 > [!IMPORTANT]
 > GPU drivers are **never** touched by the installer. Install your own (especially NVIDIA) before you start.
 

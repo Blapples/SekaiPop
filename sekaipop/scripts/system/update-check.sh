@@ -35,6 +35,10 @@
 #      you a newer version exists.)
 #   4. Otherwise: status=nosource.
 #
+# A copy in the Nix store (the flake, docs/NIXOS.md) is checked like an installed
+# copy, but `apply` refuses: the store is read-only, and the flake's lock file
+# says which version runs, so updating is `nix flake update` and a rebuild.
+#
 # Only the shell's own files are updated. Hyprland config and packages come from
 # install.sh (bash <(curl -fsSL .../get.sh)).
 
@@ -76,6 +80,7 @@ ref="$SEKAIPOP_REF"
 [ -n "$ref" ] || ref=$(mark ref)
 { [ -n "$ref" ] && [ "$ref" != HEAD ]; } || ref=main
 is_managed() { ! is_git && have_git; }
+is_nix() { case "$herep" in "${NIX_STORE_DIR:-/nix/store}"/*) return 0 ;; esac; return 1; }
 short() { printf '%s' "$1" | cut -c1-7; }
 
 remote_head() {
@@ -184,7 +189,10 @@ case "$cmd" in
         git -C "$root" log --pretty=format:'%h|%s|%cr' -n 30 'HEAD..@{u}' 2>/dev/null
         ;;
     apply)
-        if is_git; then
+        if is_nix; then
+            echo "installed with Nix: run nix flake update sekaipop, then rebuild"
+            exit 1
+        elif is_git; then
             has_up || { echo "this clone has no upstream branch"; exit 1; }
             out=$(git -C "$root" pull --ff-only 2>&1); rc=$?
             printf '%s\n' "$out" | tail -n 1

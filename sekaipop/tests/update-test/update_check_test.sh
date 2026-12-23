@@ -50,4 +50,11 @@ expect "repo layout: git mode" "$($G info)" "git=yes"
 expect "repo layout: rev is the upstream head" "$($G check)" "rev="
 cd "$t/work" && git fetch -q && echo "// local" >> sekaipop/shell.qml && git commit -qam local && git push -q origin main
 expect "repo layout: current after push" "$($G check)" "status=current"
+# A copy in the Nix store (the flake): checked like an installed copy, never applied.
+mkdir -p "$t/store/abc-sekaipop" && cp -a "$inst" "$t/store/abc-sekaipop/sekaipop"
+N="sh $t/store/abc-sekaipop/sekaipop/scripts/system/update-check.sh"
+expect "nix store: still checks" "$(NIX_STORE_DIR="$t/store" $N check)" "status="
+out=$(NIX_STORE_DIR="$t/store" $N apply); rc=$?
+[ "$rc" != 0 ] && [ ! -d "$t/store/abc-sekaipop/sekaipop.previous" ] && ok "nix store: apply refuses, nothing moved" || bad "nix store apply (exit $rc)"
+expect "nix store: says to update the flake" "$out" "nix flake update"
 [ $fail = 0 ] && echo "all passed" || { echo "FAILED"; exit 1; }
