@@ -1147,6 +1147,42 @@ console.log("providers ok")
         "the [opp] duet flag survives krcToLrc into parseLrc")
 }
 {
+    // LRCLIB Lyricsfile: YAML lines with per-word start_ms; plain: after them is not read.
+    const y = ["version: '1.0'", "metadata:", "  title: X", "lines:",
+        "- text: I'm not a fan", "  start_ms: 9520", "  end_ms: 11992", "  words:",
+        "  - text: 'I''m '", "    start_ms: 9520",
+        "  - text: 'not '", "    start_ms: 9688",
+        "  - text: fan", "    start_ms: 11808",
+        "- text: plain line here", "  start_ms: 14080", "  end_ms: 16689",
+        "plain: |", "  I'm not a fan", "", "  plain line here"].join("\n")
+    const lf = LM.lyricsfileToLrc(y)
+    assert.strictEqual(lf.word, true, "a Lyricsfile with words is word timed")
+    const ll = LM.parseLrc(lf.text)
+    const sung = ll.filter(l => l.text !== "")
+    assert.strictEqual(sung.length, 2, "the plain: block is not read as lines")
+    assert.strictEqual(sung[0].text, "I'm not fan", "doubled '' is one quote, trailing spaces kept")
+    assert.deepStrictEqual(sung[0].marks.map(m => m.t), [9.52, 9.688, 11.808], "one mark per word")
+    near(sung[0].end, 11.992, 1e-6)
+    const plainLine = sung[1]
+    assert.strictEqual(plainLine.text, "plain line here", "a line with no words stays a line")
+    assert.ok(!plainLine.marks || plainLine.marks.length === 0)
+    // no words anywhere: line timing only, and nothing at all is not a lyric
+    const lo = LM.lyricsfileToLrc("lines:\n- text: only a line\n  start_ms: 1000\n  end_ms: 2000\n")
+    assert.strictEqual(lo.word, false)
+    assert.strictEqual(lo.text, "[00:01.000]only a line")
+    assert.strictEqual(LM.lyricsfileToLrc(null).text, "")
+    assert.strictEqual(LM.lyricsfileToLrc("").word, false)
+    // pickBest: a word-timed record wins among cuts that fit, not over one that fits better
+    const wordRec = { duration: 201, hasWordSync: true, lyricsfile: "lines: []", syncedLyrics: "[00:01.00]y" }
+    assert.strictEqual(LM.pickBest([{ duration: 200, syncedLyrics: "[00:01.00]x" }, wordRec], 200), wordRec,
+        "word timing beats a closer line-synced record of the same cut")
+    const farWord = { duration: 204, hasWordSync: true, lyricsfile: "lines: []", syncedLyrics: "[00:01.00]y" }
+    assert.strictEqual(LM.pickBest([farWord, { duration: 200, syncedLyrics: "[00:01.00]x" }], 200).duration, 200,
+        "a word-timed record of another cut does not win")
+    assert.strictEqual(LM.pickBest([{ duration: 200, hasWordSync: true, lyricsfile: "lines: []", syncedLyrics: "" }], 200).duration, 200,
+        "a word-timed record with no syncedLyrics is still a candidate")
+}
+{
     // Spicy Lyrics: Body.Content[].Lead.Syllables[] in seconds, IsPartOfWord grouping the word.
     const body = { Type: "Syllable", source: "apple_music", Content: [
         { Lead: { Syllables: [

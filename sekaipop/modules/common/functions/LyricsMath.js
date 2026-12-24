@@ -2341,16 +2341,30 @@ function candidates(artist, title) {
 function pickBest(results, duration) {
     var best = null
     var bestDiff = 1e9
+    var bestWord = false
     for (var i = 0; i < (results ? results.length : 0); i++) {
         var r = results[i]
-        if (!r || typeof r.syncedLyrics !== "string" || r.syncedLyrics.trim() === "")
+        if (!r)
+            continue
+        var hasSynced = typeof r.syncedLyrics === "string" && r.syncedLyrics.trim() !== ""
+        // LRCLIB word timing lives in the Lyricsfile, not in syncedLyrics (see lyricsfileToLrc).
+        var hasWord = r.hasWordSync === true && typeof r.lyricsfile === "string" && r.lyricsfile !== ""
+        if (!hasSynced && !hasWord)
             continue
         var diff = (duration > 0 && typeof r.duration === "number") ? Math.abs(r.duration - duration) : 0
         if (duration > 0 && typeof r.duration === "number" && diff > 4)
             continue
-        if (diff < bestDiff) {
+        // Among records cut to this track's length (the same 1.5 s chooseLyrics calls close) a
+        // word-timed one wins; a word-timed record far off the length is another cut of the song
+        // and does not beat a line-synced one that fits.
+        var close = diff <= 1.5
+        var bestClose = bestDiff <= 1.5
+        if (best === null || (close && !bestClose)
+                || (close === bestClose && ((hasWord && !bestWord)
+                    || (hasWord === bestWord && diff < bestDiff)))) {
             best = r
             bestDiff = diff
+            bestWord = hasWord
         }
     }
     return best
@@ -2686,6 +2700,110 @@ function krcToLrc(krc) {
         }
     }
     return { text: out.join("\n"), word: word, trans: trans }
+}
+
+// LRCLIB's Lyricsfile: a YAML document every record carries, and the only place its word timing
+// lives (hasWordSync says whether it is there; syncedLyrics is always line by line). The shape:
+//   lines:
+//   - text: I'm not a fan
+//     start_ms: 9520
+//     end_ms: 11992
+//     words:
+//     - text: 'I''m '
+//       start_ms: 9520
+//     - text: fan
+//       start_ms: 11808
+//   plain: |
+//     ...the plain lyrics, which are not read here
+// Only that subset is read -- no YAML library for one known shape. Word texts keep their trailing
+// space (it is inside the quotes), a doubled '' is one quote, and the last word of a line takes
+// the line's end as its own length; the words before it get none, so a breath between phrases is
+// not handed to the word before it. A line with no words stays a line.
+// -> { text, word }, the same shape as lyricsplusToLrc.
+function lyricsfileToLrc(yaml) {
+    var rows = String(yaml === undefined || yaml === null ? "" : yaml).split(/\r?\n/)
+    var lines = []
+    var cur = null
+    var word = null
+    var inLines = false
+    function scalar(v) {
+        v = String(v).trim()
+        if (v.length >= 2 && v.charAt(0) === "'" && v.charAt(v.length - 1) === "'")
+            return v.slice(1, -1).replace(/''/g, "'")
+        if (v.length >= 2 && v.charAt(0) === '"' && v.charAt(v.length - 1) === '"') {
+            try { return JSON.parse(v) } catch (e) { return v.slice(1, -1) }
+        }
+        return v
+    }
+    function setField(obj, key, val) {
+        if (key === "text")
+            obj.text = scalar(val)
+        else if (key === "start_ms")
+            obj.start = Number(val)
+        else if (key === "end_ms")
+            obj.end = Number(val)
+    }
+    for (var i = 0; i < rows.length; i++) {
+        var row = rows[i]
+        if (/^lines:\s*$/.test(row)) {
+            inLines = true
+            continue
+        }
+        if (!inLines)
+            continue
+        if (/^\S/.test(row) && row.indexOf("- ") !== 0)
+            break   // plain: (or anything else at the top level) -- the lines are done
+        var m = row.match(/^- (\w+):\s?(.*)$/)
+        if (m) {
+            cur = { text: "", start: -1, end: -1, words: [] }
+            lines.push(cur)
+            word = null
+            setField(cur, m[1], m[2])
+            continue
+        }
+        if (!cur)
+            continue
+        m = row.match(/^  - (\w+):\s?(.*)$/)
+        if (m) {
+            word = { text: "", start: -1, end: -1 }
+            cur.words.push(word)
+            setField(word, m[1], m[2])
+            continue
+        }
+        m = row.match(/^    (\w+):\s?(.*)$/)
+        if (m && word) {
+            setField(word, m[1], m[2])
+            continue
+        }
+        m = row.match(/^  (\w+):\s?(.*)$/)
+        if (m)
+            setField(cur, m[1], m[2])
+    }
+    var out = []
+    var anyWord = false
+    for (var j = 0; j < lines.length; j++) {
+        var l = lines[j]
+        var chunks = []
+        for (var k = 0; k < l.words.length; k++) {
+            var w = l.words[k]
+            if (!(w.start >= 0))
+                continue
+            var d = 0
+            if (w.end > w.start)
+                d = w.end - w.start
+            else if (k === l.words.length - 1 && l.end > w.start)
+                d = l.end - w.start
+            chunks.push({ t: w.start, d: d, text: w.text })
+        }
+        var rowOut = chunks.length > 0 ? wordRow(chunks, 0) : ""
+        if (rowOut !== "") {
+            out.push(rowOut)
+            anyWord = true
+        } else if (l.start >= 0 && squash(l.text) !== "") {
+            out.push("[" + stampOf(l.start) + "]" + squash(l.text))
+        }
+    }
+    return { text: out.join("\n"), word: anyWord }
 }
 
 // ===== Spicy Lyrics (Apple Music), Better Lyrics ("Boidu"), SimpMusic and YouTube Music =====

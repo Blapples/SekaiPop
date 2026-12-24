@@ -1114,7 +1114,7 @@ Singleton {
         { id: "kuwo", name: "酷我音乐", hint: "整行同步" },
         { id: "boidu", name: "Boidu 歌词库", hint: "Better Lyrics：逐字，苹果的时间轴" },
         { id: "lyricsplus", name: "LyricsPlus 歌词库", hint: "有逐字时用逐字" },
-        { id: "lrclib", name: "LRCLIB 歌词库", hint: "整行同步，开放数据库" },
+        { id: "lrclib", name: "LRCLIB 歌词库", hint: "有逐字时用逐字，开放数据库" },
         { id: "youtubemusic", name: "YouTube Music", hint: "整行同步，跟 YouTube Music 一致" },
         { id: "simpmusic", name: "SimpMusic 歌词库", hint: "社区歌词，按 YouTube 视频找" },
         { id: "kugou", name: "酷狗音乐", hint: "有 KRC 时逐字" }
@@ -1636,6 +1636,9 @@ Singleton {
     function fromApi(o) {
         return {
             synced: typeof o.syncedLyrics === "string" ? o.syncedLyrics : "",
+            // word timing, when the record has it, is only in the Lyricsfile YAML
+            lyricsfile: typeof o.lyricsfile === "string" ? o.lyricsfile : "",
+            hasWordSync: o.hasWordSync === true,
             instrumental: o.instrumental === true,
             duration: typeof o.duration === "number" ? o.duration : 0,
             album: typeof o.albumName === "string" ? o.albumName : ""
@@ -1832,7 +1835,8 @@ Singleton {
 
     // ----- LRCLIB -----
     // The exact lookup, then a search by title and artist, then a free-text search; then the
-    // next candidate.
+    // next candidate. Word timed where the record's Lyricsfile carries words (hasWordSync),
+    // else the first line-synced record found, held while the remaining steps look for words.
     function pLrclib(ctx, cb) {
         const st = { answered: false }
         const next = i => {
@@ -1859,7 +1863,7 @@ Singleton {
         if (ctx.serial !== root.serial)
             return
         if (k >= steps.length) {
-            done(null)
+            done(st.fallback || null)
             return
         }
         const step = steps[k]
@@ -1880,14 +1884,22 @@ Singleton {
             }
             if (best) {
                 const a = root.fromApi(best)
-                if (a.instrumental && !a.synced) {
+                if (a.instrumental && !a.synced && !a.hasWordSync) {
                     done({ state: "found", instrumental: true, text: "", duration: a.duration })
                     return
                 }
-                if (a.synced && LM.parseLrc(a.synced).length > 0) {
-                    done({ state: "found", kind: "synced", text: a.synced, duration: a.duration, album: a.album })
-                    return
+                if (a.hasWordSync && a.lyricsfile !== "") {
+                    const w = LM.lyricsfileToLrc(a.lyricsfile)
+                    if (w.word && LM.parseLrc(w.text).length > 0) {
+                        done({ state: "found", kind: "word", text: w.text, duration: a.duration, album: a.album })
+                        return
+                    }
                 }
+                // A line-synced record is held, not answered with yet: the exact lookup often
+                // lands on one while a search result for the same cut is word timed, and the
+                // steps left are the ones that would have run anyway had this found nothing.
+                if (a.synced && LM.parseLrc(a.synced).length > 0 && !st.fallback)
+                    st.fallback = { state: "found", kind: "synced", text: a.synced, duration: a.duration, album: a.album }
             }
             root.lrclibStep(ctx, steps, k + 1, st, done)
         })
