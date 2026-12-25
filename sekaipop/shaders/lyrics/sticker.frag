@@ -370,7 +370,11 @@ void main() {
         // a curved film ramps in and ramps out. Same footprint as before (flow 0 .. 0.42), so the
         // width a line gets is unchanged; only the edges are let go.
         float bandX = clamp(flow / 0.42, 0.0, 1.0);
-        float gloss = pow(sin(3.14159265 * bandX), 1.35);
+        // max() is load-bearing: 3.14159265 as a float is 3.14159274, a hair over pi, so at
+        // bandX == 1 the sine is a tiny negative and pow(negative, 1.35) is NaN on Intel
+        // (AMD swallows it). The NaN rode the mix into the whole word canvas and composited
+        // as a dark box around every word, transparent pixels included.
+        float gloss = pow(max(0.0, sin(3.14159265 * bandX)), 1.35);
 
         // The weave (moire against the pixel grid): a light surface texture, kept quiet now that
         // the paint is doing the work.

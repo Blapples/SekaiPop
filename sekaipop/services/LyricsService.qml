@@ -88,6 +88,15 @@ Singleton {
     // squashed under it; false - the old bouncing ball, in the air for the whole word and touching
     // down only on each stamp. The hop's shape (quick fall) and the crouch are the same for both.
     property bool markerStand: false
+    // The word's paint layers, each switchable on its own (settings > Layers).
+    // All on is the full sticker look. They exist as settings because on some
+    // GPU/Qt combinations one of these layers paints a dark box around every
+    // word, and turning them off one at a time is how that layer is found --
+    // and left off, on such a machine. SmoothLyricsWord reads them directly.
+    property bool softShadow: true    // the two blurred lifted-shadow layers
+    property bool foilGlow: true      // the coloured bounce under a held word
+    property bool outlineShadow: true // the sticker ring and its hard shadow
+    property bool holoPaint: true     // the holo paint inside the sung line
     // Which curve the line stack climbs with (the picker row): "spring" (the damped spring that
     // matches Apple's scroll, default) or "smooth" (the original cubic ease, no overshoot and no
     // stagger). A saved "bump" (the third curve, dropped) reads back as "spring".
@@ -1037,6 +1046,34 @@ Singleton {
     }
     function toggleMarkerStand() {
         root.setMarkerStand(!root.markerStand)
+    }
+    function setSoftShadow(on) {
+        root.softShadow = on === true
+        root.persist()
+    }
+    function toggleSoftShadow() {
+        root.setSoftShadow(!root.softShadow)
+    }
+    function setFoilGlow(on) {
+        root.foilGlow = on === true
+        root.persist()
+    }
+    function toggleFoilGlow() {
+        root.setFoilGlow(!root.foilGlow)
+    }
+    function setOutlineShadow(on) {
+        root.outlineShadow = on === true
+        root.persist()
+    }
+    function toggleOutlineShadow() {
+        root.setOutlineShadow(!root.outlineShadow)
+    }
+    function setHoloPaint(on) {
+        root.holoPaint = on === true
+        root.persist()
+    }
+    function toggleHoloPaint() {
+        root.setHoloPaint(!root.holoPaint)
     }
     function setMotionStyle(v) {
         root.motionStyle = v === "smooth" ? "smooth" : "spring"
@@ -2981,6 +3018,10 @@ Singleton {
             charRise: root.charRise,
             markerJump: root.markerJump,
             markerStand: root.markerStand,
+            softShadow: root.softShadow,
+            foilGlow: root.foilGlow,
+            outlineShadow: root.outlineShadow,
+            holoPaint: root.holoPaint,
             motionStyle: root.motionStyle,
             menuLang: root.menuLang,
             lyricFont: root.lyricFont,
@@ -3028,6 +3069,14 @@ Singleton {
                 root.markerJump = s.markerJump
             if (typeof s.markerStand === "boolean")
                 root.markerStand = s.markerStand
+            if (typeof s.softShadow === "boolean")
+                root.softShadow = s.softShadow
+            if (typeof s.foilGlow === "boolean")
+                root.foilGlow = s.foilGlow
+            if (typeof s.outlineShadow === "boolean")
+                root.outlineShadow = s.outlineShadow
+            if (typeof s.holoPaint === "boolean")
+                root.holoPaint = s.holoPaint
             if (typeof s.motionStyle === "string")
                 root.motionStyle = s.motionStyle === "smooth" ? "smooth" : "spring"
             if (s.menuLang === "en" || s.menuLang === "zh")

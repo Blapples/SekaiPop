@@ -1367,6 +1367,22 @@ ShellRoot {
             LyricsService.setMarkerStand(on)
             return "marker stand: " + (LyricsService.markerStand ? "on" : "off")
         }
+        function softShadow(on: bool): string {
+            LyricsService.setSoftShadow(on)
+            return "soft shadow: " + (LyricsService.softShadow ? "on" : "off")
+        }
+        function foilGlow(on: bool): string {
+            LyricsService.setFoilGlow(on)
+            return "foil glow: " + (LyricsService.foilGlow ? "on" : "off")
+        }
+        function outlineShadow(on: bool): string {
+            LyricsService.setOutlineShadow(on)
+            return "outline & hard shadow: " + (LyricsService.outlineShadow ? "on" : "off")
+        }
+        function holoPaint(on: bool): string {
+            LyricsService.setHoloPaint(on)
+            return "holo paint: " + (LyricsService.holoPaint ? "on" : "off")
+        }
         // The line stack's climb curve: "spring" (damped spring, default) | "smooth".
         function motion(v: string): string {
             LyricsService.setMotionStyle(v)

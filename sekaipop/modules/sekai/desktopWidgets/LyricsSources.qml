@@ -2424,6 +2424,247 @@ PanelWindow {
                         onClicked: LyricsService.toggleMotionStyle()
                     }
                 }
+
+                Item {
+                    width: settingsCol.width
+                    height: 28
+                    Text {
+                        x: 14
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 4
+                        text: win.tr("Layers", "图层")
+                        color: mt.inkSub
+                        opacity: 0.8
+                        font.family: mt.fontFamily
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        font.letterSpacing: 0.8
+                    }
+                }
+
+                // The two blurred layers under a lifted line; off leaves the hard shadow at full strength.
+                Item {
+                    id: softShadowRow
+                    width: settingsCol.width
+                    height: 42
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: 2
+                        anchors.rightMargin: 2
+                        radius: 9
+                        color: mt.surfaceHover
+                        opacity: softShadowArea.containsMouse ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 110 } }
+                    }
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: win.tr("Soft shadow", "软阴影")
+                        color: mt.ink
+                        font.family: mt.fontFamily
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                    }
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38
+                        height: 20
+                        radius: 10
+                        color: LyricsService.softShadow ? mt.accentMint : mt.surfaceDivider
+                        border.width: 1
+                        border.color: LyricsService.softShadow ? mt.accentMint : mt.line
+                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Rectangle {
+                            width: 14
+                            height: 14
+                            radius: 7
+                            y: 3
+                            x: LyricsService.softShadow ? parent.width - width - 3 : 3
+                            color: "#ffffff"
+                            Behavior on x {
+                                NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: softShadowArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: LyricsService.toggleSoftShadow()
+                    }
+                }
+
+                // The coloured bounce a held word throws under itself; the lift animation stays.
+                Item {
+                    id: foilGlowRow
+                    width: settingsCol.width
+                    height: 42
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: 2
+                        anchors.rightMargin: 2
+                        radius: 9
+                        color: mt.surfaceHover
+                        opacity: foilGlowArea.containsMouse ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 110 } }
+                    }
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: win.tr("Foil glow", "彩色反光")
+                        color: mt.ink
+                        font.family: mt.fontFamily
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                    }
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38
+                        height: 20
+                        radius: 10
+                        color: LyricsService.foilGlow ? mt.accentMint : mt.surfaceDivider
+                        border.width: 1
+                        border.color: LyricsService.foilGlow ? mt.accentMint : mt.line
+                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Rectangle {
+                            width: 14
+                            height: 14
+                            radius: 7
+                            y: 3
+                            x: LyricsService.foilGlow ? parent.width - width - 3 : 3
+                            color: "#ffffff"
+                            Behavior on x {
+                                NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: foilGlowArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: LyricsService.toggleFoilGlow()
+                    }
+                }
+
+                // The sticker ring and its crisp shadow, painted in the sticker shader.
+                Item {
+                    id: outlineShadowRow
+                    width: settingsCol.width
+                    height: 42
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: 2
+                        anchors.rightMargin: 2
+                        radius: 9
+                        color: mt.surfaceHover
+                        opacity: outlineShadowArea.containsMouse ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 110 } }
+                    }
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: win.tr("Outline & hard shadow", "描边与硬阴影")
+                        color: mt.ink
+                        font.family: mt.fontFamily
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                    }
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38
+                        height: 20
+                        radius: 10
+                        color: LyricsService.outlineShadow ? mt.accentMint : mt.surfaceDivider
+                        border.width: 1
+                        border.color: LyricsService.outlineShadow ? mt.accentMint : mt.line
+                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Rectangle {
+                            width: 14
+                            height: 14
+                            radius: 7
+                            y: 3
+                            x: LyricsService.outlineShadow ? parent.width - width - 3 : 3
+                            color: "#ffffff"
+                            Behavior on x {
+                                NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: outlineShadowArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: LyricsService.toggleOutlineShadow()
+                    }
+                }
+
+                // The mixing-paint fill inside the line being sung.
+                Item {
+                    id: holoPaintRow
+                    width: settingsCol.width
+                    height: 42
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: 2
+                        anchors.rightMargin: 2
+                        radius: 9
+                        color: mt.surfaceHover
+                        opacity: holoPaintArea.containsMouse ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 110 } }
+                    }
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: win.tr("Holo paint", "高光颜料")
+                        color: mt.ink
+                        font.family: mt.fontFamily
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                    }
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38
+                        height: 20
+                        radius: 10
+                        color: LyricsService.holoPaint ? mt.accentMint : mt.surfaceDivider
+                        border.width: 1
+                        border.color: LyricsService.holoPaint ? mt.accentMint : mt.line
+                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Rectangle {
+                            width: 14
+                            height: 14
+                            radius: 7
+                            y: 3
+                            x: LyricsService.holoPaint ? parent.width - width - 3 : 3
+                            color: "#ffffff"
+                            Behavior on x {
+                                NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: holoPaintArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: LyricsService.toggleHoloPaint()
+                    }
+                }
                     
                         Item { width: settingsCol.width; height: 8 }
                     }

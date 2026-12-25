@@ -173,7 +173,7 @@ Item {
             // sqrt(lift) reaches zero continuously, so the guard is now exactly zero and the fade
             // runs all the way down by itself. The curve on the opacity below is what makes that
             // honest - see there.
-            visible: root.shadowLift > 0
+            visible: LyricsService.softShadow && root.shadowLift > 0
             // The layer carries the RESTING offset (down and to the right, as a sticker on a wall
             // would cast); the silhouette shader only adds the extra distance a lifted column gains.
             // Both used to apply a full offset, which threw the shadow so far off that it read as a
@@ -271,7 +271,7 @@ Item {
     // one blur signature instead of disagreeing.
     Item {
         id: foilCast
-        visible: root.emphK > 0.004
+        visible: LyricsService.foilGlow && root.emphK > 0.004
         // The light falls down and to the right, the same way the shadow does - and it has to be
         // pushed further than the shadow is, or the blur swallows the offset and the patch reads as
         // a halo all the way round the letter instead of light lying on the paper below it.
@@ -333,8 +333,9 @@ Item {
         property real glyphWidth: Math.max(1, glyph.implicitWidth)
         property color baseColor: root.fillColor
         property color litColor: root.litColor
-        property color borderColor: root.outlineColor
-        property real holo: root.holo
+        property color borderColor: LyricsService.outlineShadow ? root.outlineColor
+            : Qt.rgba(root.outlineColor.r, root.outlineColor.g, root.outlineColor.b, 0)
+        property real holo: LyricsService.holoPaint ? root.holo : 0
         property real holoTime: root.holoTime
         property real holoOffset: root.holoOffset
         property real holoWidth: root.holoWidth
@@ -345,7 +346,7 @@ Item {
         property color holoB: root.holoB
         property real holoSeed: root.holoSeed
         property real holoEnergy: root.holoEnergy
-        property real shadowLift: root.shadowLift
+        property real shadowLift: LyricsService.softShadow ? root.shadowLift : 0
         property real emphK: root.emphK
                 property real emphBase: root.emphBase
         property real emphProg: root.emphProg
