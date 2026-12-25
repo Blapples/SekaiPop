@@ -1785,10 +1785,10 @@ function hopArch(p) {
     return 1 - u * u
 }
 
-// A mild, bounded increase in leap height for wider word-to-word gaps.
+// A mild, bounded change in leap height for wider/narrower word-to-word gaps.
 function hopHeight(distance, pixelSize) {
     if (!(pixelSize > 0)) return 1
-    return Math.max(1, Math.min(1.3, 1 + (Math.abs(distance) / pixelSize - 1.2) * 0.08))
+    return Math.max(0.9, Math.min(1.3, 1 + (Math.abs(distance) / pixelSize - 1.2) * 0.08))
 }
 
 function blurTarget(distance, frameTime) {

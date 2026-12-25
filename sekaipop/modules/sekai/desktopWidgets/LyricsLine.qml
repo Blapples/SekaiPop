@@ -648,11 +648,14 @@ Item {
         // markerStand off keeps the old bouncing ball: no cap.
         return Math.max(0.05, line.markerStand ? Math.min(sung, iv, air) : Math.min(sung, iv))
     }
-    // How high a hop goes for its time in the air, as a thrown thing does: a 0.3 s hop is the
-    // old height, a quick one much lower and tighter (down to 0.4x), a slow one up to 1.7x.
-    // 2026-12-21: grows with the square root of the time, up to 1.15x (was linear, up to 1.7x: long
-    // hops went about two letters high, too hard, and out of the line's layer).
-    readonly property real hopAirK: Math.max(0.6, Math.min(1.15, Math.sqrt(line.hopTime / 0.27)))
+    // How high a hop goes for its time in the air, as a thrown thing does: a quick hop stays low
+    // and tight, a long word lifts higher. Kept in a modest 0.58..1.15 range so it never leaves
+    // the line's layer. This used to apply only to markerStand; the bouncing ball skipped it and
+    // gave every word the same height.
+    readonly property real hopAirK: {
+        const t = Math.max(0, Math.min(0.65, line.hopTime))
+        return 0.58 + 0.57 * Math.sqrt(t / 0.65)
+    }
     // The gather before a hop: 0 -> 1 -> 0 over the ANTICIPATION_LEAD before the crossing starts,
     // so the dot sinks a little and springs out of it instead of leaving dead.
     readonly property real anticip: {
@@ -1195,9 +1198,11 @@ Item {
             readonly property real hopDistance: Math.abs(marker.bx - marker.ax)
             readonly property real distanceK: LQ.distanceHop ? LM.hopHeight(marker.hopDistance, line.px) : 1
             // How high it bounces: lower under a row that sings along, so it does not cross it,
-            // and lower while a line that was taken over is held above this one.
-            readonly property real archK: (line.hasBg ? 0.5 : 0.85) * (1 - 0.5 * line.heldAbove) * marker.distanceK
-                * (line.markerStand ? line.hopAirK : 1)
+            // and lower while a line that was taken over is held above this one. Height follows
+            // both the time in the air and the gap in both marker modes, so short words do not
+            // all hop to the same ceiling.
+            readonly property real archK: (line.hasBg ? 0.5 : 0.85) * (1 - 0.5 * line.heldAbove)
+                * marker.distanceK * line.hopAirK
             // It grows in when its line starts and shrinks away before the next one does. No state
             // at all (a `Behavior` on it once wrote the property, dropped the binding and left a
             // finished line's diamond standing on its last word): a function of clock values only.
@@ -1235,7 +1240,13 @@ Item {
             visible: !line.blank && !line.still && !line.lineOnly && !line.hideMarker
                 && !line.handoffOut && !line.returnHide
                 && (marker.presence > 0.01 || line.handoffActive)
-            readonly property real easeHop: marker.hopP * marker.hopP * (3 - 2 * marker.hopP)
+            // Mostly linear travel with a soft shoulder. A full smoothstep made the bead climb
+            // almost straight up, slide sideways in the middle and drop straight down; blending in
+            // only a quarter of the smoothstep keeps the ends soft without flattening the arc.
+            readonly property real easeHop: {
+                const p = marker.hopP
+                return 0.75 * p + 0.25 * p * p * (3 - 2 * p)
+            }
             // Beat pulse (0 .. 1) from the adaptive low-end transient instead of raw loudness:
             // a loud master no longer pins the halo and the marker's beat scale open for the
             // whole song; only a kick rising above the local bass bed swells it.
@@ -1299,7 +1310,7 @@ Item {
             y: marker.posY
             // Squash and stretch: long along a throw (the jump across lines, the flight back from
             // the search), pressed flat for a moment where it stops; hops between close words are
-            // too slow to show it.
+            // too slow to show it (original MotionStretch thresholds).
             transform: markerStretch.deform
             // The jump across lines ends on the line's first word as the line starts, and so does the
             // diamond coming back out of an interlude (GapReturn): that frame is the landing.
@@ -1376,20 +1387,29 @@ Item {
                     && !line.blank && !line.still
                 onRunningChanged: if (!running) { marker.tracking = false; marker.offX = 0; marker.offY = 0 }
                 onTriggered: {
-                    const k = 1 - Math.exp(-frameTime / 0.075)
                     const tx = marker.targetX
                     const ty = marker.targetY
+                    let tau = 0.04
                     if (marker.tracking) {
                         const sameWord = marker.hereM === marker.lastK
                         const jumped = sameWord
                             ? (Math.abs(marker.ax - marker.lastAx) > 0.5 || Math.abs(marker.bx - marker.lastBx) > 0.5)
                             : marker.hereM !== marker.lastK + 1
-                        if (jumped) {
-                            // Keep it where it was drawn; the difference fades out below.
-                            marker.offX = marker.lastX - tx
-                            marker.offY = marker.lastY - ty
-                        }
+                        if (jumped)
+                            tau = 0.075
+                        else if (!LyricsService.hopLowPass)
+                            tau = 0.0001
+                        else if (marker.hopP > 0.82)
+                            tau = 0.015
+                        // Smooth the whole local motion against the curve, not only a jump:
+                        // a first-order low pass over the error from the last drawn position.
+                        marker.offX = marker.lastX - tx
+                        marker.offY = marker.lastY - ty
+                    } else {
+                        marker.offX = 0
+                        marker.offY = 0
                     }
+                    const k = tau <= 0.0002 ? 1 : 1 - Math.exp(-frameTime / tau)
                     marker.offX *= 1 - k
                     marker.offY *= 1 - k
                     if (Math.abs(marker.offX) < 0.05) marker.offX = 0

@@ -2367,6 +2367,89 @@ PanelWindow {
                     }
                 }
 
+                // Low-pass on the word-to-word hop: smoother, or direct curve when off.
+                Item {
+                    id: hopLowPassRow
+                    width: settingsCol.width
+                    height: 66
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: 2
+                        anchors.rightMargin: 2
+                        radius: 9
+                        color: mt.surfaceHover
+                        opacity: hopLowPassArea.containsMouse ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 110 } }
+                    }
+
+                    Text {
+                        id: hopLowPassTitle
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12
+                        anchors.right: hopLowPassSwitch.left
+                        anchors.rightMargin: 10
+                        anchors.top: parent.top
+                        anchors.topMargin: 10
+                        text: win.tr("Hop low-pass", "跳跃低通")
+                        color: mt.ink
+                        font.family: mt.fontFamily
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12
+                        anchors.right: hopLowPassSwitch.left
+                        anchors.rightMargin: 10
+                        anchors.top: hopLowPassTitle.bottom
+                        anchors.topMargin: 2
+                        text: win.tr("First-order low-pass on word-to-word hop position; reduces velocity jumps at the cost of slight landing lag. Off follows the curve directly.",
+                            "词间跳跃位置做一阶低通滤波，减少速度突变，代价是落地略滞后；关闭后直接跟随曲线。")
+                        color: mt.inkSub
+                        opacity: 0.8
+                        font.family: mt.fontFamily
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Rectangle {
+                        id: hopLowPassSwitch
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38
+                        height: 20
+                        radius: 10
+                        color: LyricsService.hopLowPass ? mt.accentMint : mt.surfaceDivider
+                        border.width: 1
+                        border.color: LyricsService.hopLowPass ? mt.accentMint : mt.line
+                        Behavior on color { ColorAnimation { duration: 150 } }
+
+                        Rectangle {
+                            width: 14
+                            height: 14
+                            radius: 7
+                            y: 3
+                            x: LyricsService.hopLowPass ? parent.width - width - 3 : 3
+                            color: "#ffffff"
+                            Behavior on x {
+                                NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: hopLowPassArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: LyricsService.toggleHopLowPass()
+                    }
+                }
+
                 // Which curve the line stack climbs with. Click to switch:
                 //   spring - the damped spring fitted to Apple's scroll (default)
                 //   smooth - the original cubic ease, no overshoot and no stagger

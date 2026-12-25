@@ -88,6 +88,9 @@ Singleton {
     // squashed under it; false - the old bouncing ball, in the air for the whole word and touching
     // down only on each stamp. The hop's shape (quick fall) and the crouch are the same for both.
     property bool markerStand: false
+    // Low-pass the word-to-word hop position (40 ms in flight, 15 ms near the stamp).
+    // Off follows the curve directly, which is crisper but can read as jumpy.
+    property bool hopLowPass: true
     // The word's paint layers, each switchable on its own (settings > Layers).
     // All on is the full sticker look. They exist as settings because on some
     // GPU/Qt combinations one of these layers paints a dark box around every
@@ -1046,6 +1049,13 @@ Singleton {
     }
     function toggleMarkerStand() {
         root.setMarkerStand(!root.markerStand)
+    }
+    function setHopLowPass(on) {
+        root.hopLowPass = on === true
+        root.persist()
+    }
+    function toggleHopLowPass() {
+        root.setHopLowPass(!root.hopLowPass)
     }
     function setSoftShadow(on) {
         root.softShadow = on === true
@@ -3018,6 +3028,7 @@ Singleton {
             charRise: root.charRise,
             markerJump: root.markerJump,
             markerStand: root.markerStand,
+            hopLowPass: root.hopLowPass,
             softShadow: root.softShadow,
             foilGlow: root.foilGlow,
             outlineShadow: root.outlineShadow,
@@ -3069,6 +3080,8 @@ Singleton {
                 root.markerJump = s.markerJump
             if (typeof s.markerStand === "boolean")
                 root.markerStand = s.markerStand
+            if (typeof s.hopLowPass === "boolean")
+                root.hopLowPass = s.hopLowPass
             if (typeof s.softShadow === "boolean")
                 root.softShadow = s.softShadow
             if (typeof s.foilGlow === "boolean")
