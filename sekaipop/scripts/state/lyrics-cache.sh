@@ -4,6 +4,7 @@
 # that sit next to your music.
 #
 #   lyrics-cache.sh get <key>          print the cached JSON for a track (nothing if none)
+#   lyrics-cache.sh get-provider <key> <provider> print only a cached provider match
 #   lyrics-cache.sh put <key> <json>   keep <json> for a track
 #   lyrics-cache.sh local <file-url>   print the .lrc beside a local file (the same name
 #                                      with .lrc), if there is one
@@ -27,6 +28,14 @@ case "$mode" in
     get)
         valid_key "$2" || exit 2
         [ -f "$dir/$2.json" ] && cat "$dir/$2.json"
+        exit 0
+        ;;
+    get-provider)
+        valid_key "$2" || exit 2
+        case "$3" in netease|qq|kuwo|boidu|lyricsplus|lrclib|youtubemusic|simpmusic|kugou|spicy) ;; *) exit 2 ;; esac
+        [ -f "$dir/$2.json" ] || exit 0
+        jq -e --arg provider "$3" '.provider == $provider' "$dir/$2.json" >/dev/null 2>&1 || exit 0
+        cat "$dir/$2.json"
         exit 0
         ;;
     put)

@@ -163,7 +163,9 @@ function same(a, b) {
 // desktop does not start every widget's clock, fetch and first frame in the same
 // frame. Index = position in the sequence; one step is STAGGER_MS.
 var STAGGER_MS = 70
-var SLOTS = { clock: 0, usercard: 1, weathercard: 2, todo: 3, visualizer: 4, image: 5, notes: 6, calendarcard: 7, palettecard: 8, lyrics: 9 }
+// Lyrics comes straight after the clock: it is the thing the eye looks for when returning to an
+// empty workspace, and leaving it last added its full stagger to the return delay.
+var SLOTS = { clock: 0, lyrics: 1, usercard: 2, weathercard: 3, todo: 4, visualizer: 5, image: 6, notes: 7, calendarcard: 8, palettecard: 9 }
 
 function slotDelay(id) {
     var s = SLOTS[id]

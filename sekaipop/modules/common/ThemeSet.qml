@@ -32,9 +32,14 @@ QtObject {
     readonly property color textWhite: "#ffffff"
 
     // ===== Modes =====
-    readonly property string mode: ThemeService.mode
-    readonly property bool dark: ThemeService.dark          // true for dark AND darker
-    readonly property bool darker: ThemeService.darker
+    // A surface may pin its own light/dark (the lyrics appearance choice)
+    // without touching the shell's mode: set darkOverride and only this
+    // ThemeSet follows it. Null (the default) follows ThemeService.
+    property var darkOverride: null
+    readonly property string mode: darkOverride === null ? ThemeService.mode
+        : (darkOverride ? (ThemeService.darker ? "darker" : "dark") : "light")
+    readonly property bool dark: darkOverride === null ? ThemeService.dark : darkOverride === true
+    readonly property bool darker: dark && ThemeService.darker
 
     // Light mode: how much of the theme's border colour stays in the border
     // and in the drop shadow (0 = white, 1 = the full navy). Lower = lighter.
@@ -382,6 +387,9 @@ QtObject {
     // restart rather than leaving the texts in Qt's fallback font.
     readonly property string defaultFontFamily: SF.DEFAULT_FAMILY
     readonly property string fontFamily: SF.resolve(SettingsService.get("appearance.shellFont"), Qt.fontFamilies(), defaultFontFamily)
+    // Lyric text: the family picked in the lyrics picker ("" = ShellFont.js LYRICS_FAMILY),
+    // then the shell font as fallback.
+    function lyricsFontStack(chosen) { return SF.lyricsStack(chosen, fontFamily) }
     readonly property int fontSize: 16
 
     // Icons: the Solar Icon Set (assets/icons, SVG), drawn by MaterialIcon.qml

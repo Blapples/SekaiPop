@@ -18,6 +18,17 @@ var DEFAULT_FAMILY = "Google Sans Flex";
 // 7-10px pill text clogs up). See what yours has with:  fc-list "Google Sans Flex" style
 var DEFAULT_BOLD_STYLE = "ExtraBold";
 
+// The desktop lyrics stickers are designed in this family; the lyrics font picker can
+// override it, and the shell font is the fallback when it is not installed.
+var LYRICS_FAMILY = "Maple Mono NF CN";
+
+// The font stack for lyric text: the picked family (or LYRICS_FAMILY), then the shell font.
+function lyricsStack(chosen, shellFamily) {
+    // One family only: QML font.family takes a single name, and a comma-joined
+    // stack matches no installed font, so the choice silently did nothing.
+    return clean(chosen) !== "" ? clean(chosen) : LYRICS_FAMILY;
+}
+
 // A typed or saved name, tidied: a string, spaces trimmed. Anything else is "".
 function clean(name) {
     if (typeof name !== "string")

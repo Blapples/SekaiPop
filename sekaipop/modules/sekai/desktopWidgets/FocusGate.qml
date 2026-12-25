@@ -34,7 +34,7 @@ import "../../common/functions/FocusMath.js" as FM
 //               may keep listening in the background (its audio tap lives in it).
 //
 // Going away is immediate. Coming back is one widget after another
-// (FocusMath.slotDelay: clock, user card, weather, to-do, visualizer, 70 ms
+// (FocusMath.slotDelay: clock, lyrics, user card, weather, to-do, visualizer, 70 ms
 // apart) so five widgets do not start their clocks, fetches and first frames in
 // the same frame. Not staggered: at start, and when Focus Mode is switched off.
 QtObject {
